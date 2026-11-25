@@ -153,7 +153,9 @@ implicit none
     ! layers down would replace them (all deeper layers would take the thickness of layer 2).
     if(.not.(ats_cpl_mode .and. L.LE.NL_col(NY,NX))) &
       CumDepz2LayBottom_vr(L,NY,NX) = 2.0_r8*CumDepz2LayBottom_vr(L-1,NY,NX)-1.0_r8*CumDepz2LayBottom_vr(L-2,NY,NX)
-    SoiBulkDensityt0_vr(L,NY,NX)  = SoiBulkDensityt0_vr(L-1,NY,NX)
+    ! the coupled path is given the layers' bulk density and organic matter by ATS: do not replace them
+    if(.not.(ats_cpl_mode .and. L.LE.NL_col(NY,NX))) &
+      SoiBulkDensityt0_vr(L,NY,NX)  = SoiBulkDensityt0_vr(L-1,NY,NX)
     FieldCapacity_vr(L,NY,NX)     = FieldCapacity_vr(L-1,NY,NX)
     WiltPoint_vr(L,NY,NX)         = WiltPoint_vr(L-1,NY,NX)
     if(allocated(VGThetaR_vr))then
@@ -176,10 +178,12 @@ implicit none
 !     IF(IDWaterTable_col(NY,NX).EQ.0)THEN
 !       0.25_r8 is the geometric decreasing ratio (tunable)
 !  or different scheme can be used
-    CSoilOrgM_vr(ielmc,L,NY,NX) = 0.25_r8*CSoilOrgM_vr(ielmc,L-1,NY,NX)
-    COMLitrC_vr(L,NY,NX)        = 0.25_r8*COMLitrC_vr(L-1,NY,NX)
-    CSoilOrgM_vr(ielmn,L,NY,NX) = 0.25_r8*CSoilOrgM_vr(ielmn,L-1,NY,NX)
-    CSoilOrgM_vr(ielmp,L,NY,NX) = 0.25_r8*CSoilOrgM_vr(ielmp,L-1,NY,NX)
+    if(.not.(ats_cpl_mode .and. L.LE.NL_col(NY,NX)))then
+      CSoilOrgM_vr(ielmc,L,NY,NX) = 0.25_r8*CSoilOrgM_vr(ielmc,L-1,NY,NX)
+      COMLitrC_vr(L,NY,NX)        = 0.25_r8*COMLitrC_vr(L-1,NY,NX)
+      CSoilOrgM_vr(ielmn,L,NY,NX) = 0.25_r8*CSoilOrgM_vr(ielmn,L-1,NY,NX)
+      CSoilOrgM_vr(ielmp,L,NY,NX) = 0.25_r8*CSoilOrgM_vr(ielmp,L-1,NY,NX)
+    endif
 !     ELSE
 !       CSoilOrgM_vr(ielmc,L,NY,NX)=CSoilOrgM_vr(ielmc,L-1,NY,NX)
 !       COMLitrC_vr(L,NY,NX)=COMLitrC_vr(L-1,NY,NX)

@@ -150,9 +150,14 @@ implicit none
     DO L=NU_col(NY,NX),NL_col(NY,NX)
       TKSoil1_vr(L,NY,NX) = a_TEMP(L,NY)
       POROS_vr(L,NY,NX)=a_PORO(L,NY)
-      SoiBulkDensityt0_vr(L,NY,NX)=a_BKDSI(L,NY)/1.0e3_r8
-      SoilBulkDensity_vr(L,NY,NX)=a_BKDSI(L,NY)/1.0e3_r8
+      ! The coupler never fills a_BKDSI (it stays zero); as ATSEcoSIMAdvanceMod does every step, the bulk
+      ! density is the ATS rock density times the solid fraction [Mg m-3], and the micropore fraction and
+      ! with it the soil mass of the layer (VLSoilMicPMass_vr, made in startsim) follow the same definitions.
+      ! Without them the layer mass was zero at start-up, and SOC, litter and microbes were seeded without it.
+      SoiBulkDensityt0_vr(L,NY,NX)=a_RDENS(L,NY)*(1.0_r8-a_PORO(L,NY))/1.0e3_r8
+      SoilBulkDensity_vr(L,NY,NX)=a_RDENS(L,NY)*(1.0_r8-a_PORO(L,NY))/1.0e3_r8
       SoilFracAsMicP_vr(L,NY,NX) = 1.0
+      FracSoiAsMicP_vr(L,NY,NX)  = POROS_vr(L,NY,NX)*SoilFracAsMicP_vr(L,NY,NX)
 
       if (a_CORGC(L,NY) .LT. 1.0e-6_r8) then
         ! default profile 20 exp(-0.3 L) kg C Mg-1; a_CORGC, a_CORGN, a_CORGP are in g Mg-1 (the unit of
@@ -183,10 +188,10 @@ implicit none
   do NY=1,NYS
     do L=NU_col(NY,NX),NL_col(NY,NX)
       ! the seeds are per horizontal area: the fraction of the layer's concentration [g Mg-1] times the
-      ! soil mass of the layer per area [Mg m-2], so that InitLitterProfile recovers the same fraction
+      ! soil mass of the layer per area [Mg m-2] (VLSoilMicPMass_vr/area), so that InitLitterProfile recovers the same fraction
       dzLayer = a_CumDepz2LayBottom_vr(L,NY)
       if (L > NU_col(NY,NX)) dzLayer = dzLayer - a_CumDepz2LayBottom_vr(L-1,NY)
-      SoilMassPerArea = SoilBulkDensity_vr(L,NY,NX)*dzLayer
+      SoilMassPerArea = SoilBulkDensity_vr(L,NY,NX)*FracSoiAsMicP_vr(L,NY,NX)*dzLayer
 
       RSC_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmc, L, NY, NX) * SoilMassPerArea
       RSN_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmn, L, NY, NX) * SoilMassPerArea
