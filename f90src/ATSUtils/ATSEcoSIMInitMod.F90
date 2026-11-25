@@ -13,7 +13,7 @@ module ATSEcoSIMInitMod
   use CanopyDataType, only: RadSWGrnd_col
   use ClimForcDataType, only : LWRadSky_col, TairK_col, &
       VPA_col, WindSpeedAtm_col, RainH, VPK_col, &
-      CO2E_col, CH4E_col, OXYE_col, Z2GE_col, Z2OE_col, ZNH3E_col, H2GE_col
+      CO2E_col, CO2EI_col, CH4E_col, OXYE_col, Z2GE_col, Z2OE_col, ZNH3E_col, H2GE_col
   use SoilPropertyDataType
   use SurfLitterDataType
   use SurfSoilDataType, only: VLWatHeldCapSurf_col
@@ -122,6 +122,10 @@ implicit none
     call SetGroundSlopeAspect(a_SLOPE(NY), a_ASP(NY), SL_col(NY,NX), ASP_col(NY,NX))
     ! atm_* are mol/mol from ATS; EcoSIM *E_col are umol/mol (ppm)
     CO2E_col(NY,NX)  = atm_co2 * 1.0e6_r8
+    ! The initial CO2 seeds the canopy and leaf CO2 (StartqMod) and the dissolved CO2 of the soil and litter
+    ! (StarteMod) through CCO2EI_gperm3_col; the standalone sets it with CO2E from the same value (ClimReadMod).
+    ! Left at zero here those start without CO2, whether or not the microbial model is on.
+    CO2EI_col(NY,NX) = CO2E_col(NY,NX)
     CH4E_col(NY,NX)  = atm_ch4 * 1.0e6_r8
     OXYE_col(NY,NX)  = atm_o2  * 1.0e6_r8
     Z2GE_col(NY,NX)  = atm_n2  * 1.0e6_r8
