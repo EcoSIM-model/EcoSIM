@@ -54,6 +54,7 @@ implicit none
   real(r8) :: TXCO2(JY,JX),DORGE(JY,JX)
   real(r8) :: VOLISO,VOLPT,VOLTT
   real(r8) :: TFLWT
+  real(r8) :: dzLayer,SoilMassPerArea   !layer thickness [m] and soil mass per horizontal area [Mg m-2]
   real(r8) :: VPS(JY,JX)
 
   NHW=1;NHE=1;NVN=1;NVS=NYS
@@ -154,7 +155,9 @@ implicit none
       SoilFracAsMicP_vr(L,NY,NX) = 1.0
 
       if (a_CORGC(L,NY) .LT. 1.0e-6_r8) then
-        a_CORGC(L,NY) = 20.0_r8 * exp(-0.3_r8 * real(L,r8))
+        ! default profile 20 exp(-0.3 L) kg C Mg-1; a_CORGC, a_CORGN, a_CORGP are in g Mg-1 (the unit of
+        ! CSoilOrgM_vr). The standalone reads CORGC in kg C Mg-1 and converts it to g C Mg-1 (readimod).
+        a_CORGC(L,NY) = 1.0e3_r8 * 20.0_r8 * exp(-0.3_r8 * real(L,r8))
         a_CORGN(L,NY) = a_CORGC(L,NY) / 12.0_r8
         a_CORGP(L,NY) = a_CORGC(L,NY) / 150.0_r8
       endif
@@ -174,22 +177,28 @@ implicit none
 
   ! Seed litter complexes with a fraction of bulk SOM so that
   ! decomposition of woody, fine litter, and manure pools is active.
-  ! RSC/N/P_vr units: g m-2 (same as CSoilOrgM_vr in ATS coupling).
+  ! RSC/N/P_vr units: g m-2 (the fractions of CSoilOrgM_vr, g Mg-1, times the layer soil mass per area).
   ! InitLitterProfile in startsim converts these to per-complex
   ! concentrations (CORGCX) which then populate SolidOM_vr.
   do NY=1,NYS
     do L=NU_col(NY,NX),NL_col(NY,NX)
-      RSC_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmc, L, NY, NX)
-      RSN_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmn, L, NY, NX)
-      RSP_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmp, L, NY, NX)
+      ! the seeds are per horizontal area: the fraction of the layer's concentration [g Mg-1] times the
+      ! soil mass of the layer per area [Mg m-2], so that InitLitterProfile recovers the same fraction
+      dzLayer = a_CumDepz2LayBottom_vr(L,NY)
+      if (L > NU_col(NY,NX)) dzLayer = dzLayer - a_CumDepz2LayBottom_vr(L-1,NY)
+      SoilMassPerArea = SoilBulkDensity_vr(L,NY,NX)*dzLayer
 
-      RSC_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmc, L, NY, NX)
-      RSN_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmn, L, NY, NX)
-      RSP_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmp, L, NY, NX)
+      RSC_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmc, L, NY, NX) * SoilMassPerArea
+      RSN_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmn, L, NY, NX) * SoilMassPerArea
+      RSP_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmp, L, NY, NX) * SoilMassPerArea
 
-      RSC_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmc, L, NY, NX)
-      RSN_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmn, L, NY, NX)
-      RSP_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmp, L, NY, NX)
+      RSC_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmc, L, NY, NX) * SoilMassPerArea
+      RSN_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmn, L, NY, NX) * SoilMassPerArea
+      RSP_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmp, L, NY, NX) * SoilMassPerArea
+
+      RSC_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmc, L, NY, NX) * SoilMassPerArea
+      RSN_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmn, L, NY, NX) * SoilMassPerArea
+      RSP_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmp, L, NY, NX) * SoilMassPerArea
     enddo
   enddo
 

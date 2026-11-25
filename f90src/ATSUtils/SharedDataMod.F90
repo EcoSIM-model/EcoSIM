@@ -32,9 +32,9 @@ Module SharedDataMod
   real(r8), allocatable :: a_WP(:,:)      !wilting point
   real(r8), allocatable :: a_FHOL(:,:)    !macropore fraction
   real(r8), allocatable :: a_ROCK(:,:)    !mass fraction as rock
-  real(r8), allocatable :: a_CORGC(:,:)   !organic carbon content
-  real(r8), allocatable :: a_CORGN(:,:)   !organic nitrogen content
-  real(r8), allocatable :: a_CORGP(:,:)   !organic phosphorus content
+  real(r8), allocatable :: a_CORGC(:,:)   !organic carbon content, g C Mg-1 soil
+  real(r8), allocatable :: a_CORGN(:,:)   !organic nitrogen content, g N Mg-1 soil
+  real(r8), allocatable :: a_CORGP(:,:)   !organic phosphorus content, g P Mg-1 soil
   real(r8), allocatable :: a_PORO(:,:)    !Porosity
   real(r8), allocatable :: a_MATP(:,:)    !Matric Pressure
   
