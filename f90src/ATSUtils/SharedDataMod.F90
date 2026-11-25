@@ -125,8 +125,11 @@ Module SharedDataMod
     allocate(a_FHOL(ncells_per_col_,ncol))    !macropore fraction
     allocate(a_ROCK(ncells_per_col_,ncol))    !mass fraction as rock
     allocate(a_CORGC(ncells_per_col_,ncol))   !organic carbon content
+    a_CORGC = 0.0_r8   !the coupler never fills it: zero means 'use the default profile' (ATSEcoSIMInitMod)
     allocate(a_CORGN(ncells_per_col_,ncol))   !organic nitrogen content
+    a_CORGN = 0.0_r8   !the coupler never fills it: zero means 'use the default profile' (ATSEcoSIMInitMod)
     allocate(a_CORGP(ncells_per_col_,ncol))   !organic phosphorus content
+    a_CORGP = 0.0_r8   !the coupler never fills it: zero means 'use the default profile' (ATSEcoSIMInitMod)
     !allocate(a_PORO(ncells_per_col_,ncol))
     !allocate(a_AREA3(ncells_per_col_))
 
