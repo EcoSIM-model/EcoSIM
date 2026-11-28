@@ -3261,8 +3261,11 @@ module PlantBranchMod
   ! CNPG=N,P constraint on growth
   ! GrainFillDowreg_brch=termination feedback inhibition on C3 CO2
   !
+  ! As in ecosys grosub.f (FDBKX on RCO2C), grain-fill termination feedback limits
+  ! the supply, so a branch whose grain fill has stopped cannot fund maintenance and
+  ! remobilizes leaves (excess maintenance respiration drives senescence).
   RCO2NonstC_brch=AZMAX1(CanopyNonstElms_brch(ielmc,NB,NZ)) &
-    *MIN(1._r8,AZMAX1(VMXC*fTCanopyGroth_pft(NZ)*WaterStress4Groth))
+    *MIN(1._r8,AZMAX1(VMXC*fTCanopyGroth_pft(NZ)*WaterStress4Groth))*GrainFillDowreg_brch(NB,NZ)
 
   !
   ! MAINTENANCE RESPIRATION FROM TEMPERATURE, PLANT STRUCTURAL N
@@ -3286,12 +3289,12 @@ module PlantBranchMod
 ! IF > 0 DRIVES GROWTH, IF < 0 DRIVES REMOBILIZATION
 !
 ! RCO2X=difference between non-structural C respn and mntc respn
-! RCO2Y=growth respiration after nutrient and grain-fill constraints
+! RCO2Y=growth respiration after nutrient constraint (grain-fill feedback limits supply above)
 ! TurgEff4CanopyResp=expansion,extension function of canopy water potential
 
 !
   RCO2X       = RCO2NonstC_brch-RCO2Maint_brch
-  RCO2Y       = AZMAX1(RCO2X)*TurgEff4CanopyResp*CNPG*GrainFillDowreg_brch(NB,NZ)
+  RCO2Y       = AZMAX1(RCO2X)*TurgEff4CanopyResp*CNPG
   RMxess_brch = AZMAX1(-RCO2X)
 
 !
@@ -3441,7 +3444,7 @@ module PlantBranchMod
     CNPG=1.0_r8
   ENDIF
   !
-  ! Potential branch C mobilization before growth nutrient/grain-fill limits.
+  ! Potential branch C mobilization, limited by grain-fill feedback, before nutrient limits on growth.
   ! Oxygen still constrains the carbon available for maintenance and growth.
   !
   ! RCO2NonstC_O2ulm,RCO2NonstC_brch=respiration from non-structural C unlimited,limited by O2
@@ -3453,8 +3456,9 @@ module PlantBranchMod
   ! GrainFillDowreg_brch=termination feedback inhibition on C3 CO2
   ! RAutoRootO2Limter_rpvr=constraint by O2 consumption on all root processes
   !
+  ! Grain-fill termination feedback limits supply, as in ecosys grosub.f (FDBKX on RCO2CM).
   RCO2NonstC_O2ulm=AZMAX1(CanopyNonstElms_brch(ielmc,NB,NZ)) &
-    *MIN(1._r8,AZMAX1(VMXC*fTgrowRootP_vr(NGTopRootLayer_pft(NZ),NZ)*WaterStress4Groth))
+    *MIN(1._r8,AZMAX1(VMXC*fTgrowRootP_vr(NGTopRootLayer_pft(NZ),NZ)*WaterStress4Groth))*GrainFillDowreg_brch(NB,NZ)
 
   RCO2NonstC_brch=RCO2NonstC_O2ulm*RAutoRootO2Limter_rpvr(ipltroot,NGTopRootLayer_pft(NZ),NZ)  
   !
@@ -3478,14 +3482,14 @@ module PlantBranchMod
   ! IF > 0 DRIVES GROWTH, IF < 0 DRIVES REMOBILIZATION
   !
   ! RCO2X_O2ulm,RCO2X_O2ld=diff between C respn unltd,ltd by O2 and mntc respn
-  ! RCO2YM,RCO2Y=growth respiration unltd,ltd by O2 after nutrient/grain-fill limits
+  ! RCO2YM,RCO2Y=growth respiration unltd,ltd by O2 after nutrient limits
   ! TurgEff4CanopyResp=expansion,extension function of canopy water potential
   ! RMxess_Ulm,RMxess_brch=excess maintenance respiration unltd,ltd by O2
   !
   RCO2X_O2ulm = RCO2NonstC_O2ulm-RCO2Maint_brch
   RCO2X_O2ld  = RCO2NonstC_brch-RCO2Maint_brch
-  RCO2YM      = AZMAX1(RCO2X_O2ulm)*TurgEff4CanopyResp*CNPG*GrainFillDowreg_brch(NB,NZ)
-  RCO2Y       = AZMAX1(RCO2X_O2ld)*TurgEff4CanopyResp*CNPG*GrainFillDowreg_brch(NB,NZ)
+  RCO2YM      = AZMAX1(RCO2X_O2ulm)*TurgEff4CanopyResp*CNPG
+  RCO2Y       = AZMAX1(RCO2X_O2ld)*TurgEff4CanopyResp*CNPG
   RMxess_Ulm  = AZMAX1(-RCO2X_O2ulm)
   RMxess_brch = AZMAX1(-RCO2X_O2ld)
 

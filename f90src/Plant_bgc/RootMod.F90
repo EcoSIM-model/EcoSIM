@@ -885,7 +885,8 @@ implicit none
   real(r8) :: Frac2Senes2              !Fraction of secondary root C to be remobilized
   real(r8) :: RCCE(NumPlantChemElms)
   real(r8) :: RCCC,RCCN,RCCP           !remobilization coefficient for C,N,P
-  real(r8) :: FracRemobl, remobilC  
+  real(r8) :: FracRemobl, remobilC
+  real(r8) :: RespPhenolSenes2nd       !phenologically driven secondary root senescence respiration, [gC d-2 h-1]
   real(r8) :: dsenecE,dfineE,dwoodyE
   integer :: M,NE
 
@@ -905,6 +906,9 @@ implicit none
     RAutoRootO2Limter_rpvr    => plt_rbgc%RAutoRootO2Limter_rpvr     ,& !input  :O2 constraint to root respiration (0-1), [-]    
     RootMycoNonstElms_rpvr    => plt_biom%RootMycoNonstElms_rpvr     ,& !inoput :root layer nonstructural element, [g d-2]    
     LitrfallElms_pvr          => plt_bgcr%LitrfallElms_pvr           ,& !inoput :plant LitrFall element, [g d-2 h-1]    
+    iPlantPhenolPattern_pft   => plt_pheno%iPlantPhenolPattern_pft   ,& !input  :plant growth habit: annual or perennial, [-]
+    iPlantTurnoverPattern_pft => plt_pheno%iPlantTurnoverPattern_pft ,& !input  :aboveground turnover class by PFT, IBTYP=0:5, [-]
+    HoursDoingRemob_brch      => plt_pheno%HoursDoingRemob_brch      ,& !input  :hours since start of branch remobilization, [h]
     iPlantCalendar_brch       => plt_pheno%iPlantCalendar_brch        & !input  :plant growth stage, [-]
   )
   !     iPlantCalendar_brch(ipltcal_Emerge),=emergence date
@@ -970,6 +974,19 @@ implicit none
       *RAutoRootO2Limter_rpvr(N,L,NZ)
   ELSE
     RCO2MaintDef2ndStruct_Oltd=0._r8
+  ENDIF
+
+  ! Phenologically driven secondary root senescence in annual crops (ecosys grosub.f SNCZ).
+  ! It starts once final seed number is set on the main branch, ramps up with hours of
+  ! remobilization, and is paid by remobilized structural C like the maintenance deficit,
+  ! so the total is capped by the remobilizable C. ecosys also applies it to deciduous
+  ! perennials during chilling or drought remobilization; that case is not included here.
+  IF(iPlantPhenolPattern_pft(NZ).EQ.iplt_annual .AND. &
+    iPlantCalendar_brch(ipltcal_SetSeedNumber,MainBranchNum_pft(NZ),NZ).NE.0)THEN
+    RespPhenolSenes2nd = RateK4RootPhenolSenes(iPlantTurnoverPattern_pft(NZ)) &
+      *AZMAX1(RootMyco2ndStrutElms_rpvr(ielmc,N,L,NR,NZ)) &
+      *AMIN1(1.0_r8,HoursDoingRemob_brch(MainBranchNum_pft(NZ),NZ)/Hours4FullRootSenes)
+    RCO2MaintDef2ndStruct_Oltd = AMIN1(RCO2MaintDef2ndStruct_Oltd+RespPhenolSenes2nd,remobilC)
   ENDIF
 
   !Maintenance deficit leads to remobilization/degradation of structural biomass to pay off the deficit

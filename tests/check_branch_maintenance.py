@@ -2,6 +2,8 @@
 
 Exercise both sides of emergence with nutrient shortage, carbon shortage, water,
 oxygen, grain-fill shutdown and substrate caps; verify pool and respiration ledgers.
+As in ecosys grosub.f (FDBKX on RCO2C), grain-fill termination feedback limits the
+carbon supply, so a branch whose grain fill has stopped cannot fund maintenance.
 """
 import argparse
 import os
@@ -115,8 +117,14 @@ program test
     call reset()
     plt_photo%GrainFillDowreg_brch=0._r8
     call run()
-    call near(deficit,0._r8,'grain-fill shutdown preserves maintenance funding')
+    call near(deficit,.001_r8,'grain-fill shutdown leaves maintenance unfunded (ecosys FDBKX on supply)')
+    call near(used(ielmc),0._r8,'grain-fill shutdown mobilizes no reserve C')
     call near(growth,0._r8,'grain-fill shutdown blocks growth')
+
+    call reset()
+    plt_photo%GrainFillDowreg_brch=.5_r8
+    call run()
+    call near(growth*yield,.000325_r8,'partial grain-fill feedback restricts mobilization like water')
 
     call reset()
     plt_biom%CanopyNonstElms_brch(ielmc,1,1)=.01_r8
@@ -158,7 +166,6 @@ program test
     call near(growth*yield,expected,'stoichiometric N/P substrate cap remains active')
 
     call reset()
-    plt_photo%GrainFillDowreg_brch=0._r8
     plt_biom%CanopyNonstElms_brch(ielmc,1,1)=.01_r8
     plt_pheno%fTCanopyGroth_pft=1000._r8;plt_pheno%fTgrowRootP_vr=1000._r8
     structN=20._r8
