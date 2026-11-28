@@ -770,6 +770,8 @@ implicit none
   call ReadFloralTrait('FL_PSENS',FloralPhotoSens_pft(NZ:NZ,NY,NX),loc,0._r8,0._r8,1.e6_r8)
 
   call ncd_getvar(pft_nfid, 'SLA1', loc,SLA1_pft(NZ,NY,NX))
+  ! Optional on the WDLF PFT axis; absent or <=0 keeps the uncapped leaf-area power law.
+  call ReadFloralTrait('SLA_MAX',SLAMax_pft(NZ:NZ,NY,NX),loc,-1._r8,-1._r8,10._r8)
   call ncd_getvar(pft_nfid, 'SSL1', loc,PetolShethLen2Mass_pft(NZ,NY,NX))
   call ncd_getvar(pft_nfid, 'SNL1', loc,NodeLenPergC_pft(NZ,NY,NX))
 
@@ -957,6 +959,7 @@ implicit none
   FloralPhotoSens_pft(NZ,NY,NX) = FloralPhotoSens_tab(loc)
 
   SLA1_pft(NZ,NY,NX)         = SLA1_tab(loc)
+  SLAMax_pft(NZ,NY,NX)       = SLAMax_tab(loc)
   PetolShethLen2Mass_pft(NZ,NY,NX) = PetolShethLen2Mass_tab(loc)
   NodeLenPergC_pft(NZ,NY,NX) = NodeLenPergC_tab(loc)
 
@@ -1351,11 +1354,12 @@ implicit none
 !------------------------------------------------------------------------------------------
   subroutine ReadFloralTrait(varname,values,first_pft,default_value,min_value,max_value)
   ! Description:
-  ! Read an optional floral trait on the WDLF PFT axis and validate its bounds.
-  ! Defaults are explicit; FL_PSENS=0 supplies no uncalibrated photoperiod delay.
+  ! Read an optional trait on the WDLF PFT axis and validate its bounds (floral
+  ! traits FL_POPT/FL_PSENS and the leaf-growth cap SLA_MAX). Defaults are explicit;
+  ! FL_PSENS=0 supplies no uncalibrated photoperiod delay; SLA_MAX<=0 applies no cap.
   implicit none
   character(len=*), intent(in) :: varname !NetCDF floral trait name, [-]
-  real(r8), intent(out) :: values(:) !consecutive PFT values, [h] for FL_POPT or [h-1] for FL_PSENS
+  real(r8), intent(out) :: values(:) !consecutive PFT values, [h] FL_POPT, [h-1] FL_PSENS, [m2 gC-1] SLA_MAX
   integer, intent(in) :: first_pft !first PFT record, one-based, [-]
   real(r8), intent(in) :: default_value !value for an absent variable, same units as values
   real(r8), intent(in) :: min_value,max_value !accepted bounds, same units as values
@@ -1582,6 +1586,8 @@ implicit none
   id=0;
   id=addone(id)
   call writefixl(nu_plt,id,'SLA1','Specific leaf area vs mass [m2 gC-1]',SLA1_pft(NZ,NY,NX),100)
+  id=addone(id)
+  call writefixl(nu_plt,id,'SLA_MAX','Maximum specific area of leaf growth; <=0 no cap [m2 gC-1]',SLAMax_pft(NZ,NY,NX),100)
   id=addone(id)  
   call writefixl(nu_plt,id,'SSL1','Specific Petiole/Sheath length vs mass [m gC-1]',PetolShethLen2Mass_pft(NZ,NY,NX),100)
   id=addone(id)
@@ -2260,6 +2266,7 @@ implicit none
   call ReadFloralTrait('FL_POPT',FloralPhotoOpt_tab,1,-1._r8,-1._r8,24._r8)
   call ReadFloralTrait('FL_PSENS',FloralPhotoSens_tab,1,0._r8,0._r8,1.e6_r8)
   call ncd_getvar(pft_nfid, 'SLA1', SLA1_tab)
+  call ReadFloralTrait('SLA_MAX',SLAMax_tab,1,-1._r8,-1._r8,10._r8)
   call ncd_getvar(pft_nfid, 'SSL1', PetolShethLen2Mass_tab)
   call ncd_getvar(pft_nfid, 'SNL1', NodeLenPergC_tab)
   call ncd_getvar(pft_nfid, 'CLASS', LeafAngleClass_tab)

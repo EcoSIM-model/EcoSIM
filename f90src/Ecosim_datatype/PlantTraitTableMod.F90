@@ -70,6 +70,7 @@ module PlantTraitTableMod
   real(r8), target, allocatable :: FloralPhotoSens_tab(:) !exponential floral photoperiod sensitivity, [h-1]
   real(r8), target, allocatable :: FloralPhotoOpt_tab(:) !fully inductive floral photoperiod; -1 uses resolved XDL, [h]
   real(r8), target, allocatable :: SLA1_tab(:)
+  real(r8), target, allocatable :: SLAMax_tab(:) !maximum specific area of leaf growth; <=0 disables the cap, [m2 gC-1]
   real(r8), target, allocatable :: PetolShethLen2Mass_tab(:)
   real(r8), target, allocatable :: NodeLenPergC_tab(:)
   real(r8), target, allocatable :: LeafAngleClass_tab(:,:)
@@ -226,6 +227,7 @@ module PlantTraitTableMod
   allocate(FloralPhotoSens_tab(npfts));FloralPhotoSens_tab=0.0_r8
   allocate(FloralPhotoOpt_tab(npfts));FloralPhotoOpt_tab=-1.0_r8
   allocate(SLA1_tab(npfts));SLA1_tab=0._r8
+  allocate(SLAMax_tab(npfts));SLAMax_tab=-1._r8
   allocate(PetolShethLen2Mass_tab(npfts));PetolShethLen2Mass_tab=0._r8
   allocate(NodeLenPergC_tab(npfts));NodeLenPergC_tab=0._r8
   allocate(LeafAngleClass_tab(1:NumLeafInclinationClasses,npfts));LeafAngleClass_tab=0._r8
@@ -378,6 +380,7 @@ module PlantTraitTableMod
   call destroy(FloralPhotoSens_tab)
   call destroy(FloralPhotoOpt_tab)
   call destroy(SLA1_tab)
+  call destroy(SLAMax_tab)
   call destroy(PetolShethLen2Mass_tab)
   call destroy(NodeLenPergC_tab)
   call destroy(LeafAngleClass_tab)

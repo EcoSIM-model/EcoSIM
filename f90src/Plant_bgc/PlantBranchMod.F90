@@ -3594,6 +3594,7 @@ module PlantBranchMod
   integer :: K,NE,KK
   integer :: MXNOD,MNNOD,KNOD
   real(r8) :: GNOD,dMC
+  real(r8) :: LeafMassFloor   !leaf mass below which the specific area of leaf growth stops rising, [gC per leaf per plant]
   REAL(R8) :: GrozNodesPerPlant,LeafAreaGrowth,SpecAreaLeafGrowth
   REAL(R8) :: GrowthElms(NumPlantChemElms)
   character(len=*), parameter :: subname='GrowLeavesOnBranch'
@@ -3602,6 +3603,7 @@ module PlantBranchMod
   associate(                                                     &
     NumCogrowthNode_pft    => plt_morph%NumCogrowthNode_pft     ,& !input  :number of concurrently growing nodes,[-]
     SLA1_pft               => plt_morph%SLA1_pft                ,& !input  :leaf area:mass during growth, [m2 gC-1]
+    SLAMax_pft             => plt_morph%SLAMax_pft              ,& !input  :max specific area of leaf growth, <=0 no cap, [m2 gC-1]
     ZERO4LeafVar_pft       => plt_biom%ZERO4LeafVar_pft         ,& !input  :threshold zero for leaf calculation, [-]
     rProteinC2LeafN_pft    => plt_allom%rProteinC2LeafN_pft     ,& !input  :Plant leaf protein C to N ratio [g protein C (g leaf N)-1]
     rProteinC2LeafP_pft    => plt_allom%rProteinC2LeafP_pft     ,& !input  :Plant leaf protein C to P ratio [g protein C (g leaf P)-1]
@@ -3626,6 +3628,16 @@ module PlantBranchMod
     ENDDO
 
     GrozNodesPerPlant=ALLOCL*FracGroth2Node_pft(NZ)*NumCogrowthNode_pft(NZ)
+    !
+    !   Young leaves have a finite minimum thickness: below the mass M0 at which
+    !   SLA1*M0**SLA2 = SLA_MAX, the specific area of leaf growth is held at SLA_MAX
+    !   instead of rising without bound as leaf mass approaches zero.
+    !   Without SLA_MAX the numerical floor 1e-12 keeps the original power law.
+    IF(SLAMax_pft(NZ).GT.0.0_r8 .AND. SLA1_pft(NZ).GT.0.0_r8)THEN
+      LeafMassFloor=AMAX1(1.e-12_r8,(SLAMax_pft(NZ)/SLA1_pft(NZ))**(1.0_r8/SLA2))
+    ELSE
+      LeafMassFloor=1.e-12_r8
+    ENDIF
     !
     !     GROWTH AT EACH CURRENT NODE
     !
@@ -3656,7 +3668,7 @@ module PlantBranchMod
       !         LeafAreaGrowth,GRO=leaf area,mass growth
       !         LeafAreaLive_brch,LeafArea_node=branch,node leaf area
       !Eq.(3) in Grant and Hesketh, 1992, with updates for small biomass
-      dMC                      = AZMAX1(1.e-12_r8,LeafElmntNode_brch(ielmc,K,NB,NZ)/(PlantPopuLive_pft(NZ)*GrozNodesPerPlant))
+      dMC                      = AMAX1(LeafMassFloor,LeafElmntNode_brch(ielmc,K,NB,NZ)/(PlantPopuLive_pft(NZ)*GrozNodesPerPlant))
       SpecAreaLeafGrowth       = EtiolationCoeff*SLA1_pft(NZ)*dMC**SLA2*TurgEff4LeafPetolExpansion
       LeafAreaGrowth           = GrowthElms(ielmc)*SpecAreaLeafGrowth
       LeafAreaLive_brch(NB,NZ) = LeafAreaLive_brch(NB,NZ)+LeafAreaGrowth
