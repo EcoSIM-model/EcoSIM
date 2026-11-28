@@ -3599,6 +3599,7 @@ module PlantBranchMod
   integer :: MXNOD,MNNOD,KNOD
   real(r8) :: GNOD,dMC
   real(r8) :: LeafMassFloor   !leaf mass below which the specific area of leaf growth stops rising, [gC per leaf per plant]
+  real(r8) :: PreEmergAreaLeft !leaf area still allowed before emergence (<0: no limit), [m2 d-2]
   REAL(R8) :: GrozNodesPerPlant,LeafAreaGrowth,SpecAreaLeafGrowth
   REAL(R8) :: GrowthElms(NumPlantChemElms)
   character(len=*), parameter :: subname='GrowLeavesOnBranch'
@@ -3608,6 +3609,10 @@ module PlantBranchMod
     NumCogrowthNode_pft    => plt_morph%NumCogrowthNode_pft     ,& !input  :number of concurrently growing nodes,[-]
     SLA1_pft               => plt_morph%SLA1_pft                ,& !input  :leaf area:mass during growth, [m2 gC-1]
     SLAMax_pft             => plt_morph%SLAMax_pft              ,& !input  :max specific area of leaf growth, <=0 no cap, [m2 gC-1]
+    HypocotElongRate_pft   => plt_morph%HypocotElongRate_pft    ,& !input  :hypocotyl elongation rate, <=0 uses HYPA, [m h-1]
+    SeedAreaMean_pft       => plt_morph%SeedAreaMean_pft        ,& !input  :surface area of one seed, [m2]
+    MainBranchNum_pft      => plt_morph%MainBranchNum_pft       ,& !input  :index of the main branch, [-]
+    iPlantCalendar_brch    => plt_pheno%iPlantCalendar_brch     ,& !input  :plant growth stage dates, [-]
     ZERO4LeafVar_pft       => plt_biom%ZERO4LeafVar_pft         ,& !input  :threshold zero for leaf calculation, [-]
     rProteinC2LeafN_pft    => plt_allom%rProteinC2LeafN_pft     ,& !input  :Plant leaf protein C to N ratio [g protein C (g leaf N)-1]
     rProteinC2LeafP_pft    => plt_allom%rProteinC2LeafP_pft     ,& !input  :Plant leaf protein C to P ratio [g protein C (g leaf P)-1]
@@ -3643,6 +3648,17 @@ module PlantBranchMod
       LeafMassFloor=1.e-12_r8
     ENDIF
     !
+    !   PRE-EMERGENCE LEAF AREA LIMIT (explicit hypocotyl elongation only)
+    !   Below ground the seedling does not unfold its leaves: leaf C still accumulates,
+    !   but leaf area is held to the cotyledon area, taken as the seed surface area per
+    !   plant, until emergence. With the HYPA allometry, leaf expansion is itself the
+    !   emergence clock and is left unlimited.
+    IF(HypocotElongRate_pft(NZ).GT.0.0_r8 .AND. iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN
+      PreEmergAreaLeft=AZMAX1(SeedAreaMean_pft(NZ)*PlantPopuLive_pft(NZ)-LeafAreaLive_brch(NB,NZ))
+    ELSE
+      PreEmergAreaLeft=-1.0_r8
+    ENDIF
+    !
     !     GROWTH AT EACH CURRENT NODE
     !
     !     WGLF,WGLFN,WGLFP,LeafProteinC_node=node leaf C,N,P,protein mass
@@ -3675,6 +3691,10 @@ module PlantBranchMod
       dMC                      = AMAX1(LeafMassFloor,LeafElmntNode_brch(ielmc,K,NB,NZ)/(PlantPopuLive_pft(NZ)*GrozNodesPerPlant))
       SpecAreaLeafGrowth       = EtiolationCoeff*SLA1_pft(NZ)*dMC**SLA2*TurgEff4LeafPetolExpansion
       LeafAreaGrowth           = GrowthElms(ielmc)*SpecAreaLeafGrowth
+      IF(PreEmergAreaLeft.GE.0.0_r8)THEN
+        LeafAreaGrowth   = AMIN1(LeafAreaGrowth,PreEmergAreaLeft)
+        PreEmergAreaLeft = PreEmergAreaLeft-LeafAreaGrowth
+      ENDIF
       LeafAreaLive_brch(NB,NZ) = LeafAreaLive_brch(NB,NZ)+LeafAreaGrowth
       LeafArea_node(K,NB,NZ)   = LeafArea_node(K,NB,NZ)+LeafAreaGrowth
     ENDDO D490
