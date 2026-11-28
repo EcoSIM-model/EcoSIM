@@ -480,7 +480,10 @@ module WthrMod
         !     TempOffset_pft=shift in Arrhenius curve for PFT activity in uptake.f
         !     rPlantThermoAdaptZone_pft=PFT thermal adaptation zone
         !     HTC=high temperature threshold for grain number loss (oC)
-        !     GROUPI,ShootNodeNumAtPlanting_pft=node number at floral initiation,planting (maturity group)
+        !     GROUPX_pft=maturity group, total node number (including embryonic nodes) at floral initiation
+        !     ShootNodeNumAtPlanting_pft=embryonic node number at planting (XTLI)
+        !     MatureGroup_pft=nodes initiated after planting before floral initiation:
+        !       GROUPX_pft+0.30*DTA (divided by 25 for perennial turnover types) minus ShootNodeNumAtPlanting_pft
         !
         IF(ICLM.EQ.2 .AND. J.EQ.1)THEN
           DTS                   = 0.5_r8*DTA
