@@ -2,7 +2,8 @@
 
 Compile the actual Grow2ndRootAxes mobilization/growth block with isolated state.
 Check maintenance priority, post-maintenance growth limitation, substrate caps,
-oxygen/carbon shortages and saturation for both roots and mycorrhizae.
+oxygen/carbon shortages, grain-fill termination feedback on supply (as ecosys
+grosub.f FDBKX on RCO2RM) and saturation for both roots and mycorrhizae.
 """
 import argparse
 import os
@@ -68,8 +69,15 @@ program fine_root_maintenance_test
   call reset()
   GrainFillDowreg_brch=0._r8
   call calculate()
-  call near(RNonstCO2_Oltd,.015_r8,'grain-fill shutdown preserves maintenance supply')
+  call near(RNonstCO2_Oltd,0._r8,'grain-fill shutdown stops C supply (ecosys FDBKX on RCO2RM)')
+  call near(RootMaintDef_CO2_pvr(N,1,1),-.001_r8,'grain-fill shutdown leaves maintenance unfunded')
   call near(RGrowCO2_Oltd,0._r8,'grain-fill shutdown prevents growth')
+
+  call reset()
+  GrainFillDowreg_brch=.5_r8
+  call calculate()
+  call near(RNonstCO2_Oltd,.0075_r8,'partial grain-fill feedback scales C supply')
+  call near(RGrowCO2_Oltd,.000325_r8,'growth uses only the post-maintenance remainder of reduced supply')
 
   call reset()
   ROOTNLim_rpvr=1._r8;ROOTPLim_rpvr=1._r8
@@ -96,7 +104,7 @@ program fine_root_maintenance_test
   call calculate()
   call near(RNonstCO2_Oltd,.015_r8,'fungi use their own carbon reserve')
   call near(RGrowCO2_Oltd,.0007_r8,'fungi use their own nutrient factors')
-  print *, 'PASS: 17 production root/mycorrhizal maintenance/growth scenarios'
+  print *, 'PASS: 18 production root/mycorrhizal maintenance/growth scenarios'
 contains
   subroutine reset()
     ! Description:

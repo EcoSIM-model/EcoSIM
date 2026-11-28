@@ -698,12 +698,13 @@ implicit none
   ENDIF
   !
   ! Fine-root and mycorrhizal maintenance use potential C mobilization before
-  ! growth nutrient/grain-fill constraints, using each root type's own reserves.
+  ! growth nutrient constraints, using each root type's own reserves. As in ecosys
+  ! grosub.f (FDBKX on RCO2RM), grain-fill termination feedback limits the supply, so
+  ! roots of an annual whose grain fill has stopped cannot fund maintenance.
   VMXCPot       = VMXC*fTGrowRootP_vr(L,NZ)*fRootGrowPSISense
   RNonstCO2_OUltd = AZMAX1(RootMycoNonstElms_rpvr(ielmc,N,L,NZ)* &
-    MIN(1._r8,MAX(0._r8,VMXCPot*FracRoot2ndCSinkL)))
-  FineRootGrowthFactor=MIN(ROOTNLim_rpvr(N,L,NZ),ROOTPLim_rpvr(N,L,NZ)) &
-    *GrainFillDowreg_brch(MainBranchNum_pft(NZ),NZ)
+    MIN(1._r8,MAX(0._r8,VMXCPot*FracRoot2ndCSinkL)))*GrainFillDowreg_brch(MainBranchNum_pft(NZ),NZ)
+  FineRootGrowthFactor=MIN(ROOTNLim_rpvr(N,L,NZ),ROOTPLim_rpvr(N,L,NZ))
   !
   !     O2-LIMITED SECONDARY ROOT RESPIRATION FROM 'WFR' IN 'UPTAKE'
   !
@@ -1079,6 +1080,8 @@ implicit none
     flag2ndGrowth_pvr                  => plt_morph%flag2ndGrowth_pvr, &                         !input  :secondary-growth activation flag by layer and structural-root group, [-]
     RootMycoNonstElms_rpvr             => plt_biom%RootMycoNonstElms_rpvr, &                     !inout  :population root/mycorrhizal nonstructural C/N/P; C debited for maintenance reservation, [g element d-2]
     fTGrowRootP_vr                     => plt_pheno%fTGrowRootP_vr, &                            !input  :root growth temperature response used for C mobilization, [-]
+    MainBranchNum_pft                  => plt_morph%MainBranchNum_pft, &                         !input  :index of the main branch, [-]
+    GrainFillDowreg_brch               => plt_photo%GrainFillDowreg_brch, &                      !input  :grain-fill termination feedback on C supply of annual plants (0-1), [-]
     RAutoRootO2Limter_rpvr             => plt_rbgc%RAutoRootO2Limter_rpvr &                      !input  :physiological O2 multiplier on root respiration (0-1), [-]
   )
   MediumRootMaintCAlloc_OUltd = 0._r8
@@ -1122,10 +1125,12 @@ implicit none
   if(TotalDemand<=0._r8)return
 
   !Maintenance needs stored C, not a nutrient supply for building new tissue.
-  !Retain the temperature/water-dependent mobilization capacity, but exclude
-  !the nutrient and grain-fill modifiers used for growth allocation.
+  !Retain the temperature/water-dependent mobilization capacity and exclude the
+  !nutrient modifiers used for growth allocation. The grain-fill termination
+  !feedback limits the supply, as ecosys grosub.f applies FDBKX to root RCO2RM.
   AvailableC                  = AZMAX1(RootMycoNonstElms_rpvr(ielmc,N,L,NZ))
-  VMXCPot                     = VMXC*fTGrowRootP_vr(L,NZ)*fRootGrowPSISense
+  VMXCPot                     = VMXC*fTGrowRootP_vr(L,NZ)*fRootGrowPSISense &
+    *GrainFillDowreg_brch(MainBranchNum_pft(NZ),NZ)
   MaintCapacity               = MIN(TotalDemand,AvailableC*MIN(1._r8,MAX(0._r8,VMXCPot)))
   FracRootMCMaintL            = MediumDemand/TotalDemand
   MediumRootMaintCAlloc_OUltd = MaintCapacity*FracRootMCMaintL
