@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leaf, petiole and stalk geometry</title>
+  <style>
+    body { max-width: 900px; margin: 48px auto; padding: 0 24px; font: 17px/1.65 system-ui, sans-serif; color: #20302b; background: #fafbf8; }
+    h1, h2, h3 { line-height: 1.25; color: #164c3a; }
+    h2 { margin-top: 2em; }
+    a { color: #12644f; }
+    code { overflow-wrap: anywhere; font-size: .9em; }
+    .equation, .note { padding: 16px 20px; background: #eaf1eb; border-radius: 8px; overflow-x: auto; }
+    .equation { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; white-space: pre; line-height: 1.5; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid #ccd8cf; }
+    td.n, th.n { text-align: right; }
+    .tw { overflow-x: auto; }
+    .meta { color: #607068; font-size: .9em; }
+    @media print { body { margin: 0; max-width: none; background: white; } }
+  </style>
+</head>
+<body>
+  <h1>Leaf, petiole and stalk geometry in EcoSIM</h1>
+  <p class="meta">Code-based knowledge note · 28 November 2026 · EcoSIM commit <code>2facfb19</code> · Sources refer to this repository checkout and to ecosys <code>grosub.f</code> (16 Feb 2024).</p>
+  <p><strong>EcoSIM converts the carbon added to a leaf, petiole or internode into new area or length with a power law of that organ's mass.</strong> The three exponents encode a geometric scaling rule: leaves grow as isometric laminas, internodes as isometric cylinders, and petioles thicken more slowly than isometric. The rule is a differential one, applied to each growth increment. For small organ mass it gives unboundedly thin organs, which the optional <code>SLA_MAX</code> floor now limits for leaves.</p>
+
+  <h2>1. The common differential form</h2>
+  <p>For each organ, the hourly increment of size X (leaf area, petiole length or internode length) per increment of organ carbon M is</p>
+  <div class="equation">dX/dM = ETOL · k · M^s · W
+
+ETOL  etiolation coefficient = max(1 + CCE, 1); CCE from the leaf/petiole
+      nonstructural N:C and P:C (PlantBranchMod.F90:437; ecosys ETOL = 1 + CCE)
+k     PFT coefficient: SLA1, SSL1 or SNL1
+s     exponent: SLA2, SSL2 or SNL2 (PlantBGCPars.F90:283–285)
+W     turgor expansion function (leaf and petiole only)</div>
+  <p>With ETOL = W = 1 and X(0) = 0 this integrates to</p>
+  <div class="equation">X(M) = k/(1+s) · M^(1+s)          (size scales with mass to the power b = 1+s)
+
+marginal:  dX/dM = k · M^s                 (applied to each growth increment)
+bulk:      X/M   = k/(1+s) · M^s = (dX/dM)/(1+s)</div>
+  <p>For s &lt; 0, both the marginal and the bulk value go to infinity as M → 0, while X itself goes to 0. Small organs are therefore extremely thin (leaves) or slender (petioles, internodes) per unit carbon.</p>
+
+  <h2>2. The three organs</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Organ</th><th>Size</th><th>k (PFT file)</th><th>s</th><th>b = 1+s</th><th>Implied geometry</th></tr></thead>
+    <tbody>
+      <tr><td>Leaf lamina</td><td>area A</td><td><code>SLA1</code> [m² gC⁻¹]</td><td>−0.33</td><td>2/3</td><td>Isometric lamina: A ∝ L², thickness ∝ L, M ∝ L³ ⇒ A ∝ M^(2/3). Leaf mass per area ∝ M^(1/3): leaves thicken as they grow.</td></tr>
+      <tr><td>Petiole / sheath</td><td>length ℓ</td><td><code>SSL1</code> [m gC⁻¹]</td><td>−0.50</td><td>1/2</td><td>ℓ ∝ M^(1/2), i.e. M ∝ ℓ² and cross-section ∝ ℓ (radius ∝ ℓ^(1/2)). Thickens more slowly than an isometric cylinder (b = 1/3).</td></tr>
+      <tr><td>Stalk / internode</td><td>length ℓ</td><td><code>SNL1</code> [m gC⁻¹]</td><td>−0.67</td><td>1/3</td><td>Isometric cylinder: radius ∝ ℓ, M ∝ ℓ³ ⇒ ℓ ∝ M^(1/3).</td></tr>
+    </tbody>
+  </table></div>
+  <p>Integrated forms (ETOL = W = 1): A = 1.5·SLA1·M^(2/3), ℓ<sub>petiole</sub> = 2·SSL1·M^(1/2), ℓ<sub>stalk</sub> = 3·SNL1·M^(1/3). Petiole length is added along the petiole angle (<code>SinePetolShethAngle_pft</code>). Stalk length is distributed over the growing internodes and projected vertically with the branch angle.</p>
+
+  <h2>3. Which mass M enters</h2>
+  <p>The geometric rule holds only if M is the mass of the organ that is growing. EcoSIM keeps the normalization of the ecosys version it was ported from in 2022. ecosys changed its normalization by 2024.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Organ</th><th>EcoSIM (= ecosys at the 2022 port)</th><th>ecosys 2024 (<code>grosub.f</code>)</th></tr></thead>
+    <tbody>
+      <tr><td>Leaf</td><td><code>M = LeafC(K,NB)/(PP·G)</code>, G = <code>ALLOCL·FracGroth2Node·NumCogrowthNode</code> (PlantBranchMod.F90:3671)</td><td><code>M = WGLF(K,NB)·NBR/max(0.375·AREA, PP)</code> (l. 2211–2214)</td></tr>
+      <tr><td>Petiole</td><td><code>M = PetioleC(K,NB)/(PP·GSSL)</code>, GSSL as G (l. 3725, 3758)</td><td><code>M = WGSHE(K,NB)·NBR/max(0.375·AREA, PP)</code> (l. 2271–2273)</td></tr>
+      <tr><td>Stalk</td><td><code>M = StalkC(NB)/PP</code>, whole-branch stalk per plant (l. 3818–3819)</td><td><code>M = WTSTKB(NB)·NBR/PP</code>, exponent −0.625 instead of −0.67 (l. 2322–2323)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Here K is the node, NB the branch, PP the plant population of the grid cell, NBR the number of branches and G the number of growing nodes per plant (3/GNOD for soybean, where GNOD is the number of nodes currently growing).</p>
+  <p><strong>Both normalizations depart from the individual-organ mass.</strong></p>
+  <ul>
+    <li><strong>EcoSIM (÷ G):</strong> when fewer nodes are growing than the co-growth count, mainly just after emergence, G is up to 3. M is then too small, and leaves and petioles are up to 3^(1/3) ≈ 1.44× too thin. Once G = 1, M is the individual leaf or petiole mass.</li>
+    <li><strong>ecosys 2024 (× NBR):</strong> an organ's thickness depends on how many branches the plant has. Two identical leaves differ by 6^(1/3) = 1.8× between a 1-branch and a 6-branch plant. The term assumes all branches carry the same mass at node K, and the area-to-mass relation jumps whenever a branch is added. <code>NBR</code> is the highest branch index ever used (<code>hfunc.f:341</code>), not the number of live branches. Adopting this form would lower mid-season leaf area for a reason that lamina geometry doesn't support.</li>
+    <li><strong>Stalk:</strong> both versions use the branch's total stalk carbon. This is consistent if the branch stalk is treated as a single isometric cylinder whose length grows with total stalk mass, with the new length shared among growing internodes.</li>
+  </ul>
+  <p>The individual-organ basis consistent with the geometry is <code>M = organ C(K,NB)/max(PP, 0.375·AREA)</code>. Compared with EcoSIM's current form, it changes only the seedling stage, where G &gt; 1.</p>
+
+  <h2>4. Small-mass singularity and the <code>SLA_MAX</code> floor</h2>
+  <p>New leaf tissue starts with zero carbon at planting and at each new node, and is supplied from the seed reserve and later from the shoot pool. The model applies the marginal specific area at the updated mass M + ΔM, so the first increments sit on the steep end of M^(−1/3). For US-Ne2 soybean the specific area of new leaf tissue was 1500–2700 cm² gC⁻¹ in the first 2 days after planting, against roughly 650–1000 for young soybean leaves. The original floor <code>max(1e-12, M)</code> only prevents division by zero: at 1e-12 gC it corresponds to about 68 m² gC⁻¹.</p>
+  <p>Real young leaves have a finite minimum thickness (the cell layers of the primordium), so thickness is approximately max(h<sub>0</sub>, k·L). That gives a two-regime law, continuous in the marginal specific area at M<sub>0</sub>:</p>
+  <div class="equation">dA/dM = SLA_MAX               for M &lt; M0      (constant thickness, A = SLA_MAX·M)
+dA/dM = SLA1 · M^SLA2         for M ≥ M0
+continuity:  SLA1 · M0^SLA2 = SLA_MAX   ⇒   M0 = (SLA_MAX/SLA1)^(1/SLA2)
+area above M0:  A = SLA_MAX·M0 + SLA1/(1+SLA2)·[M^(1+SLA2) − M0^(1+SLA2)]</div>
+  <p><strong>Implementation (commit <code>2facfb19</code>).</strong> <code>SLA_MAX</code> [m² gC⁻¹] is an optional PFT trait on the <code>WDLF</code> axis, read by <code>ReadFloralTrait</code> (PlantInfoMod.F90:774 and 2269). <code>GrowLeavesOnBranch</code> sets <code>LeafMassFloor = max(1e-12, (SLA_MAX/SLA1)^(1/SLA2))</code> when <code>SLA_MAX &gt; 0</code> (PlantBranchMod.F90:3637), and then uses <code>dMC = max(LeafMassFloor, M)</code> (l. 3671). If the trait is absent or ≤ 0, the 1e-12 floor applies. Existing parameter files therefore reproduce earlier results exactly; this was verified with a 2018 US-Ne2 run, with zero difference in every output field. The petiole and stalk keep the 1e-12 floor. Unit test: <code>tests/check_leaf_area_floor.py</code>.</p>
+  <div class="tw"><table>
+    <thead><tr><th>US-Ne2 soybean, SLA_MAX = 0.04 m² gC⁻¹ (M0 ≈ 6.3 mgC per leaf per plant)</th><th class="n">Measured</th><th class="n">Without</th><th class="n">With</th></tr></thead>
+    <tbody>
+      <tr><td>LAI, 20 June 2006</td><td class="n">0.38</td><td class="n">1.53</td><td class="n">1.25</td></tr>
+      <tr><td>Peak LAI 2006</td><td class="n">5.02</td><td class="n">5.81</td><td class="n">5.27</td></tr>
+      <tr><td>Leaf C per leaf area, 20 June 2006 [gC m⁻²]</td><td class="n">29</td><td class="n">22.6</td><td class="n">24.8</td></tr>
+      <tr><td>Emergence, days after planting (2006 / 2018)</td><td class="n">≈ 5–10</td><td class="n">1 / 1</td><td class="n">3 / 2</td></tr>
+      <tr><td>Annual GPP change (2006 / 2018)</td><td class="n">—</td><td class="n">—</td><td class="n">−1 % / +3 %</td></tr>
+    </tbody>
+  </table></div>
+  <p>The floor moves leaf area and leaf thickness toward the measurements, but GPP doesn't fall. Thicker leaves carry more photosynthetic capacity per unit area, and a smaller canopy shades itself less. The early soybean GPP excess at US-Ne2 comes mainly from too much early leaf carbon and from emergence timing.</p>
+
+  <h2>5. Discretization: is ΔM/M ≪ 1?</h2>
+  <p>The code applies the marginal value at the updated mass:</p>
+  <div class="equation">code:   ΔA = ΔM · SLA1 · (M+ΔM)^s
+exact:  ΔA = SLA1/(1+s) · [(M+ΔM)^(1+s) − M^(1+s)]</div>
+  <div class="tw"><table>
+    <thead><tr><th>Situation (s = −1/3)</th><th class="n">code / exact area</th></tr></thead>
+    <tbody>
+      <tr><td>Single step, ΔM/M = 1 / 0.1 / 0.025</td><td class="n">0.90 / 0.98 / 0.996</td></tr>
+      <tr><td>New node from zero mass, equal hourly increments: after 1 h / 10 h / 24 h / 5 d</td><td class="n">0.67 / 0.89 / 0.94 / 0.98</td></tr>
+    </tbody>
+  </table></div>
+  <p>Growth is split evenly among growing nodes (<code>ALLOCL = 1/GNOD</code>), so a new node starts from zero mass with the same increment as older nodes. ΔM/M ≪ 1 holds for leaves older than about a day (error under 1 % per step). It fails at node initiation, where the code gives less area than the exact integral, i.e. slightly thicker leaves, the opposite of the observed problem. Below M<sub>0</sub> the floor makes the increment exact (ΔA = SLA_MAX·ΔM). Above M<sub>0</sub>, hourly increments of about 10⁻⁵–3·10⁻⁴ gC give ΔM/M ≤ 0.05. The exact increment is finite at M = 0 and costs the same, so it could replace the update if needed.</p>
+
+  <h2>6. Link to emergence</h2>
+  <p>Emergence is not a separate developmental process. <code>TestPlantEmergence</code> (PlantPhenolMod.F90:544–588) requires hypocotyl height + 1 mm &gt; seed depth, nonzero shoot area and a primary root below the seed. The hypocotyl height is computed from the first-node leaf area:</p>
+  <div class="equation">HypocotHeight = sqrt(HYPA · LeafArea(node 0)/PP) + petiole length(0) + internode height(0)   (PlantBranchMod.F90:1841)</div>
+  <p>With <code>HYPA = 10</code> and a 4 cm seed depth, about 1.5 cm² of first-node leaf per plant is enough, which the seedling reaches within 0–1 days of planting. Thin young leaves (section 4) therefore also make emergence early. The <code>SLA_MAX</code> floor delays emergence by only 1–2 days. A thermal-time requirement for hypocotyl elongation would be needed to reproduce 5–10 days.</p>
+
+  <h2>7. Limitations of the shared rule</h2>
+  <ul>
+    <li>The exponents are fixed constants for all PFTs. Within-species leaf allometry often gives b ≈ 0.8–1 rather than 2/3, i.e. weaker thickening than isometric scaling.</li>
+    <li>Leaf thickness doesn't depend on the light the leaf grows in (sun vs. shade) or on N supply, apart from the etiolation term.</li>
+    <li>Turgor (W) limits leaf and petiole expansion but not internode extension.</li>
+  </ul>
+
+  <h2>Sources</h2>
+  <ul>
+    <li><a href="../f90src/Plant_bgc/PlantBranchMod.F90">PlantBranchMod.F90</a>: leaf l. 3637, 3671–3672; petiole l. 3725, 3758–3760; stalk l. 3818–3819; hypocotyl l. 1841; etiolation l. 437.</li>
+    <li><a href="../f90src/Modelpars/PlantBGCPars.F90">PlantBGCPars.F90</a>:283–285 (SLA2, SSL2, SNL2).</li>
+    <li><a href="../f90src/IOutils/PlantInfoMod.F90">PlantInfoMod.F90</a>:774, 2269 (<code>SLA_MAX</code>); <a href="../f90src/Plant_bgc/PlantPhenolMod.F90">PlantPhenolMod.F90</a>:544–588 (emergence).</li>
+    <li><a href="../tests/check_leaf_area_floor.py">tests/check_leaf_area_floor.py</a>.</li>
+    <li>ecosys <code>grosub.f</code> (16 Feb 2024): leaf l. 2211–2215, petiole l. 2271–2275, stalk l. 2322–2324, exponents l. 135; <code>hfunc.f</code>:341 (NBR). The 2022 EcoSIM port (<code>40d741bc</code>) used SLA2 = −0.33, SSL2 = −0.50, SNL2 = −0.67 and the ÷G normalization.</li>
+  </ul>
+</body>
+</html>
