@@ -308,12 +308,12 @@ module PlantBranchMod
         PPOOLD=LeafElmntNode_brch(ielmp,K,NB,NZ)*CanopyNonstElms_brch(ielmc,NB,NZ) &
           -CanopyNonstElms_brch(ielmp,NB,NZ)*LeafElmntNode_brch(ielmc,K,NB,NZ)
           
-! --- Jing Tao ---
-! the guard above (CPOOLT > ZERO4Groth_pft) does NOT bound this division once the
-! stand is dying, because ZERO4Groth_pft = ZERO*PlantPopuLive_pft collapses with the
-! population and the test degenerates to "CPOOLT > 0". Floor the DENOMINATOR ONLY,
-! leaving CPOOLT itself untouched for every other use. Default-off: when the switch
-! is .false. CPOOLT_div IS CPOOLT and the arithmetic is bit-for-bit unchanged.
+        ! --- Jing Tao ---
+        ! the guard above (CPOOLT > ZERO4Groth_pft) does NOT bound this division once the
+        ! stand is dying, because ZERO4Groth_pft = ZERO*PlantPopuLive_pft collapses with the
+        ! population and the test degenerates to "CPOOLT > 0". Floor the DENOMINATOR ONLY,
+        ! leaving CPOOLT itself untouched for every other use. Default-off: when the switch
+        ! is .false. CPOOLT_div IS CPOOLT and the arithmetic is bit-for-bit unchanged.
         CPOOLT_div = CPOOLT
         if(guard_floor_dying_stand) CPOOLT_div = AMAX1(CPOOLT, CPOOL_DIV_FLOOR_dying)
         XFRN1=AZMAX1(AMIN1(1.0E-03_r8*ZPOOLD/CPOOLT_div,LeafElmntNode_brch(ielmn,K,NB,NZ) &
@@ -1797,6 +1797,7 @@ module PlantBranchMod
     iPlantTurnoverPattern_pft => plt_pheno%iPlantTurnoverPattern_pft  ,& !input  :phenologically-driven above-ground turnover: all, foliar only, none,[-]
     rLen2WidthLeaf_pft        => plt_morph%rLen2WidthLeaf_pft         ,& !input  :leaf length:width ratio, [-]
     HypocotLeafAreaCoeff_pft => plt_morph%HypocotLeafAreaCoeff_pft ,& !input :HYPA allometry coefficient, [-]
+    HypocotElongRate_pft     => plt_morph%HypocotElongRate_pft     ,& !input :hypocotyl elongation rate, <=0 uses HYPA, [m h-1]
     SeedDepth_pft             => plt_morph%SeedDepth_pft              ,& !input  :seeding depth, [m]
     MainBranchNum_pft         => plt_morph%MainBranchNum_pft          ,& !input  :id number of main branch,[-]
     PetoleLength_node         => plt_morph%PetoleLength_node          ,& !input  :sheath height, [m]
@@ -1834,7 +1835,10 @@ module PlantBranchMod
   KLowestGroLeafNode_brch(NB,NZ)=0;LeafLength=0._r8
   IF(NB.EQ.MainBranchNum_pft(NZ))StalkAveRadius_pft(NZ)=0._r8
   
-  IF(HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ) .AND. LeafArea_node(0,MainBranchNum_pft(NZ),NZ).GT.0.0_r8)THEN
+  ! With explicit hypocotyl elongation (HYP_RATE > 0) the height is advanced by
+  ! TestPlantEmergence from seed-layer temperature, not from first-node leaf area.
+  IF(HypocotElongRate_pft(NZ).LE.0.0_r8 .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ) &
+    .AND. LeafArea_node(0,MainBranchNum_pft(NZ),NZ).GT.0.0_r8)THEN
     !plant not emerged yet
     ! Empirical hypocotyl extension proxy: HYPA is independent of leaf-blade shape (WDLF).
     ! Node-0 area / live population is m2 per plant; the square root gives metres.
