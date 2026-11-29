@@ -186,7 +186,6 @@ implicit none
     ELSE
       NumOfBranches_pft(NZ)=0
     ENDIF
-    HypocotHeight_pft(NZ)   = 0._r8
     QH2OLoss_lnds           = QH2OLoss_lnds+CanopyBiomWater_pft(NZ)
     H2OLoss_CumYr_col       = H2OLoss_CumYr_col+CanopyBiomWater_pft(NZ)
     ! Record the same loss in the timestep balance before clearing the pool.
@@ -212,10 +211,21 @@ implicit none
     IF(PlantPopuLive_pft(NZ).LE.0.0_r8)then
       isPlantRootAlive_pft(NZ)=iFalse
     endif
+    !
+    !     RESPROUTING VS. RE-EMERGENCE FROM SEED
+    !
+    !     With live roots the shoot regrows from crown or rhizome buds at the
+    !     surface: the plant is not reseeded, root_shoot_branching starts a new
+    !     main branch from storage, and the hypocotyl height of the established
+    !     plant is kept so TestPlantEmergence passes as soon as the new shoot has
+    !     leaf area. Only a plant whose root system has died restarts from seed
+    !     (ReSeedPlants) and must elongate a new hypocotyl through the sowing depth.
+    !
     IF(isPlantRootAlive_pft(NZ).EQ.iFalse)then
-      isPlantShootAlive_pft(NZ)=iFalse
+      isPlantShootAlive_pft(NZ) = iFalse
+      HypocotHeight_pft(NZ)     = 0._r8
+      doReSeed_pft(NZ)          = .true.
     endif
-    doReSeed_pft(NZ)=.true.    
   ENDIF
   call PrintInfo('end '//subname)
   end associate
