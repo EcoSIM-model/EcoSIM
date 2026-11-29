@@ -189,6 +189,9 @@ module CanopyDataType
   real(r8),target,allocatable ::  SeedPlantedElm_pft(:,:,:,:)              !plant stored nonstructural chemical elements at planting, [g d-2]
   REAL(R8),target,allocatable ::  AvgCanopyBiomC2Graze_pft(:,:,:)            !section mean shoot C density times local cell area, [g d-2]
   real(r8),target,allocatable :: CO2FixCL_pft(:,:,:)                         !CO2-limited carboxylation rate, [gC d2 h-1]
+  real(r8),target,allocatable :: C4PEPFix_pft(:,:,:)                         !C4 mesophyll PEP carboxylation, [gC d-2 h-1]
+  real(r8),target,allocatable :: C4CalvinFix_pft(:,:,:)                      !C4 bundle sheath Calvin-cycle fixation, [gC d-2 h-1]
+  real(r8),target,allocatable :: C4BundleSheathLeak_pft(:,:,:)               !C4 bundle sheath CO2 leakage to mesophyll (>0 leak), [gC d-2 h-1]
   real(r8),target,allocatable :: CO2FixLL_pft(:,:,:)                         !Light-limited carboxylation rate,[gC d2 h-1]
   real(r8),target,allocatable :: CanopyMassC_pft(:,:,:)                      !Canopy biomass, [gC d-2]
   real(r8),target,allocatable :: fNCLFW_pft(:,:,:)                            !NC ratio of growing leaf, [gN/gC]
@@ -247,6 +250,9 @@ module CanopyDataType
   allocate(CanopyHeatLoss2Dist_col(JY,JX)); CanopyHeatLoss2Dist_col=0._r8
   allocate(QCanopyWatLoss2Dist_col(JY,JX)); QCanopyWatLoss2Dist_col=0._r8
   allocate(CO2FixCL_pft(JP,JY,JX)); CO2FixCL_pft=spval
+  allocate(C4PEPFix_pft(JP,JY,JX)); C4PEPFix_pft=spval
+  allocate(C4CalvinFix_pft(JP,JY,JX)); C4CalvinFix_pft=spval
+  allocate(C4BundleSheathLeak_pft(JP,JY,JX)); C4BundleSheathLeak_pft=spval
   allocate(CO2FixLL_pft(JP,JY,JX)); CO2FixLL_pft=spval
   allocate(canopy_growth_pft(JP,JY,JX)); canopy_growth_pft=spval
   allocate(StomatalStress_pft(JP,JY,JX)); StomatalStress_pft=spval     !no stress when equals to one
@@ -462,6 +468,9 @@ module CanopyDataType
   call destroy(QCanopyWatLoss2Dist_col)
   call destroy(canopy_growth_pft)
   call destroy(CO2FixCL_pft)
+  call destroy(C4PEPFix_pft)
+  call destroy(C4CalvinFix_pft)
+  call destroy(C4BundleSheathLeak_pft)
   call destroy(CO2FixLL_pft)
   call destroy(StomatalStress_pft)
   call destroy(RadPARLeafAlbedo_pft)

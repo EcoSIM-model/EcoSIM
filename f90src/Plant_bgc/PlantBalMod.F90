@@ -429,6 +429,9 @@ implicit none
     GrossResp_pft          => plt_bgcr%GrossResp_pft          ,& !output :total plant respiration, [gC d-2 ]
     GrossCO2Fix_pft        => plt_bgcr%GrossCO2Fix_pft        ,& !output :total gross CO2 fixation, [gC d-2 ]
     CO2FixCL_pft           => plt_rbgc%CO2FixCL_pft           ,& !output :Rubisco-limited CO2 fixation, [gC d-2 h-1]
+    C4PEPFix_pft           => plt_rbgc%C4PEPFix_pft           ,& !output :C4 mesophyll PEP carboxylation, [gC d-2 h-1]
+    C4CalvinFix_pft        => plt_rbgc%C4CalvinFix_pft        ,& !output :C4 bundle sheath Calvin-cycle fixation, [gC d-2 h-1]
+    C4BundleSheathLeak_pft => plt_rbgc%C4BundleSheathLeak_pft ,& !output :C4 bundle sheath CO2 leakage to mesophyll (>0 leak), [gC d-2 h-1]
     RootN2Fix_pft          => plt_rbgc%RootN2Fix_pft          ,& !outut  :total root N2 fixation, [g d-2 h-1]    
     CanopyN2Fix_pft        => plt_rbgc%CanopyN2Fix_pft        ,& !outut  :total canopy N2 fixation, [g d-2 h-1]        
     CO2FixLL_pft           => plt_rbgc%CO2FixLL_pft           ,& !output :Light-limited CO2 fixation, [gC d-h2 h-1]
@@ -532,6 +535,9 @@ implicit none
     Soil2RootMycoExudE_pft(1:NumPlantChemElms,NZ)               = 0._r8
     NodulInfectElms_pft(1:NumPlantChemElms,NZ)                  = 0._r8
     CO2FixCL_pft(NZ)                                            = 0._r8
+    C4PEPFix_pft(NZ)                                            = 0._r8
+    C4CalvinFix_pft(NZ)                                         = 0._r8
+    C4BundleSheathLeak_pft(NZ)                                  = 0._r8
     CO2FixLL_pft(NZ)                                            = 0._r8
     RootNutUptakeN_pft(NZ)                                      = 0._r8
     RootNutUptakeP_pft(NZ)                                      = 0._r8

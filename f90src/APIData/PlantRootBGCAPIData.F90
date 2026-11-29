@@ -86,6 +86,9 @@ module PlantRootBGCAPIData
   real(r8), pointer :: trcg_root_vr(:,:)                 => null()   !total root internal gas flux,                                  [g d-2 h-1]
   real(r8), pointer :: trcg_air2root_flx_vr(:,:)         => null()   !total internal root gas flux,                                  [gC d-2 h-1]
   real(r8), pointer :: CO2FixCL_pft(:)                   => null()   !Rubisco-limited CO2 fixation,                                  [gC d-2 h-1]
+  real(r8), pointer :: C4PEPFix_pft(:)                   => null()   !C4 mesophyll PEP carboxylation,                                [gC d-2 h-1]
+  real(r8), pointer :: C4CalvinFix_pft(:)                => null()   !C4 bundle sheath Calvin-cycle fixation,                        [gC d-2 h-1]
+  real(r8), pointer :: C4BundleSheathLeak_pft(:)         => null()   !C4 bundle sheath CO2 leakage to mesophyll (>0 leak),           [gC d-2 h-1]
   real(r8), pointer :: RootNutUptakeN_pft(:)             => null()   !total N uptake by plant roots,                                 [gN d-h2 h-1]
   real(r8), pointer :: RootNutUptakeP_pft(:)             => null()   !total P uptake by plant roots,                                 [gP d-h2 h-1]
   real(r8), pointer :: CO2FixLL_pft(:)                   => null()   !Light-limited CO2 fixation,                                    [gC d-h2 h-1]
@@ -157,6 +160,9 @@ contains
   allocate(this%RNodeInitiate_pft(JP1));this%RNodeInitiate_pft=spval
   allocate(this%RLeafAppear_pft(JP1));this%RLeafAppear_pft=spval
   allocate(this%CO2FixCL_pft(JP1)); this%CO2FixCL_pft=spval
+  allocate(this%C4PEPFix_pft(JP1)); this%C4PEPFix_pft=spval
+  allocate(this%C4CalvinFix_pft(JP1)); this%C4CalvinFix_pft=spval
+  allocate(this%C4BundleSheathLeak_pft(JP1)); this%C4BundleSheathLeak_pft=spval
   allocate(this%CO2FixLL_pft(JP1)); this%CO2FixLL_pft=spval
   allocate(this%GroSrcRootStress_pvr(JZ1,JP1));this%GroSrcRootStress_pvr=1._R8
   allocate(this%RootNutUptakeN_pft(JP1));this%RootNutUptakeN_pft=spval
@@ -285,6 +291,9 @@ contains
   if(associated(this%trcg_root_vr))deallocate(this%trcg_root_vr);nullify(this%trcg_root_vr)
   if(associated(this%trcg_air2root_flx_vr))deallocate(this%trcg_air2root_flx_vr);nullify(this%trcg_air2root_flx_vr)
   if(associated(this%CO2FixCL_pft))deallocate(this%CO2FixCL_pft);nullify(this%CO2FixCL_pft)
+  if(associated(this%C4PEPFix_pft))deallocate(this%C4PEPFix_pft);nullify(this%C4PEPFix_pft)
+  if(associated(this%C4CalvinFix_pft))deallocate(this%C4CalvinFix_pft);nullify(this%C4CalvinFix_pft)
+  if(associated(this%C4BundleSheathLeak_pft))deallocate(this%C4BundleSheathLeak_pft);nullify(this%C4BundleSheathLeak_pft)
   if(associated(this%RootNutUptakeN_pft))deallocate(this%RootNutUptakeN_pft);nullify(this%RootNutUptakeN_pft)
   if(associated(this%RootNutUptakeP_pft))deallocate(this%RootNutUptakeP_pft);nullify(this%RootNutUptakeP_pft)
   if(associated(this%CO2FixLL_pft))deallocate(this%CO2FixLL_pft);nullify(this%CO2FixLL_pft)

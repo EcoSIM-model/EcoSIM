@@ -980,6 +980,9 @@ module PlantBranchMod
     CMassHCO3BundleSheath_node => plt_photo%CMassHCO3BundleSheath_node  ,& !inoput :bundle sheath nonstructural C3 content in C4 photosynthesis, [g d-2]
     CMassCO2BundleSheath_node  => plt_photo%CMassCO2BundleSheath_node   ,& !inoput :bundle sheath nonstructural C3 content in C4 photosynthesis, [g d-2]
     CPOOL3_node                => plt_photo%CPOOL3_node                 ,& !inoput :bundle sheath C4 carbon product to support C3 photosynthesis, [gC d-2]
+    C4PEPFix_pft               => plt_rbgc%C4PEPFix_pft                 ,& !inoput :C4 mesophyll PEP carboxylation, [gC d-2 h-1]
+    C4CalvinFix_pft            => plt_rbgc%C4CalvinFix_pft              ,& !inoput :C4 bundle sheath Calvin-cycle fixation, [gC d-2 h-1]
+    C4BundleSheathLeak_pft     => plt_rbgc%C4BundleSheathLeak_pft       ,& !inoput :C4 bundle sheath CO2 leakage to mesophyll (>0 leak), [gC d-2 h-1]
     CPOOL4_node                => plt_photo%CPOOL4_node                  & !inoput :mesophyll C4 carbon, [g d-2]
   )
   call DebugPrint('beg '//subname//' NZ',NZ)
@@ -1046,6 +1049,12 @@ module PlantBranchMod
       CO2NetFix_pft(NZ)         = CO2NetFix_pft(NZ)-BundleSheatCO2Leak
       ECO_ER_col                = ECO_ER_col-BundleSheatCO2Leak
       Eco_AutoR_CumYr_col       = Eco_AutoR_CumYr_col-BundleSheatCO2Leak
+      !
+      !     C4 FLUX DIAGNOSTICS
+      !
+      C4PEPFix_pft(NZ)           = C4PEPFix_pft(NZ)+CH2O4(K)
+      C4CalvinFix_pft(NZ)        = C4CalvinFix_pft(NZ)+CH2O3(K)
+      C4BundleSheathLeak_pft(NZ) = C4BundleSheathLeak_pft(NZ)+BundleSheatCO2Leak
     ENDIF
   ENDDO D170
   call PrintInfo('end '//subname)

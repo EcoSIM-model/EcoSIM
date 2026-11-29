@@ -363,6 +363,9 @@ module HistDataType
   real(r8),pointer   :: h1D_ROOTST_P_ptc(:) 
   real(r8),pointer   :: h1D_ShootNodule_C_ptc(:)     
   real(r8),pointer   :: h1D_C4PhotoPool_C_ptc(:)     !C4 photosynthetic intermediate C (mesophyll + bundle sheath), [gC m-2]
+  real(r8),pointer   :: h1D_C4PEPFix_ptc(:)          !C4 mesophyll PEP carboxylation, [gC m-2 h-1]
+  real(r8),pointer   :: h1D_C4CalvinFix_ptc(:)       !C4 bundle sheath Calvin-cycle fixation, [gC m-2 h-1]
+  real(r8),pointer   :: h1D_C4BundleSheathLeak_ptc(:) !C4 bundle sheath CO2 leakage to mesophyll, [gC m-2 h-1]
   real(r8),pointer   :: h1D_ShootNodule_N_ptc(:)     
   real(r8),pointer   :: h1D_ShootNodule_P_ptc(:)             
   real(r8),pointer   :: h1D_RootNodule_C_ptc(:)     

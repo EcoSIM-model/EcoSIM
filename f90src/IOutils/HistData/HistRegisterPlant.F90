@@ -291,6 +291,18 @@ contains
   call hist_addfld1d(fname='C4PhotoPool_C_pft',units='gC/m2',avgflag='A',&
     long_name='C4 photosynthetic intermediate C in mesophyll and bundle sheath (included in SHOOT_C_pft)',ptr_patch=data1d_ptr,default='inactive')
 
+  data1d_ptr => this%h1D_C4PEPFix_ptc(beg_ptc:end_ptc)
+  call hist_addfld1d(fname='C4PEPFix_pft',units='gC/m2/hr',avgflag='A',&
+    long_name='C4 mesophyll PEP carboxylation (counted as GPP)',ptr_patch=data1d_ptr,default='inactive')
+
+  data1d_ptr => this%h1D_C4CalvinFix_ptc(beg_ptc:end_ptc)
+  call hist_addfld1d(fname='C4CalvinFix_pft',units='gC/m2/hr',avgflag='A',&
+    long_name='C4 bundle sheath Calvin-cycle fixation (sugar supply to nonstructural C)',ptr_patch=data1d_ptr,default='inactive')
+
+  data1d_ptr => this%h1D_C4BundleSheathLeak_ptc(beg_ptc:end_ptc)
+  call hist_addfld1d(fname='C4BundleSheathLeak_pft',units='gC/m2/hr',avgflag='A',&
+    long_name='C4 bundle sheath CO2 leakage to mesophyll (counted as canopy respiration)',ptr_patch=data1d_ptr,default='inactive')
+
   data1d_ptr => this%h1D_ShootNodule_N_ptc(beg_ptc:end_ptc)
   call hist_addfld1d(fname='ShootNodule_N_pft',units='gN/m2',avgflag='A',&
     long_name='Shoot total nodule N',ptr_patch=data1d_ptr,default='inactive')

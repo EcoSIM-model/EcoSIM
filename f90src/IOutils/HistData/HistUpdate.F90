@@ -166,6 +166,9 @@ contains
   this%h1D_RootNodule_C_ptc(nptc)  =0._r8
   this%h1D_ShootNodule_C_ptc(nptc)  = 0._r8
   this%h1D_C4PhotoPool_C_ptc(nptc)  = 0._r8
+  this%h1D_C4PEPFix_ptc(nptc)       = 0._r8
+  this%h1D_C4CalvinFix_ptc(nptc)    = 0._r8
+  this%h1D_C4BundleSheathLeak_ptc(nptc) = 0._r8
   this%h1D_ShootNodule_N_ptc(nptc)  = 0._r8
   this%h1D_ShootNodule_P_ptc(nptc)  = 0._r8
 
