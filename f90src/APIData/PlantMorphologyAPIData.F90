@@ -88,7 +88,7 @@ module PlantMorphologyAPIData
   real(r8), pointer :: NodeLenPergC_pft(:)             => null() !internode length:mass during growth,                                        [m gC-1]
   real(r8), pointer :: SLA1_pft(:)                     => null() !leaf area:mass during growth,                                               [m2 gC-1]
   real(r8), pointer :: SLAMax_pft(:)                   => null() !maximum specific area of leaf growth; <=0 disables the cap,                 [m2 gC-1]
-  real(r8), pointer :: HypocotElongRate_pft(:)         => null() !hypocotyl elongation rate, 25 oC; <=0 uses HYPA,                           [m h-1]
+  real(r8), pointer :: HypocotElongRate_pft(:)         => null() !hypocotyl elongation rate, 25 oC,                                          [m h-1]
   real(r8), pointer :: HypocotLenMax_pft(:)            => null() !maximum hypocotyl elongation length; <=0 no cap,                             [m]
   real(r8), pointer :: CanopyLeafAareZ_col(:)          => null() !total leaf area,                                                            [m2 d-2]
   real(r8), pointer :: LeafStalkAreaAct_pft(:)         => null() !radiation-active plant leaf+stem/stalk area,                                                 [m2 d-2]
@@ -143,7 +143,6 @@ module PlantMorphologyAPIData
   real(r8), pointer :: GrothStalkMaxSeedSites_pft(:)  => null() !maximum grain node number per branch, [-]
   real(r8), pointer :: MaxSeedNumPerSite_pft(:)       => null() !maximum grain number per node,        [-]
   real(r8), pointer :: rLen2WidthLeaf_pft(:)          => null() !leaf length:width ratio,              [-]
-  real(r8), pointer :: HypocotLeafAreaCoeff_pft(:) => null() !HYPA: hypocotyl-leaf area allometry coefficient, [-]
   real(r8), pointer :: SeedCMassMax_pft(:)            => null() !maximum grain size,                   [g]
   real(r8), pointer :: Root1stRadius_pvr(:,:,:)       => null() !root layer diameter primary axes,     [m]
   real(r8), pointer :: Root1stRadius_rpvr(:,:,:)      => null() !root layer diameter for each primary axes,  [m]
@@ -230,7 +229,6 @@ contains
   allocate(this%HypocotHeight_pft(JP1));this%HypocotHeight_pft=spval
   allocate(this%RootPoreTortu4Gas_pft(jroots,JP1));this%RootPoreTortu4Gas_pft=spval
   allocate(this%rLen2WidthLeaf_pft(JP1));this%rLen2WidthLeaf_pft=spval
-  allocate(this%HypocotLeafAreaCoeff_pft(JP1));this%HypocotLeafAreaCoeff_pft=100._r8
   allocate(this%MaxSeedNumPerSite_pft(JP1));this%MaxSeedNumPerSite_pft=spval
   allocate(this%GrothStalkMaxSeedSites_pft(JP1));this%GrothStalkMaxSeedSites_pft=spval
   allocate(this%SeedCMassMax_pft(JP1));this%SeedCMassMax_pft=spval
@@ -345,7 +343,7 @@ contains
   allocate(this%NodeLenPergC_pft(JP1));this%NodeLenPergC_pft=spval
   allocate(this%SLA1_pft(JP1));this%SLA1_pft=spval
   allocate(this%SLAMax_pft(JP1));this%SLAMax_pft=-1._r8
-  allocate(this%HypocotElongRate_pft(JP1));this%HypocotElongRate_pft=-1._r8
+  allocate(this%HypocotElongRate_pft(JP1));this%HypocotElongRate_pft=3.e-4_r8
   allocate(this%HypocotLenMax_pft(JP1));this%HypocotLenMax_pft=-1._r8
   allocate(this%CanopyLeafAareZ_col(NumCanopyLayers1));this%CanopyLeafAareZ_col=spval
   allocate(this%LeafStalkAreaAct_pft(JP1));this%LeafStalkAreaAct_pft=spval
@@ -574,7 +572,6 @@ contains
   if(associated(this%RootSAreaPerPlant_pvr))deallocate(this%RootSAreaPerPlant_pvr);nullify(this%RootSAreaPerPlant_pvr)
   if(associated(this%RootArea1stPP_pvr))deallocate(this%RootArea1stPP_pvr);nullify(this%RootArea1stPP_pvr)
   if(associated(this%RootArea2ndPP_pvr))deallocate(this%RootArea2ndPP_pvr);nullify(this%RootArea2ndPP_pvr)
-  if(associated(this%HypocotLeafAreaCoeff_pft))deallocate(this%HypocotLeafAreaCoeff_pft);nullify(this%HypocotLeafAreaCoeff_pft)
   call PrintInfo('end '//subname)
   end subroutine plt_morph_destroy
 end module PlantMorphologyAPIData

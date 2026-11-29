@@ -1,9 +1,8 @@
 """Exercise the pre-emergence leaf area limit in GrowLeavesOnBranch.
 
-With explicit hypocotyl elongation (HYP_RATE > 0) and the plant not yet emerged,
-leaf area may grow only up to the seed (cotyledon) surface area per plant; leaf
-carbon is unaffected. After emergence, or with the HYPA allometry, leaf area growth
-is unlimited. The production statements that set and apply the limit are compiled
+Before emergence, leaf area may grow only up to the seed (cotyledon) surface area
+per plant; leaf carbon is unaffected. After emergence leaf area growth is
+unlimited. The production statements that set and apply the limit are compiled
 unchanged.
 """
 import argparse
@@ -27,7 +26,7 @@ def main():
     parser.add_argument('--fc', default=os.environ.get('FC', 'gfortran'))
     args = parser.parse_args()
     text = (ROOT / 'f90src/Plant_bgc/PlantBranchMod.F90').read_text()
-    setup = block(text, '    IF(HypocotElongRate_pft(NZ).GT.0.0_r8 .AND. iPlantCalendar_brch(ipltcal_Emerge', '    ENDIF\n')
+    setup = block(text, '    IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN\n      PreEmergAreaLeft', '    ENDIF\n')
     apply = block(text, '      IF(PreEmergAreaLeft.GE.0.0_r8)THEN', '      ENDIF\n')
     fixture = r'''
 program preemergence_leaf_area_test
@@ -37,7 +36,7 @@ program preemergence_leaf_area_test
   implicit none
   integer, parameter :: ipltcal_Emerge=1
   integer :: NB=1,NZ=1,MainBranchNum_pft(1)=1,iPlantCalendar_brch(10,1,1),k
-  real(r8) :: HypocotElongRate_pft(1),SeedAreaMean_pft(1),PlantPopuLive_pft(1),LeafAreaLive_brch(1,1)
+  real(r8) :: SeedAreaMean_pft(1),PlantPopuLive_pft(1),LeafAreaLive_brch(1,1)
   real(r8) :: PreEmergAreaLeft,LeafAreaGrowth,total
 
   call reset()
@@ -58,16 +57,12 @@ program preemergence_leaf_area_test
   call reset(); iPlantCalendar_brch(ipltcal_Emerge,1,1)=140
   total=grow(3,2.e-3_r8)
   call near(total,6.e-3_r8,'no limit after emergence')
-
-  call reset(); HypocotElongRate_pft=-1._r8
-  total=grow(3,2.e-3_r8)
-  call near(total,6.e-3_r8,'no limit with the HYPA allometry')
-  print *, 'PASS: 6 pre-emergence leaf area scenarios'
+  print *, 'PASS: 5 pre-emergence leaf area scenarios'
 contains
   subroutine reset()
     ! Description:
-    ! Unemerged soybean-like seedling: seed area 2.6 cm2, 20 plants, explicit elongation on.
-    iPlantCalendar_brch=0; HypocotElongRate_pft=3.e-4_r8; SeedAreaMean_pft=2.6e-4_r8
+    ! Unemerged soybean-like seedling: seed area 2.6 cm2, 20 plants.
+    iPlantCalendar_brch=0; SeedAreaMean_pft=2.6e-4_r8
     PlantPopuLive_pft=20._r8; LeafAreaLive_brch=0._r8
   end subroutine reset
   real(r8) function grow(nnodes,increment)

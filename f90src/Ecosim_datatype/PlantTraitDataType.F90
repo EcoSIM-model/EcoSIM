@@ -146,7 +146,6 @@ module PlantTraitDataType
   integer,target,allocatable ::  KHiestGroLeafNode_brch(:,:,:,:)             !highest retained absolute node this cycle; growth cap applied separately, [-]
   real(r8),target,allocatable ::  RateRefLeafAppearance_pft(:,:,:)               !rate of leaf initiation at 25 oC, [h-1]
   real(r8),target,allocatable ::  rLen2WidthLeaf_pft(:,:,:)                  !leaf length:width ratio, [-]
-  real(r8),target,allocatable :: HypocotLeafAreaCoeff_pft(:,:,:) !HYPA: hypocotyl-leaf area allometry coefficient, [-]
   real(r8), target, allocatable :: RootGrowEnergyLow_pft(:,:,:) !RG_ELOW: low-temperature inactivation, root growth, [J mol-1]
   real(r8), target, allocatable :: RootGrowEnergyHigh_pft(:,:,:) !RG_EHIGH: high-temperature inactivation, root growth, [J mol-1]
   real(r8), target, allocatable :: CanopyGrowEnergyLow_pft(:,:,:) !CG_ELOW: low-temperature inactivation, canopy growth, [J mol-1]
@@ -155,7 +154,7 @@ module PlantTraitDataType
   real(r8), target, allocatable :: LeafGrowEnergyHigh_pft(:,:,:) !LG_EHIGH: high-temperature inactivation, leaf/node phenology, [J mol-1]
   real(r8),target,allocatable ::  SLA1_pft(:,:,:)                            !leaf area:mass during growth, [m2 g-1]
   real(r8),target,allocatable ::  SLAMax_pft(:,:,:)                          !maximum specific area of leaf growth; <=0 disables the cap, [m2 gC-1]
-  real(r8),target,allocatable ::  HypocotElongRate_pft(:,:,:)             !hypocotyl elongation rate, 25 oC; <=0 uses HYPA, [m h-1]
+  real(r8),target,allocatable ::  HypocotElongRate_pft(:,:,:)             !hypocotyl elongation rate, 25 oC, [m h-1]
   real(r8),target,allocatable ::  HypocotLenMax_pft(:,:,:)                   !maximum hypocotyl elongation length; <=0 no cap, [m]
   real(r8),target,allocatable :: PrescribedLeafProteinDensity_pft(:,:,:)     !LFPRTC: SP protein C per leaf area [gC protein m-2 leaf]
   real(r8),target,allocatable ::  TC4LeafOut_pft(:,:,:)                      !threshold temperature for spring leafout/dehardening, [oC]
@@ -366,7 +365,6 @@ contains
   allocate(KHiestGroLeafNode_brch(MaxNumBranches,JP,JY,JX)); KHiestGroLeafNode_brch=0
   allocate(RateRefLeafAppearance_pft(JP,JY,JX));     RateRefLeafAppearance_pft=0._r8
   allocate(rLen2WidthLeaf_pft(JP,JY,JX));     rLen2WidthLeaf_pft=0._r8
-  allocate(HypocotLeafAreaCoeff_pft(JP,JY,JX));HypocotLeafAreaCoeff_pft=100._r8
   allocate(RootGrowEnergyLow_pft(JP,JY,JX));RootGrowEnergyLow_pft=197500._r8
   allocate(RootGrowEnergyHigh_pft(JP,JY,JX));RootGrowEnergyHigh_pft=222500._r8
   allocate(CanopyGrowEnergyLow_pft(JP,JY,JX));CanopyGrowEnergyLow_pft=197500._r8
@@ -375,7 +373,7 @@ contains
   allocate(LeafGrowEnergyHigh_pft(JP,JY,JX));LeafGrowEnergyHigh_pft=218500._r8
   allocate(SLA1_pft(JP,JY,JX));     SLA1_pft=0._r8
   allocate(SLAMax_pft(JP,JY,JX));   SLAMax_pft=-1._r8
-  allocate(HypocotElongRate_pft(JP,JY,JX)); HypocotElongRate_pft=-1._r8
+  allocate(HypocotElongRate_pft(JP,JY,JX)); HypocotElongRate_pft=3.e-4_r8
   allocate(HypocotLenMax_pft(JP,JY,JX));    HypocotLenMax_pft=-1._r8
   allocate(PrescribedLeafProteinDensity_pft(JP,JY,JX));PrescribedLeafProteinDensity_pft=0._r8
   allocate(TC4LeafOut_pft(JP,JY,JX));      TC4LeafOut_pft=0._r8
@@ -584,7 +582,6 @@ contains
   call destroy(KHiestGroLeafNode_brch)
   call destroy(RateRefLeafAppearance_pft)
   call destroy(rLen2WidthLeaf_pft)
-  call destroy(HypocotLeafAreaCoeff_pft)
   call destroy(RootGrowEnergyLow_pft)
   call destroy(RootGrowEnergyHigh_pft)
   call destroy(CanopyGrowEnergyLow_pft)

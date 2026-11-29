@@ -52,7 +52,7 @@ def fixture(branch, math, phenology):
 use iso_fortran_env, only: r8 => real64
 use ElmIDMod
 implicit none
-integer, parameter :: JP1=1, MaxNumBranches=1, MaxNodesPerBranch1=25
+integer, parameter :: JP1=1, MaxNumBranches=1, MaxNodesPerBranch1=25, NumGrowthStages=10
 integer, parameter :: NumCanopyLayers1=5, NumLeafInclinationClasses1=3, NumOfPlantMorphUnits=7
 real(r8), parameter :: ppmc=1.e-6_r8, tiny_val=1.e-12_r8, PICON=3.141592653589793_r8
 real(r8), parameter :: SLA2=-.33_r8, SSL2=-.5_r8, SNL2=-.67_r8
@@ -130,6 +130,8 @@ call LimitNodeGrowthAllocation(part,lf,ll,sf,sl)
 if(any(part(1:3)/=0._r8).or.abs(part(4)-.8_r8)>1.e-14_r8)error stop 'empty stalk sink'
 ! Set up actual tissue, including occupied nodes above the cap.
 plt_site%PlantPopuLive_pft=10._r8
+! Emerged plant: the pre-emergence leaf area limit does not apply.
+plt_pheno%iPlantCalendar_brch(ipltcal_Emerge,1,1)=1
 plt_site%ZERO=1.e-12_r8
 plt_allom%FracGroth2Node_pft=1._r8
 plt_allom%rProteinC2LeafN_pft=1._r8

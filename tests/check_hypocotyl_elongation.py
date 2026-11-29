@@ -1,12 +1,12 @@
 """Exercise explicit hypocotyl elongation and the emergence test.
 
 Compile the production TestPlantEmergence statements (pre-emergence branch) with
-isolated state. With HYP_RATE > 0 the hypocotyl grows each hour by HYP_RATE times
-the seed-layer growth temperature function (computed from the seed-layer soil
-temperature), capped at HYP_MAX, and emergence needs
-height above the seed depth (needed to place leaves in the canopy) plus shoot area and a root below the seed; the
-time to emergence therefore scales with seeding depth and a seed deeper than
-HYP_MAX never emerges. Without HYP_RATE the height is left to the HYPA allometry.
+isolated state. The hypocotyl grows each hour by HYP_RATE times the seed-layer
+growth temperature function (computed from the seed-layer soil temperature),
+capped at HYP_MAX, and emergence needs height above the seed depth (needed to
+place leaves in the canopy) plus shoot area and a root below the seed; the time
+to emergence therefore scales with seeding depth and a seed deeper than HYP_MAX
+never emerges.
 """
 import argparse
 import os
@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--fc', default=os.environ.get('FC', 'gfortran'))
     args = parser.parse_args()
     text = (ROOT / 'f90src/Plant_bgc/PlantPhenolMod.F90').read_text()
-    start = text.index('  IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN\n    !\n    ! EXPLICIT HYPOCOTYL ELONGATION')
+    start = text.index('  IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN\n    !\n    ! HYPOCOTYL ELONGATION')
     stop = text.index('  call PrintInfo(\'end \'//subname)', start)
     block = text[start:stop]
     fixture = r'''
@@ -40,10 +40,6 @@ program hypocotyl_elongation_test
   real(r8) :: TKS_vr(5),TempOffset_pft(1),RootGrowEnergyLow_pft(1),RootGrowEnergyHigh_pft(1)
   real(r8) :: ShootArea,TKSeed,fTSeed,fT_given
   logical :: CanopyChk,RootChk
-
-  call reset(); HypocotElongRate_pft=-1._r8
-  call calculate()
-  call near(HypocotHeight_pft(1),0._r8,'without HYP_RATE the height is not advanced here')
 
   call reset()
   call calculate()
@@ -79,7 +75,7 @@ program hypocotyl_elongation_test
 
   call reset(); h=hours_to_emerge(.04_r8)
   if(.not.(HypocotHeight_pft(1)>SeedDepth_pft(1)))call fail('at emergence the hypocotyl is above the seed depth')
-  print *, 'PASS: 11 hypocotyl elongation and emergence scenarios'
+  print *, 'PASS: 10 hypocotyl elongation and emergence scenarios'
 contains
   subroutine reset()
     ! Description:

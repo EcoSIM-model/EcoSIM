@@ -89,7 +89,6 @@ contains
     plt_pheno%RateRefLeafAppearance_pft(NZ)      = RateRefLeafAppearance_pft(NZ,NY,NX)
     plt_pheno%TCChill4Seed_pft(NZ)           = TCChill4Seed_pft(NZ,NY,NX)
     plt_morph%rLen2WidthLeaf_pft(NZ)         = rLen2WidthLeaf_pft(NZ,NY,NX)
-    plt_morph%HypocotLeafAreaCoeff_pft(NZ) = HypocotLeafAreaCoeff_pft(NZ,NY,NX)
     plt_pheno%RootGrowEnergyLow_pft(NZ) = RootGrowEnergyLow_pft(NZ,NY,NX)
     plt_pheno%RootGrowEnergyHigh_pft(NZ) = RootGrowEnergyHigh_pft(NZ,NY,NX)
     plt_pheno%CanopyGrowEnergyLow_pft(NZ) = CanopyGrowEnergyLow_pft(NZ,NY,NX)

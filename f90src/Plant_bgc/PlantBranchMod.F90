@@ -1796,8 +1796,6 @@ module PlantBranchMod
     HighestRetainedNode_brch    => plt_pheno%KHiestGroLeafNode_brch     ,& !input :retained tissue frontier, [-], (branch,PFT)
     iPlantTurnoverPattern_pft => plt_pheno%iPlantTurnoverPattern_pft  ,& !input  :phenologically-driven above-ground turnover: all, foliar only, none,[-]
     rLen2WidthLeaf_pft        => plt_morph%rLen2WidthLeaf_pft         ,& !input  :leaf length:width ratio, [-]
-    HypocotLeafAreaCoeff_pft => plt_morph%HypocotLeafAreaCoeff_pft ,& !input :HYPA allometry coefficient, [-]
-    HypocotElongRate_pft     => plt_morph%HypocotElongRate_pft     ,& !input :hypocotyl elongation rate, <=0 uses HYPA, [m h-1]
     SeedDepth_pft             => plt_morph%SeedDepth_pft              ,& !input  :seeding depth, [m]
     MainBranchNum_pft         => plt_morph%MainBranchNum_pft          ,& !input  :id number of main branch,[-]
     PetoleLength_node         => plt_morph%PetoleLength_node          ,& !input  :sheath height, [m]
@@ -1835,18 +1833,8 @@ module PlantBranchMod
   KLowestGroLeafNode_brch(NB,NZ)=0;LeafLength=0._r8
   IF(NB.EQ.MainBranchNum_pft(NZ))StalkAveRadius_pft(NZ)=0._r8
   
-  ! With explicit hypocotyl elongation (HYP_RATE > 0) the height is advanced by
-  ! TestPlantEmergence from seed-layer temperature, not from first-node leaf area.
-  IF(HypocotElongRate_pft(NZ).LE.0.0_r8 .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ) &
-    .AND. LeafArea_node(0,MainBranchNum_pft(NZ),NZ).GT.0.0_r8)THEN
-    !plant not emerged yet
-    ! Empirical hypocotyl extension proxy: HYPA is independent of leaf-blade shape (WDLF).
-    ! Node-0 area / live population is m2 per plant; the square root gives metres.
-    LeafLength = SQRT(HypocotLeafAreaCoeff_pft(NZ)* &
-      LeafArea_node(0,MainBranchNum_pft(NZ),NZ)/PlantPopuLive_pft(NZ))
-    !pushed upward, 
-    HypocotHeight_pft(NZ) = LeafLength+PetoleLength_node(0,MainBranchNum_pft(NZ),NZ)+StalkNodeHeight_brch(0,MainBranchNum_pft(NZ),NZ)
-  ENDIF
+  ! Before emergence the hypocotyl height is advanced by TestPlantEmergence from
+  ! the hypocotyl elongation rate and the seed-layer temperature.
   !
   ! IF CANOPY HAS EMERGED
   !  
@@ -3609,7 +3597,6 @@ module PlantBranchMod
     NumCogrowthNode_pft    => plt_morph%NumCogrowthNode_pft     ,& !input  :number of concurrently growing nodes,[-]
     SLA1_pft               => plt_morph%SLA1_pft                ,& !input  :leaf area:mass during growth, [m2 gC-1]
     SLAMax_pft             => plt_morph%SLAMax_pft              ,& !input  :max specific area of leaf growth, <=0 no cap, [m2 gC-1]
-    HypocotElongRate_pft   => plt_morph%HypocotElongRate_pft    ,& !input  :hypocotyl elongation rate, <=0 uses HYPA, [m h-1]
     SeedAreaMean_pft       => plt_morph%SeedAreaMean_pft        ,& !input  :surface area of one seed, [m2]
     MainBranchNum_pft      => plt_morph%MainBranchNum_pft       ,& !input  :index of the main branch, [-]
     iPlantCalendar_brch    => plt_pheno%iPlantCalendar_brch     ,& !input  :plant growth stage dates, [-]
@@ -3648,12 +3635,11 @@ module PlantBranchMod
       LeafMassFloor=1.e-12_r8
     ENDIF
     !
-    !   PRE-EMERGENCE LEAF AREA LIMIT (explicit hypocotyl elongation only)
+    !   PRE-EMERGENCE LEAF AREA LIMIT
     !   Below ground the seedling does not unfold its leaves: leaf C still accumulates,
     !   but leaf area is held to the cotyledon area, taken as the seed surface area per
-    !   plant, until emergence. With the HYPA allometry, leaf expansion is itself the
-    !   emergence clock and is left unlimited.
-    IF(HypocotElongRate_pft(NZ).GT.0.0_r8 .AND. iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN
+    !   plant, until emergence.
+    IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN
       PreEmergAreaLeft=AZMAX1(SeedAreaMean_pft(NZ)*PlantPopuLive_pft(NZ)-LeafAreaLive_brch(NB,NZ))
     ELSE
       PreEmergAreaLeft=-1.0_r8
