@@ -294,6 +294,7 @@ module PlantPhenolMod
   character(len=*), parameter :: subname='root_shoot_branching'
   integer :: BranchNumber_new
   logical :: checkRootInitializer,shootCheck
+  logical :: FirstBranch   !true when the PFT has no branches before this one is initiated, [-]
 ! begin_execution
   call PrintInfo('beg '//subname)
   associate(                                                                 &
@@ -323,6 +324,9 @@ module PlantPhenolMod
     isPlantRootAlive_pft         => plt_pheno%isPlantRootAlive_pft          ,& !output :flag to detect root system death,[-]
     isPlantShootAlive_pft        => plt_pheno%isPlantShootAlive_pft         ,& !output :flag to detect canopy death,[-]
     Hours4Leafout_brch           => plt_pheno%Hours4Leafout_brch            ,& !output :heat requirement for spring leafout/dehardening, [h]
+    doInitLeafOut_brch           => plt_pheno%doInitLeafOut_brch            ,& !output :branch flag for initializing leafout, [-]
+    EnablePlantLeafOut_brch      => plt_pheno%EnablePlantLeafOut_brch       ,& !output :branch flag enabling leafout-hour accumulation, [-]
+    doPlantLeaveOff_brch         => plt_pheno%doPlantLeaveOff_brch          ,& !output :branch flag enabling leafoff-hour accumulation, [-]
     BranchNumerID_brch           => plt_morph%BranchNumerID_brch             & !output :branch meric id, [-]
   )
   !
@@ -350,6 +354,7 @@ module PlantPhenolMod
                 
                 IF(NB.EQ.MainBranchNum_pft(NZ) .OR. ShootNodeNum_brch(MainBranchNum_pft(NZ),NZ).GT.BranchNumber_new)THEN
                   !initiate a new branch
+                  FirstBranch                   = NumOfBranches_pft(NZ).EQ.0
                   BranchNumber_pft(NZ)          = BranchNumber_pft(NZ)+1
                   NumOfBranches_pft(NZ)         = MIN(BranchNumMax(iPlantTurnoverPattern_pft(NZ)),MAX(NB,NumOfBranches_pft(NZ)))
                   BranchNumerID_brch(NB,NZ)     = BranchNumber_pft(NZ)-1
@@ -357,6 +362,18 @@ module PlantPhenolMod
                   isPlantBranchAlive_brch(NB,NZ) = iTrue
                   Hours4Leafout_brch(NB,NZ)     = 0.0_r8
                   FloralDevNodes_brch(NB,NZ) = 0._r8
+                  !
+                  !  The first branch of a shoot (a seedling, or a perennial resprouting
+                  !  from live roots after all branches died) starts with the leaf-out
+                  !  state of a newly initialized plant. Dead-branch cleanup disables
+                  !  leaf-out, and a resprout is not re-initialized by ReSeedPlants;
+                  !  the seasonal heat requirement (Hours4Leafout_brch) still controls
+                  !  when the flush happens. Seedlings already carry these values.
+                  IF(FirstBranch)THEN
+                    doInitLeafOut_brch(NB,NZ)      = iTrue
+                    EnablePlantLeafOut_brch(NB,NZ) = iTrue
+                    doPlantLeaveOff_brch(NB,NZ)    = iTrue
+                  ENDIF
 
                   IF(iPlantPhenolPattern_pft(NZ).EQ.iplt_annual)THEN
                     MatureGroup_brch(NB,NZ)=AZMAX1(MatureGroup_pft(NZ)-BranchNumerID_brch(NB,NZ))
