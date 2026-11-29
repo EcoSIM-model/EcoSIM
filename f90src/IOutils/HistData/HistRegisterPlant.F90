@@ -287,6 +287,10 @@ contains
   call hist_addfld1d(fname='ShootNodule_C_pft',units='gC/m2',avgflag='A',&
     long_name='Shoot total nodule C',ptr_patch=data1d_ptr,default='inactive')
 
+  data1d_ptr => this%h1D_C4PhotoPool_C_ptc(beg_ptc:end_ptc)
+  call hist_addfld1d(fname='C4PhotoPool_C_pft',units='gC/m2',avgflag='A',&
+    long_name='C4 photosynthetic intermediate C in mesophyll and bundle sheath (included in SHOOT_C_pft)',ptr_patch=data1d_ptr,default='inactive')
+
   data1d_ptr => this%h1D_ShootNodule_N_ptc(beg_ptc:end_ptc)
   call hist_addfld1d(fname='ShootNodule_N_pft',units='gN/m2',avgflag='A',&
     long_name='Shoot total nodule N',ptr_patch=data1d_ptr,default='inactive')

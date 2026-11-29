@@ -28,7 +28,7 @@ submodule (HistDataType) HistUpdatePlant
     RootUptk_N_CumYr_pft, RootUptk_Nmin_cumYr_pft, RootUptk_P_CumYr_pft, RootUptk_Pmin_cumYr_pft, &
     ShootRootXferElm_pft, SurfLitrfalStrutElms_CumYr_pft, VmaxNH4Root_pvr, VmaxNO3Root_pvr
   use ClimForcDataType, only: RadPARSolarBeam_col
-  use CanopyDataType, only: canopy_growth_pft, CanopyEvapTransLHeat_pft, CanopyGasCO2_pft, CanopyLeafAreaZ_pft, &
+  use CanopyDataType, only: C4PhotoShootNonstC_brch, canopy_growth_pft, CanopyEvapTransLHeat_pft, CanopyGasCO2_pft, CanopyLeafAreaZ_pft, &
     CanopyMinStomaResistH2O_pft, CanopyNLimFactor_brch, CanopyNonstElmConc_pft, CanopyNonstOMConc_pft, CanopyNonstElms_pft, &
     CanopyPLimFactor_brch, CanopyVcMaxPEP25C_pft, CanopyVcMaxRubisco25C_pft, CanopyVoMaxRubisco25C_pft, &
     CanPStomaResistH2O_pft, CdH2ORootxSoil_pft, CH2OSunlit_pft, CH2OSunsha_pft, CO2FixCL_pft, CO2FixLL_pft, &
@@ -232,6 +232,7 @@ contains
         this%h1D_ROOTST_P_ptc(nptc)      = RootStrutElms_pft(ielmp,NZ,NY,NX)/AREA_3D(3,NU_col(NY,NX),NY,NX)
         this%h1D_RootNodule_C_ptc(nptc)  = RootNoduleElms_pft(ielmc,NZ,NY,NX)/AREA_3D(3,NU_col(NY,NX),NY,NX)
         this%h1D_ShootNodule_C_ptc(nptc)  = ShootNoduleElms_pft(ielmc,NZ,NY,NX)/AREA_3D(3,NU_col(NY,NX),NY,NX)
+        this%h1D_C4PhotoPool_C_ptc(nptc)  = SUM(C4PhotoShootNonstC_brch(1:NumOfBranches_pft(NZ,NY,NX),NZ,NY,NX))/AREA_3D(3,NU_col(NY,NX),NY,NX)
         this%h1D_ShootNodule_N_ptc(nptc)  = ShootNoduleElms_pft(ielmn,NZ,NY,NX)/AREA_3D(3,NU_col(NY,NX),NY,NX)
         this%h1D_ShootNodule_P_ptc(nptc)  = ShootNoduleElms_pft(ielmp,NZ,NY,NX)/AREA_3D(3,NU_col(NY,NX),NY,NX)
 
