@@ -1947,6 +1947,11 @@ module PlantDisturbsMod
   real(r8) :: FDM  
   real(r8) :: watflx,VHeatCapCanopyPrev,CanopyMassC,ThermalCarbon,StemArea,DeadCarbon
   real(r8) :: tvegE(NumPlantChemElms),tvegE1(NumPlantChemElms)
+  ! A perennial branch left with no more than this fraction of its pre-disturbance
+  ! leaf area is treated as defoliated and restarts its phenology (leaf-out), [-]
+  real(r8), parameter :: FracLeafLeft4Defoliated = 0.05_r8
+  real(r8) :: LeafAreaB4Cut_brch !branch leaf area before the disturbance, [m2 d-2]
+  logical :: DefoliatedChk
   
   call PrintInfo('beg '//subname)
   associate(                                                           &
@@ -1967,6 +1972,8 @@ module PlantDisturbsMod
     CanopySapwoodC_pft        => plt_biom%CanopySapwoodC_pft          ,& !input  :canopy active stalk C, [g d-2]
     CanopyLeafSheathC_pft     => plt_biom%CanopyLeafSheathC_pft       ,& !input  :canopy leaf + sheath C, [g d-2]
     LeafStrutElms_brch        => plt_biom%LeafStrutElms_brch          ,& !input  :branch leaf structural element mass, [g d-2]
+    LeafAreaLive_brch         => plt_morph%LeafAreaLive_brch          ,& !input  :branch leaf area, updated by CutBranchLeaves, [m2 d-2]
+    iPlantPhenolPattern_pft   => plt_pheno%iPlantPhenolPattern_pft    ,& !input  :plant growth habit: annual or perennial, [-]
     CanopyHeightLive_pft      => plt_morph%CanopyHeightLive_pft       ,& !input  :canopy height, [m]
     iPlant2ndGrothPattern_pft => plt_pheno%iPlant2ndGrothPattern_pft  ,& !input  :plant expression of secondary growth, [-]                
     NumOfBranches_pft         => plt_morph%NumOfBranches_pft          ,& !input  :number of branches,[-]
@@ -1985,6 +1992,7 @@ module PlantDisturbsMod
   
   D9835: DO NB=1,NumOfBranches_pft(NZ)
 
+    LeafAreaB4Cut_brch=LeafAreaLive_brch(NB,NZ)
     CALL CutBranchLeaves(yearIJ,NB,NZ,LeafCafCut_brch,LeafCB4Cut_brch,FracIntnodeNotHvsted,FracNodeNotHvsted)
 
     call CutBranchSheathPetole(yearIJ,NB,NZ,HarvestedPetoleC,FracIntnodeNotHvsted,FracNodeNotHvsted,BranchLength,PetolShethCAfHvst_brch,PetolShethCB4Hvst_brch)
@@ -2022,9 +2030,17 @@ module PlantDisturbsMod
     !          iHarvstType_pft=3:reduction of clumping factor
     !          iHarvstType_pft=4 or 6:animal or insect biomass(g LM m-2),iHarvstType_pft=5:fire
     !
-    IF((iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. (.not.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))) & !grass-like
-      .AND. (iHarvstType_pft(NZ).NE.iharvtyp_grazing .AND. iHarvstType_pft(NZ).NE.iharvtyp_herbivo)        & !neither grazing nor herbivory
-      .AND. CanopyHeightLive_pft(NZ).GT.CanopyCutProxy_pft(NZ))THEN
+    !     A perennial branch of any growth form that a non-grazing disturbance
+    !     (e.g. fire) leaves essentially leafless also restarts its phenology, so
+    !     it can resprout from buds using its reserves instead of continuing its
+    !     old, leafless calendar. Annuals are excluded: a harvest or fire that
+    !     strips an annual ends its season rather than restarting it.
+    !
+    DefoliatedChk = iPlantPhenolPattern_pft(NZ).EQ.iplt_perennial .AND. LeafAreaB4Cut_brch.GT.0._r8 &
+      .AND. LeafAreaLive_brch(NB,NZ).LE.FracLeafLeft4Defoliated*LeafAreaB4Cut_brch
+    IF((iHarvstType_pft(NZ).NE.iharvtyp_grazing .AND. iHarvstType_pft(NZ).NE.iharvtyp_herbivo) & !neither grazing nor herbivory
+      .AND. ((iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. (.not.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ))) & !grass-like
+      .AND. CanopyHeightLive_pft(NZ).GT.CanopyCutProxy_pft(NZ)) .OR. DefoliatedChk))THEN
       call ResetCutBranch(I,J,NZ,NB)
     ENDIF
     !
