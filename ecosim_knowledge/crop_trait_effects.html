@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crop trait effects</title>
+  <style>
+    body { max-width: 960px; margin: 48px auto; padding: 0 24px; font: 17px/1.65 system-ui, sans-serif; color: #20302b; background: #fafbf8; }
+    h1, h2, h3 { line-height: 1.25; color: #164c3a; }
+    h2 { margin-top: 2.2em; }
+    h3 { margin-top: 1.6em; }
+    a { color: #12644f; }
+    code { overflow-wrap: anywhere; font-size: .9em; }
+    .equation, .note, .warn { padding: 14px 18px; border-radius: 8px; overflow-x: auto; }
+    .equation { background: #eaf1eb; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; white-space: pre; line-height: 1.5; }
+    .note { background: #eaf1eb; }
+    .warn { background: #f6efe2; }
+    table { border-collapse: collapse; width: 100%; font-size: .95em; }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #ccd8cf; }
+    th { background: #eef3ef; }
+    td.n, th.n { text-align: right; white-space: nowrap; }
+    .tw { overflow-x: auto; margin: 12px 0; }
+    .meta { color: #607068; font-size: .9em; }
+    .verdict { font-weight: 600; }
+    @media print { body { margin: 0; max-width: none; background: white; } }
+  </style>
+</head>
+<body>
+  <h1>Effects of crop trait parameters in EcoSIM: what the code does and what tests showed</h1>
+  <p class="meta">Code-based knowledge note · 29 November 2026 · EcoSIM commit <code>c776073e</code> (branch <code>feat/same-hour-canopy-longwave</code>) · Evidence from single-site tests at US-Ne2 (Mead, Nebraska; irrigated maize–soybean rotation) against the AmeriFlux tower, 2013–2023.</p>
+  <p><strong>For each crop trait this note gives the code that uses it, the direction and side effects of a change, and the measured response in tests.</strong> The test runs themselves were made in a scratch workspace that will be deleted, so every number needed to reproduce the conclusions is written out here. Source links point to files in this repository. Most traits act through more than one pathway, and several responses are non-linear or partly self-cancelling. That is the main lesson to carry forward.</p>
+
+  <div class="note">
+    <p><b>Test setup (applies to all results below).</b></p>
+    <ul>
+      <li><b>Site and baseline:</b> US-Ne2, one grid cell, maize (<code>maiz41</code>) in odd years and soybean (<code>soyb41</code>) in even years. The PFT file is <code>input_data/ecosim_pftpar_20261021.nc</code>, plus experiment edits. Soybean is sown at 4 cm and about 22–33 plants m⁻², maize at 5 cm and 7.3 plants m⁻².</li>
+      <li><b>Run types:</b> either single-year branch runs from a restart of a full 1980–2023 spin-up, or continuous 2014–2022 branches. In each test one trait is changed relative to a control.</li>
+      <li><b>Observations:</b> the tower GPP is <code>GPP_NT_VUT_REF</code> (night-time partitioning), and H and LE are <code>H_F_MDS</code> and <code>LE_F_MDS</code>.</li>
+      <li><b>Green-up and decline:</b> the first and last day on which the 7-day mean GPP exceeds 5 gC m⁻² d⁻¹.</li>
+      <li><b>Bias:</b> annual GPP bias is computed on days with tower data.</li>
+    </ul>
+    <p>These are calibration tests at one site. They show the direction and size of trait effects and the mechanisms involved, not transferable parameter values.</p>
+  </div>
+
+  <h2>1. Summary</h2>
+  <div class="tw"><table>
+    <tr><th>Trait (NetCDF name)</th><th>Main pathway in code</th><th>Side effects / non-linearity</th><th>Tested outcome at US-Ne2</th></tr>
+    <tr><td><code>GROUPX</code></td><td>Node number at floral initiation; MatureGroup = GROUPX − XTLI paces every later stage.</td><td>Sets season length. Interacts with emergence timing: the right value changes when emergence is corrected.</td><td>Soybean: 11.5 with HYP_RATE 3e-4 is best. Maize: 12 vs 12.5 shortens the season (−30 % vs −18 % annual GPP, 2015).</td></tr>
+    <tr><td><code>XTLI</code></td><td>Node number in the seed; subtracted from GROUPX.</td><td>Acts on flowering together with GROUPX; doesn't control emergence or early leaf area.</td><td>Soybean XTLI 2: rejected.</td></tr>
+    <tr><td><code>HYP_RATE</code>, <code>HYP_MAX</code></td><td>Hourly hypocotyl elongation × seed-layer temperature function; emergence when height &gt; seed depth.</td><td>Time to emergence is linear in depth. Changes the right GROUPX. Default 3e-4 m h⁻¹ when absent.</td><td>Soybean 3e-4 fixes green-up and the June excess. Maize 3e-4 gives a realistic 13-day emergence, but early maize growth is slow for another reason.</td></tr>
+    <tr><td>(pre-emergence leaf limit, code)</td><td>Leaf area ≤ seed area × population until emergence; leaf C unaffected.</td><td>Keeps young leaves thicker and higher in N.</td><td>Switching it off: slightly worse (maize 2015 −34 % vs −30 %).</td></tr>
+    <tr><td><code>SLA_MAX</code></td><td>Floor on leaf mass in the leaf-area power law (caps specific area of new leaf growth).</td><td>Thicker, higher-N leaves but less area. GPP per gram of leaf C unchanged, so canopy GPP can fall.</td><td>Maize 0.04: −36 % vs −30 % annual GPP (2015). Soybean: LAI closer to observations, GPP compensated.</td></tr>
+    <tr><td><code>FL_PSENS</code>, <code>FL_POPT</code></td><td>Exponential slowing of floral development under adverse day length; the only photoperiod path for annual crops.</td><td>Delays every sowing about equally at 41° N, because induction is near the solstice.</td><td>Soybean 0.5 h⁻¹ / 14 h: +23–27 d floral initiation, +56 % GPP, grain collapse. Rejected.</td></tr>
+    <tr><td><code>XRNI</code></td><td>Node initiation rate at 25 °C.</td><td>Also drives the stage clock (GROUPX counts nodes) and brings oldest-leaf turnover forward.</td><td>Maize 0.018 (with XRLA 0.035): anthesis 20 d earlier, −77 % GPP. Rejected.</td></tr>
+    <tr><td><code>XRLA</code></td><td>Leaf appearance rate at 25 °C.</td><td>Also sets the oldest-leaf/petiole turnover rate and the growth allocation to nodes. Leaves can't usefully outrun nodes.</td><td>Maize 0.035 / 0.05: −53 % / −86 %. Soybean 0.015 (2018): more LAI and GPP, stages unchanged.</td></tr>
+    <tr><td><code>PTSHT</code></td><td>Hourly rate of shoot–root equalisation of nonstructural C, N, P.</td><td>More root growth and N uptake; helps only once roots limit growth.</td><td>Maize 0.05: −20 % vs −30 % (2015), better July–August, early season unchanged.</td></tr>
+    <tr><td><code>ETMX</code>, <code>CHL</code></td><td>Specific electron-transport activity per chlorophyll; chlorophyll share of leaf protein.</td><td>A light-limited canopy responds weakly.</td><td>Soybean ETMX 250 → 200: GPP −2 % (2018), −6 % (2006).</td></tr>
+    <tr><td><code>XDL</code>, <code>XPPD</code></td><td>Legacy critical photoperiod check for floral initiation.</td><td>Bypassed for annual crops.</td><td>No effect on annual crops.</td></tr>
+  </table></div>
+
+  <h2>2. Development clock: GROUPX, XTLI, XRNI</h2>
+  <p>Development of annual crops is counted in shoot nodes:</p>
+  <div class="equation">MatureGroup = GROUPX − XTLI                                (PlantInfoMod.F90:680–681)
+NodeNumNormByMatgrp = (nodes − nodes at floral initiation) / MatureGroup
+                                                            (PlantPhenolMod.F90:1233)
+NodeInitRate  = XRNI · TFNP · OFNG · WFNG                   (PlantPhenolMod.F90:1171–1185)</div>
+  <ul>
+    <li><b>Floral initiation</b> comes when the floral-development node count reaches MatureGroup. Every later stage (jointing, heading, anthesis, seed fill) is reached at fixed multiples of MatureGroup after it. Heading needs nodes since floral initiation &gt; 2.0 · MatureGroup.</li>
+    <li><b>Anthesis</b> follows heading, so it is node-gated, not leaf-gated.</li>
+    <li><b>Per-year override:</b> GROUPX can be set per planting through the planting record (<code>"DDMMYYYY population depth 1 GROUPX"</code> in the management file). It is applied after the trait-table value (<a href="../f90src/IOutils/PlantInfoMod.F90">PlantInfoMod.F90:958</a>).</li>
+  </ul>
+
+  <h3>GROUPX</h3>
+  <p><b>Effect:</b> a higher GROUPX gives a longer vegetative phase, later flowering, a larger canopy and a later end of season. Because the clock is in nodes, the calendar effect depends on temperature through XRNI × TFNP.</p>
+  <p><b>Key interaction:</b> the best GROUPX depends on how emergence is modelled. With the old HYPA allometry, soybean emerged 2–3 days after sowing. A shorter GROUPX then compensated partly for the early start, and that compensation over-corrects once emergence is realistic.</p>
+  <div class="tw"><table>
+    <tr><th>Soybean, US-Ne2, 2014–2022 (five soybean years)</th><th class="n">Mean bias</th><th class="n">Mean |bias|</th><th class="n">|bias| without 2014</th><th class="n">Green-up (tower 176)</th><th class="n">Decline (tower 262)</th><th class="n">Peak LAI</th></tr>
+    <tr><td>HYPA emergence, per-year GROUPX 10.5 (2014, 2016) / 11</td><td class="n">+11 %</td><td class="n">19 %</td><td class="n">7 %</td><td class="n">163</td><td class="n">260</td><td class="n">3.9</td></tr>
+    <tr><td>HYP_RATE 3e-4, per-year GROUPX 10.5 / 11</td><td class="n">−6 %</td><td class="n">24 %</td><td class="n">18 %</td><td class="n">170</td><td class="n">260</td><td class="n">3.5</td></tr>
+    <tr><td>HYP_RATE 3e-4, GROUPX 12 (PFT default)</td><td class="n">+25 %</td><td class="n">25 %</td><td class="n">10 %</td><td class="n">170</td><td class="n">278</td><td class="n">5.0</td></tr>
+    <tr><td><b>HYP_RATE 3e-4, GROUPX 11.5</b></td><td class="n">+10 %</td><td class="n"><b>18 %</b></td><td class="n"><b>5 %</b></td><td class="n">170</td><td class="n">272</td><td class="n">4.4</td></tr>
+  </table></div>
+  <p class="meta">Measured soybean LAI at Mead in 2002–2006 was 4.4–5.5. In 2014 the model overshoots in every configuration (+46 % to +82 %), and that year's tower GPP is the lowest of the soybean years. Earlier, with HYPA emergence, a uniform soybean GROUPX of 11.5 gave +31 % and per-year GROUPX gave +10 %, but the crop shrank and the following maize years lost GPP.</p>
+  <p><b>Maize 2015</b> (HYP_RATE 3e-4): GROUPX 12 instead of 12.5 moves the decline from day 281 to 272 and the annual bias from −18 % to −30 %.</p>
+  <p class="verdict">Lesson: calibrate GROUPX after emergence is right, as one value per cultivar if possible. Per-year GROUPX hides other errors.</p>
+
+  <h3>XTLI</h3>
+  <p>XTLI is subtracted from GROUPX, so it acts on flowering together with GROUPX. It controls neither emergence nor early leaf expansion. Soybean XTLI 4 → 2 was rejected; it doesn't address the early green-up.</p>
+
+  <h3>XRNI (node initiation)</h3>
+  <p><b>Effect:</b> more nodes per day, and therefore earlier floral initiation, earlier anthesis and a shorter season (all stages count nodes). Leaf growth of a determinate crop stops near anthesis. Faster node formation also brings forward the oldest-leaf turnover described under XRLA.</p>
+  <p><b>Maize 2015, XRNI 0.013 → 0.018 with XRLA 0.025 → 0.035</b> (ratio kept at about 1.9):</p>
+  <ul>
+    <li><b>Stages:</b> floral initiation day 165 → 157, anthesis 214 → 194.</li>
+    <li><b>Canopy:</b> leaf C levels off at about 24 gC m⁻² from anthesis (control 91 by day 216), and peak LAI falls from 4.8 to 2.0.</li>
+    <li><b>Season:</b> decline on day 217 (tower 262), annual GPP −77 % (control −30 %). Leaf litterfall starts on day 216 instead of 240.</li>
+    <li><b>Early season:</b> nodes and leaves on day 160 rise from 3.2 and 2.2 to 5.2 and 4.5 per plant, but day-160 leaf C is unchanged (2.1 vs 2.2 gC m⁻²).</li>
+  </ul>
+  <p class="verdict">Rejected. Raising XRNI shortens the season far more than it helps the early canopy.</p>
+
+  <h2>3. Leaf appearance and turnover: XRLA</h2>
+  <div class="equation">LeafAppearRate = XRLA · TFNP · OFNG · WFNG                 (PlantPhenolMod.F90:1172–1185)
+  TFNP  leaf/node temperature function (canopy growth temperature + acclimation offset,
+        LG_ELOW / LG_EHIGH), 1 at 25 °C                       (CalcPhenolEnvfactor, :1087)
+  OFNG  √(O2 stress index), before floral initiation
+  WFNG  exp(0.025 · Ψcanopy), before anthesis
+Oldest-leaf turnover, once growing slots exceed the 25-node buffer:
+  RSpecKillLeafPetol = fT_canopy · XRLA   per hour          (PlantBranchMod.F90:4098–4102)
+FracGroth2Node = max(1, 0.04 / XRLA)                         (InitPlantMod.F90:454)</div>
+  <p><b>XRLA has three effects:</b></p>
+  <ul>
+    <li>it sets how fast leaves appear;</li>
+    <li>it sets how fast the oldest leaf and petiole are killed once the 25-node buffer is full, so faster appearance both reaches that point sooner and drains old leaves faster;</li>
+    <li>it sets how growth is shared among nodes (<code>FracGroth2Node</code>).</li>
+  </ul>
+  <p>Leaves can grow only on initiated nodes. If XRLA rises without XRNI, leaf count runs ahead of node count, and the same carbon is spread over more, thinner leaves.</p>
+  <div class="tw"><table>
+    <tr><th>Maize 2015 (XRNI 0.013)</th><th class="n">Leaves/plant day 174</th><th class="n">Leaf C day 188, gC m⁻²</th><th class="n">Peak LAI</th><th class="n">Annual GPP bias</th><th class="n">Grain C, gC m⁻²</th></tr>
+    <tr><td>XRLA 0.025 (control)</td><td class="n">6.0</td><td class="n">31.8</td><td class="n">4.8</td><td class="n">−30 %</td><td class="n">276</td></tr>
+    <tr><td>XRLA 0.035</td><td class="n">8.3</td><td class="n">11.0</td><td class="n">2.8</td><td class="n">−53 %</td><td class="n">224</td></tr>
+    <tr><td>XRLA 0.05</td><td class="n">11.9</td><td class="n">7.3 (stalled from day 178)</td><td class="n">1.3</td><td class="n">−86 %</td><td class="n">92</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Node count:</b> 5.9 per plant on day 174 in all three runs.</li>
+    <li><b>Turnover timing:</b> leaf litterfall started on day 240 (control) and 243 (XRLA 0.035). With XRLA 0.05 there was only a one-off 0.17 gC m⁻² from day 162 through day 202, so turnover doesn't explain the early stall.</li>
+    <li><b>Not yet traced:</b> the exact mechanism of the stall, which is the leaf-slot index used by the growth-window cap and by turnover.</li>
+    <li><b>Soybean 2018, XRLA 0.015</b> (lower): all development stages unchanged, LAI and GPP higher. XRLA doesn't move flowering.</li>
+  </ul>
+  <p class="verdict">Don't raise XRLA to get "more leaves". It changes leaf lifespan and node allocation too, and in maize it reduces canopy carbon.</p>
+  <p class="note"><b>Observed effective rate.</b> In maize, leaves appeared at about 0.30 leaves per plant per day on days 174–181 (about 24 °C air), half of XRLA × 24 h = 0.6 d⁻¹. On days 139–153 (about 15 °C) the rate was 0.03–0.06 d⁻¹. The combined TFNP × OFNG × WFNG factor is therefore low even near 25 °C. Its components (canopy growth temperature versus air temperature, and the acclimation offset of the "Cool temperate" zone) were not diagnosed.</p>
+
+  <h2>4. Emergence: HYP_RATE, HYP_MAX and the pre-emergence leaf limit</h2>
+  <div class="equation">each hour before emergence:
+  HypocotHeight += HYP_RATE · fT_root(T_soil,seed layer + offset)     (PlantPhenolMod.F90:590–609)
+  HypocotHeight  = min(HypocotHeight, HYP_MAX)   if HYP_MAX &gt; 0
+emergence when HypocotHeight &gt; SeedDepth, shoot area &gt; 0 and primary root below the seed
+HYP_RATE absent or ≤ 0 in the PFT file → 3·10⁻⁴ m h⁻¹             (PlantInfoMod.F90:39, 778–779)</div>
+  <ul>
+    <li><b>Replaces HYPA:</b> explicit elongation replaced the HYPA allometry in commit <code>77a4f38a</code>. That allometry derived hypocotyl height from first-node leaf area (height ∝ √area), so time to emergence grew with depth² and leaf expansion was the emergence clock.</li>
+    <li><b>Depth response:</b> time to emergence is now linear in sowing depth. At HYP_RATE 4e-4 it was 3, 6, 9 and 12 days at 2, 4, 6 and 8 cm (soybean 2018).</li>
+    <li><b>No depth limit by default:</b> without HYP_MAX a seed at any depth eventually emerges.</li>
+    <li><b>Shared PFT file:</b> <code>input_data/ecosim_pftpar_20261021.nc</code> sets HYP_RATE = 3e-4 for all PFTs (commit <code>c776073e</code>).</li>
+  </ul>
+
+  <h3>Soybean</h3>
+  <p>HYP_RATE 3e-4 at 4 cm, 2014–2022 mean:</p>
+  <ul>
+    <li><b>Green-up:</b> day 163 → 170 (tower 176).</li>
+    <li><b>June GPP:</b> 220 → 135–138 gC m⁻² (tower 98).</li>
+    <li><b>May–June soybean GPP bias:</b> +2.0 → +0.5 gC m⁻² d⁻¹; LE bias +17 → +8 W m⁻².</li>
+  </ul>
+  <p>The annual result depends on GROUPX (table in section 2). In a 2018 single-year test against a GROUPX 12 run, it matched the tower green-up (171 vs 172) and gave +9 % annual GPP. Summer soybean H rises by 3–6 W m⁻², because the smaller canopy transpires less.</p>
+
+  <h3>Maize 2015</h3>
+  <p>Sown on day 119 at 5 cm, GROUPX 12.5:</p>
+  <div class="tw"><table>
+    <tr><th>Emergence setting</th><th class="n">Emergence, days after sowing</th><th class="n">Green-up (tower 154)</th><th class="n">June GPP (tower 478)</th><th class="n">Annual bias</th></tr>
+    <tr><td>HYPA allometry (old)</td><td class="n">0</td><td class="n">166</td><td class="n">207</td><td class="n">−5 %</td></tr>
+    <tr><td>HYP_RATE 3e-4</td><td class="n">13</td><td class="n">175</td><td class="n">89</td><td class="n">−18 %</td></tr>
+    <tr><td>HYP_RATE 6e-4</td><td class="n">6</td><td class="n">168</td><td class="n">166</td><td class="n">−6 %</td></tr>
+    <tr><td>HYP_RATE 1e-3</td><td class="n">4</td><td class="n">167</td><td class="n">186</td><td class="n">−10 %</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Emergence time:</b> 13 days is realistic for late-April maize in cool soil, and close to a roughly 15-day emergence recorded at Mead in 2013.</li>
+    <li><b>The early deficit isn't an emergence problem:</b> even emergence at sowing leaves green-up 12 days behind the tower and June GPP under half the tower's.</li>
+    <li><b>Annual GPP is a poor target here:</b> it isn't monotonic in HYP_RATE (season-end effects).</li>
+  </ul>
+  <p class="verdict">Keep maize at the 3e-4 default; don't raise HYP_RATE to recover GPP.</p>
+
+  <h3>Pre-emergence leaf-area limit (code, not a trait)</h3>
+  <p>Until emergence, leaf-area growth is capped at seed surface area × population, while leaf C keeps accumulating (<code>GrowLeavesOnBranch</code>, <a href="../f90src/Plant_bgc/PlantBranchMod.F90">PlantBranchMod.F90:3638</a>). The test switched it off in maize 2015:</p>
+  <ul>
+    <li><b>At emergence:</b> LAI 0.047 instead of 0.0034, with the same leaf C (0.245 gC m⁻²).</li>
+    <li><b>Early June:</b> thinner, lower-N leaves on day 153 (SLA 1987 vs 1731 cm² gC⁻¹, leaf N 0.31 vs 0.41 gN m⁻²).</li>
+    <li><b>Season:</b> June GPP 83 vs 87 gC m⁻², annual bias −34 vs −30 %.</li>
+  </ul>
+  <p class="verdict">Keep it. It isn't the cause of the early deficit.</p>
+
+  <h2>5. Leaf thickness: SLA_MAX (and the geometric leaf-area rule)</h2>
+  <div class="equation">dA/dM = ETOL · SLA1 · max(M0, M)^SLA2 · W,   M0 = (SLA_MAX / SLA1)^(1/SLA2)
+                                                (PlantBranchMod.F90:3633, 3677)</div>
+  <p>With SLA2 &lt; 0, small young leaves get very high specific area. SLA_MAX limits that (≤ 0 means no cap). See <a href="leaf_petiole_stalk_geometry.html">leaf_petiole_stalk_geometry.html</a> for the rule.</p>
+  <p><b>Maize 2015, SLA_MAX 0.04 m² gC⁻¹</b> (HYP_RATE 3e-4, GROUPX 12), on day 160:</p>
+  <ul>
+    <li><b>Leaf traits improve:</b> SLA 1663 → 612 cm² gC⁻¹ (about 275 cm² g⁻¹ dry mass, normal for maize), leaf N 0.38 → 1.14 gN m⁻², PEP Vcmax25 27 → 83 µmol m⁻² s⁻¹, GPP per unit LAI 3.2 → 8.7 gC m⁻² d⁻¹.</li>
+    <li><b>But canopy area falls:</b> LAI 0.34 → 0.11, peak LAI 4.8 → 3.6.</li>
+    <li><b>Net carbon gain is unchanged:</b> GPP per gram of leaf C stays at 0.37–0.38 gC gC⁻¹ d⁻¹.</li>
+    <li><b>Season:</b> annual bias −30 → −36 %.</li>
+  </ul>
+  <p>For soybean (2006, 2018) SLA_MAX moved LAI toward observations, but GPP compensated.</p>
+  <p class="verdict">Realistic leaves don't mean more canopy carbon. In a light-limited young canopy, GPP follows leaf carbon, not leaf area. Not adopted for maize.</p>
+
+  <h2>6. Photoperiod: FL_PSENS, FL_POPT (and XDL, XPPD)</h2>
+  <div class="equation">annual evergreen crops, before floral initiation:
+  adverse = max(0, daylength − FL_POPT)   short-day   (FL_POPT − daylength for long-day)
+  FloralDevNodes += NodeInitRate · exp(−min(50, FL_PSENS · adverse))
+                                                    (PlantPhenolMod.F90:1208–1222)</div>
+  <ul>
+    <li><b>Only path for annual crops:</b> this weighted node count decides floral initiation for annual crops. The legacy XDL/XPPD check is bypassed on that path (<a href="../f90src/Plant_bgc/PlantPhenolMod.F90">PlantPhenolMod.F90:1579–1600</a>).</li>
+    <li><b>Off by default:</b> FL_PSENS = 0 for all PFTs in the shared file, so crops have no photoperiod response unless it is set.</li>
+  </ul>
+  <p><b>Soybean 2014–2022, FL_PSENS 0.5 h⁻¹, FL_POPT 14 h</b> (with HYP_RATE 3e-4, GROUPX 11.5):</p>
+  <ul>
+    <li><b>Flowering:</b> floral initiation is delayed 23–27 days in every year, and late sowings are delayed slightly more, not less.</li>
+    <li><b>Canopy and GPP:</b> peak LAI 4.4 → 6.8, annual bias +10 → +56 %.</li>
+    <li><b>Grain:</b> grain C 242 → 135 gC m⁻², with none at all in 2014.</li>
+    <li><b>Why it doesn't separate sowing dates:</b> at 41° N, floral initiation without photoperiod falls around the solstice (days 167–175, day length about 15.0 h). Sowings between 5 and 20 May therefore see nearly the same adverse photoperiod. A short-day response would shorten late-sown seasons only if induction happened after day length fell below FL_POPT, which at Mead is in August.</li>
+  </ul>
+  <p class="verdict">Rejected. Keep FL_PSENS = 0 for soybean at this latitude.</p>
+
+  <h2>7. Shoot–root exchange: PTSHT</h2>
+  <div class="equation">annual crops: PTSHTR = min(1, PTSHT · (leaf+petiole growth share)^0.167)   per hour
+  C transfer = PTSHTR · mass-weighted gap in nonstructural C concentration
+  N, P follow the N:C and P:C gradients; transpiration adds a root→shoot term for N, P
+                                          (ShootRootElmTransfer, PlantNonstElmDynMod.F90:560–600)</div>
+  <p><b>Maize 2015, PTSHT 0.02 → 0.05</b> (HYP_RATE 3e-4, GROUPX 12):</p>
+  <ul>
+    <li><b>Roots and N:</b> the root share of plant C on day 160 rises 0.15 → 0.20, root C by up to about 70 %, and N uptake by 30–60 %. The N-limitation index on day 160 goes from 0.31 to 0.49.</li>
+    <li><b>Later season:</b> plant growth on days 160–181 speeds up from 0.101 to 0.115 d⁻¹. July GPP rises 526 → 616 gC m⁻² (tower 685), August GPP 535 → 622 (tower 569, now above it), and grain C 276 → 338.</li>
+    <li><b>Annual:</b> −30 → −20 %.</li>
+    <li><b>Early season:</b> plant C on day 160 is unchanged (7.1 vs 7.5 gC m⁻²).</li>
+  </ul>
+  <p class="verdict">A plausible improvement for root growth and the later season, but it doesn't fix the early season, and on its own it overshoots in August.</p>
+
+  <h2>8. Photosynthetic capacity: ETMX, CHL</h2>
+  <ul>
+    <li><b>Baseline:</b> soybean ETMX 250 with CHL 0.3 gives canopy-mean Jmax25 177–217 and Vcmax25 79–97 µmol m⁻² s⁻¹, a Jmax/Vcmax ratio of 2.23. That is above the usual 1.6–2.0.</li>
+    <li><b>ETMX 250 → 200:</b> the ratio moves to 1.79, but GPP changes by only −2 % (2018) and −6 % (2006).</li>
+    <li><b>CHL 0.2 with ETMX 300:</b> −3 %.</li>
+  </ul>
+  <p>The soybean canopy is mostly light-limited, so electron-transport capacity isn't the bottleneck. Quantum efficiency (hard-coded at 0.45) matters more. Maize ETMX is 1000 (C4, CHL 0.2) and isn't comparable with soybean. Don't raise ETMX to fix GPP; soybean GPP per unit leaf area was already 20–40 % high at matched LAI.</p>
+
+  <h2>9. Cross-cutting lessons</h2>
+  <ol>
+    <li><b>Early growth of young crops is limited by carbon supply.</b> Seven maize 2015 tests changed leaf count (2.1–4.5 per plant on day 160), leaf area (LAI 0.11–0.41), leaf thickness and N supply. Growth from day 146 to 160 stayed at 0.109–0.114 d⁻¹ in all of them, with leaf C 1.9–2.2 gC m⁻² and plant C 6.0–7.5 gC m⁻² on day 160. The growth rate is about (GPP per gram of leaf C ≈ 0.51 d⁻¹) × (leaf share of plant C ≈ 0.29) × (plant C gain per GPP ≈ 0.66). The terms not yet tested are the leaf share of new growth (about 40 % goes to sheath and stalk), GPP per gram of leaf C, respiration (about a third of GPP) and seedling size at emergence (about 0.66 gC m⁻²).</li>
+    <li><b>Development rates are not free knobs for canopy size.</b> XRNI moves every stage, and XRLA also sets leaf turnover and node allocation. Their effect on canopy carbon is non-linear and largely negative when raised.</li>
+    <li><b>Correct emergence first, then calibrate GROUPX.</b> A season-length parameter calibrated with a wrong emergence date over-corrects once emergence is right.</li>
+    <li><b>Leaf area and leaf carbon are different targets.</b> Changing specific leaf area (SLA_MAX, the pre-emergence limit) moves LAI and per-area leaf traits in opposite directions, and GPP follows leaf carbon.</li>
+    <li><b>Don't tune phenology on sensible heat.</b> At US-Ne2 the summer H excess comes from the stomatal response, not canopy size. A longer-lived soybean canopy lowered autumn H while making GPP too high.</li>
+    <li><b>Annual GPP is a weak calibration target for timing traits.</b> Errors at the start and end of the season cancel. Compare green-up, June GPP and decline dates as well.</li>
+    <li><b>Carry-over between rotation years matters.</b> Soybean phenology changes altered the following maize GPP by up to 9 percentage points. The direction didn't follow soybean crop size, and the pathway (soil water, N, residue) wasn't diagnosed.</li>
+  </ol>
+
+  <h2>10. How to repeat a trait test</h2>
+  <ul>
+    <li><b>Where to edit:</b> change one trait in a copy of the PFT file (or a planting record for GROUPX) in a scratch case. Never edit the shared input to test.</li>
+    <li><b>Set-up:</b> branch from a spin-up restart with the <code>ecosim-restart-run</code> skill. Use single-year runs for mechanisms, and multi-year continuous runs when rotation carry-over matters.</li>
+    <li><b>Confirm the value used:</b> check the <code>*.plant_trait.desc.YYYY</code> printout, which lists the resolved value of each trait.</li>
+    <li><b>Check that the run completed:</b> the model exits 0 even after <code>ENDRUN</code>, so check the log for <code>ENDRUN</code> and the final restart pointer.</li>
+    <li><b>Diagnostics to keep in history:</b> <code>Growth_Stage_pft</code>, <code>ShootNodeNumber_pft</code>, <code>Num_Leaves_pft</code> (per m²; divide by <code>POPN_pft</code>), <code>LAI_xstk_pft</code>, <code>LEAF_C_pft</code>, <code>Plant_C_pft</code>, <code>Root_C_pft</code>, <code>SLA_pft</code>, <code>LeafN_pft</code>, <code>VcMax25C_PEP_pft</code>/<code>VcMax25C_RUBISCO_pft</code>, <code>CanopyNLim_pft</code>, <code>cAbvNonstC_pft</code>, <code>Uptk_N_CumYr_FLX_pft</code>, <code>SURF_LITRf_C_FLX_pft</code>.</li>
+  </ul>
+
+  <p class="meta">Related notes: <a href="leaf_petiole_stalk_geometry.html">leaf_petiole_stalk_geometry.html</a> (leaf/petiole/stalk power laws, SLA_MAX), <a href="crop_phenology.html">crop_phenology.html</a> and <a href="plant_phenology.html">plant_phenology.html</a> (stage sequence). Relevant commits: <code>2facfb19</code> SLA_MAX; <code>1b4f7a63</code> explicit hypocotyl elongation; <code>63cb1ff3</code> pre-emergence leaf limit; <code>77a4f38a</code> HYPA removal and HYP_RATE default; <code>c776073e</code> HYP_RATE in the shared PFT file; <code>55bbc93b</code>, <code>a9d7de94</code> grain-fill feedback on supply and annual-crop root senescence.</p>
+</body>
+</html>
