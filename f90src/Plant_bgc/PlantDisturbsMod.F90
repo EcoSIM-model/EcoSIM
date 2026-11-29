@@ -1947,8 +1947,9 @@ module PlantDisturbsMod
   real(r8) :: FDM  
   real(r8) :: watflx,VHeatCapCanopyPrev,CanopyMassC,ThermalCarbon,StemArea,DeadCarbon
   real(r8) :: tvegE(NumPlantChemElms),tvegE1(NumPlantChemElms)
-  ! A perennial branch left with no more than this fraction of its pre-disturbance
-  ! leaf area is treated as defoliated and restarts its phenology (leaf-out), [-]
+  ! A perennial branch whose surviving plants keep no more than this fraction of
+  ! their pre-disturbance leaf area is treated as defoliated and restarts its
+  ! phenology (leaf-out), [-]
   real(r8), parameter :: FracLeafLeft4Defoliated = 0.05_r8
   real(r8) :: LeafAreaB4Cut_brch !branch leaf area before the disturbance, [m2 d-2]
   logical :: DefoliatedChk
@@ -1974,6 +1975,7 @@ module PlantDisturbsMod
     LeafStrutElms_brch        => plt_biom%LeafStrutElms_brch          ,& !input  :branch leaf structural element mass, [g d-2]
     LeafAreaLive_brch         => plt_morph%LeafAreaLive_brch          ,& !input  :branch leaf area, updated by CutBranchLeaves, [m2 d-2]
     iPlantPhenolPattern_pft   => plt_pheno%iPlantPhenolPattern_pft    ,& !input  :plant growth habit: annual or perennial, [-]
+    THIN_pft                  => plt_distb%THIN_pft                   ,& !input  :fraction of population removed by the disturbance, [-]
     CanopyHeightLive_pft      => plt_morph%CanopyHeightLive_pft       ,& !input  :canopy height, [m]
     iPlant2ndGrothPattern_pft => plt_pheno%iPlant2ndGrothPattern_pft  ,& !input  :plant expression of secondary growth, [-]                
     NumOfBranches_pft         => plt_morph%NumOfBranches_pft          ,& !input  :number of branches,[-]
@@ -2035,9 +2037,14 @@ module PlantDisturbsMod
     !     it can resprout from buds using its reserves instead of continuing its
     !     old, leafless calendar. Annuals are excluded: a harvest or fire that
     !     strips an annual ends its season rather than restarting it.
+    !     Branch leaf area is per ground area, so the leaf area of the plants
+    !     removed by thinning (THIN_pft) is discounted: the test compares leaf
+    !     area per surviving plant. Thinning alone, with intact surviving crowns,
+    !     does not trigger a reset; a stand with no survivors is not reset.
     !
     DefoliatedChk = iPlantPhenolPattern_pft(NZ).EQ.iplt_perennial .AND. LeafAreaB4Cut_brch.GT.0._r8 &
-      .AND. LeafAreaLive_brch(NB,NZ).LE.FracLeafLeft4Defoliated*LeafAreaB4Cut_brch
+      .AND. PlantPopuLive_pft(NZ).GT.0._r8 .AND. THIN_pft(NZ).LT.1._r8 &
+      .AND. LeafAreaLive_brch(NB,NZ).LE.FracLeafLeft4Defoliated*LeafAreaB4Cut_brch*AZMAX1(1._r8-THIN_pft(NZ))
     IF((iHarvstType_pft(NZ).NE.iharvtyp_grazing .AND. iHarvstType_pft(NZ).NE.iharvtyp_herbivo) & !neither grazing nor herbivory
       .AND. ((iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. (.not.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ))) & !grass-like
       .AND. CanopyHeightLive_pft(NZ).GT.CanopyCutProxy_pft(NZ)) .OR. DefoliatedChk))THEN
