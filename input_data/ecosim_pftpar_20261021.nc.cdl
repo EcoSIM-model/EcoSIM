@@ -436,10 +436,6 @@ variables:
 	float CANHT(npfts) ;
 		CANHT:long_name = "live canopy height" ;
 		CANHT:units = "m" ;
-	double HYPA(npfts) ;
-		HYPA:long_name = "Hypocotyl-leaf area allometry coefficient" ;
-		HYPA:units = "1" ;
-		HYPA:comment = "Legacy default 100; soyb41=10 retained from US-Ne1 soybean sensitivity experiments by user request." ;
 	double RG_ELOW(npfts) ;
 		RG_ELOW:long_name = "Root growth low-temperature inactivation energy" ;
 		RG_ELOW:units = "J mol-1" ;
@@ -2649,12 +2645,6 @@ data:
     0.300000012, 0.800000012, 2, 0.800000012, 0.300000012, 20, 0.0500000007, 
     0.0199999996 ;
 
- HYPA = 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 
-    100, 100, 100, 100, 100, 100, 100, 100, 10, 100, 100, 100, 100 ;
 
  RG_ELOW = 197500, 197500, 197500, 197500, 197500, 197500, 197500, 197500, 
     197500, 197500, 197500, 197500, 197500, 197500, 197500, 197500, 197500, 
