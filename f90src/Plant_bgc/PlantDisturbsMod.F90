@@ -1676,6 +1676,8 @@ module PlantDisturbsMod
     LeafLayerElms_node          => plt_biom%LeafLayerElms_node            ,& !inoput :layer leaf element, [g d-2]
     CanopyStalkSurfArea_lbrch   => plt_morph%CanopyStalkSurfArea_lbrch    ,& !inoput :plant canopy layer branch stem area, [m2 d-2]
     CanopyLeafArea_lnode        => plt_morph%CanopyLeafArea_lnode         ,& !inoput :layer/node/branch leaf area, [m2 d-2]
+    LeafAreaZsec_brch           => plt_morph%LeafAreaZsec_brch            ,& !inoput :layer/node/branch leaf area by inclination class, used by shortwave radiation, [m2 d-2]
+    StemAreaZsec_brch           => plt_morph%StemAreaZsec_brch            ,& !inoput :layer/branch stem area by inclination class, used by shortwave radiation, [m2 d-2]
     CanopyStemSurfAreaZ_pft     => plt_morph%CanopyStemSurfAreaZ_pft      ,& !inoput :plant canopy layer stem area, [m2 d-2]
     CanopyLeafAreaZ_pft         => plt_morph%CanopyLeafAreaZ_pft          ,& !output :canopy layer leaf area, [m2 d-2]
     CanopyLeafCLyr_pft          => plt_biom%CanopyLeafCLyr_pft             & !output :canopy layer leaf C, [g d-2]
@@ -1785,9 +1787,15 @@ module PlantDisturbsMod
           !
           !     REMAINING LEAF C,N,P AND AREA
           !
+          !     The inclination-class areas used by shortwave radiation are scaled
+          !     with the layer areas, so the next hour's radiation (computed before
+          !     growth rebuilds the canopy profile) sees the same canopy as the
+          !     exposed-area totals used for longwave and exchange area.
           CanopyLeafArea_lnode(L,K,NB,NZ)=FrcLeafMassLeft*CanopyLeafArea_lnode(L,K,NB,NZ)
+          IF(K.GE.1)LeafAreaZsec_brch(:,L,K,NB,NZ)=FrcLeafMassLeft*LeafAreaZsec_brch(:,L,K,NB,NZ)
           IF(K.EQ.1)THEN
             CanopyStalkSurfArea_lbrch(L,NB,NZ)=FrcLeafMassLeft*CanopyStalkSurfArea_lbrch(L,NB,NZ)
+            StemAreaZsec_brch(:,L,NB,NZ)=FrcLeafMassLeft*StemAreaZsec_brch(:,L,NB,NZ)
           ENDIF
         ENDIF
       ENDDO D9845
