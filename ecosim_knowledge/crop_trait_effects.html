@@ -27,7 +27,7 @@
 </head>
 <body>
   <h1>Effects of crop trait parameters in EcoSIM: what the code does and what tests showed</h1>
-  <p class="meta">Code-based knowledge note · 29 November 2026 · EcoSIM commit <code>c776073e</code> (branch <code>feat/same-hour-canopy-longwave</code>) · Evidence from single-site tests at US-Ne2 (Mead, Nebraska; irrigated maize–soybean rotation) against the AmeriFlux tower, 2013–2023.</p>
+  <p class="meta">Code-based knowledge note · 29 November 2026 · EcoSIM commit <code>c776073e</code> (C4 buffer section: plus the <code>C4PhotoPool_C_pft</code> history field) (branch <code>feat/same-hour-canopy-longwave</code>) · Evidence from single-site tests at US-Ne2 (Mead, Nebraska; irrigated maize–soybean rotation) against the AmeriFlux tower, 2013–2023.</p>
   <p><strong>For each crop trait this note gives the code that uses it, the direction and side effects of a change, and the measured response in tests.</strong> The test runs themselves were made in a scratch workspace that will be deleted, so every number needed to reproduce the conclusions is written out here. Source links point to files in this repository. Most traits act through more than one pathway, and several responses are non-linear or partly self-cancelling. That is the main lesson to carry forward.</p>
 
   <div class="note">
@@ -230,9 +230,27 @@ HYP_RATE absent or ≤ 0 in the PFT file → 3·10⁻⁴ m h⁻¹             (P
   </ul>
   <p>The soybean canopy is mostly light-limited, so electron-transport capacity isn't the bottleneck. Quantum efficiency (hard-coded at 0.45) matters more. Maize ETMX is 1000 (C4, CHL 0.2) and isn't comparable with soybean. Don't raise ETMX to fix GPP; soybean GPP per unit leaf area was already 20–40 % high at matched LAI.</p>
 
-  <h2>9. Cross-cutting lessons</h2>
+  <h2>9. C4 photosynthetic buffer (code, not a trait)</h2>
+  <div class="equation">GPP (C4)          += CH2O4   mesophyll PEP carboxylation              (PhotoSynsMod.F90, ComputeGPP)
+sugar for growth  += CH2O3   bundle-sheath Calvin-cycle fixation
+each hour, per leaf node (PlantBranchMod.F90:997–1032, C4PhotoProductTransfer):
+  CPOOL4 += CH2O4 ;  CPOOL3 −= CH2O3 ;  CPL4M equalises mesophyll and bundle sheath
+  CPL3K = 0.025 h⁻¹ · CPOOL3 / (1 + CCBS/CO2KI)        decarboxylation → bundle-sheath CO2, HCO3⁻
+shoot C includes CPOOL3 + CPOOL4 + bundle-sheath CO2 + HCO3⁻            (PlantBalMod.F90:389–395)
+history: C4PhotoPool_C_pft (gC m⁻²); not included in SHOOT_NONSTC_pft</div>
+  <p>The constants are the same as in ecosys <code>grosub.f</code>. With decarboxylation at 0.025 h⁻¹ the buffer holds about two days of GPP, so a growing C4 crop must keep filling it: the share of GPP it absorbs is about growth rate × turnover time.</p>
+  <p><b>Maize 2007</b> (US-Ne2, sown day 122, emerged day 131, current code):</p>
+  <ul>
+    <li><b>How much it takes:</b> from emergence to 57 days after sowing, 0.15–0.28 of GPP went into the buffer, against 0.25–0.31 to respiration and 0.45–0.51 to all other growth.</li>
+    <li><b>How large it gets:</b> about 1 gC per gC of leaf at 27–43 days after sowing, 30–37 % of shoot C, and still growing late in the season (70 gC m⁻² on day 260). Real C4 intermediates turn over in seconds to minutes and hold a negligible fraction of leaf carbon.</li>
+    <li><b>Allocation without the buffer is correct:</b> blade is 0.74 of blade + sheath, the leaf share of shoot C is 0.52–0.57 (measured 0.52–0.63), and shoot:root is 3.0–3.7 at 27–36 days after sowing, rising to 5–7 by early July.</li>
+    <li><b>What it costs in growth:</b> releasing the buffered carbon would raise seedling structural growth from about 0.10 to about 0.14–0.15 d⁻¹ (measured 0.18–0.23). It also explains why no trait change in the 2015 tests moved the early growth rate.</li>
+  </ul>
+  <p class="warn">Not yet tested: a faster decarboxylation constant or a quasi-steady C4 cycle, and the matching change to GPP accounting (GPP is counted at PEP fixation). Any fix must keep the CO₂-concentrating response of C4 photosynthesis.</p>
+
+  <h2>10. Cross-cutting lessons</h2>
   <ol>
-    <li><b>Early growth of young crops is limited by carbon supply.</b> Seven maize 2015 tests changed leaf count (2.1–4.5 per plant on day 160), leaf area (LAI 0.11–0.41), leaf thickness and N supply. Growth from day 146 to 160 stayed at 0.109–0.114 d⁻¹ in all of them, with leaf C 1.9–2.2 gC m⁻² and plant C 6.0–7.5 gC m⁻² on day 160. The growth rate is about (GPP per gram of leaf C ≈ 0.51 d⁻¹) × (leaf share of plant C ≈ 0.29) × (plant C gain per GPP ≈ 0.66). The terms not yet tested are the leaf share of new growth (about 40 % goes to sheath and stalk), GPP per gram of leaf C, respiration (about a third of GPP) and seedling size at emergence (about 0.66 gC m⁻²).</li>
+    <li><b>Early growth of young crops is limited by carbon supply.</b> Seven maize 2015 tests changed leaf count (2.1–4.5 per plant on day 160), leaf area (LAI 0.11–0.41), leaf thickness and N supply. Growth from day 146 to 160 stayed at 0.109–0.114 d⁻¹ in all of them, with leaf C 1.9–2.2 gC m⁻² and plant C 6.0–7.5 gC m⁻² on day 160. Against measured LAI, biomass and LMA at US-Ne2 (2005, 2007), the model's early LAI is right but young maize grows at about 0.11 d⁻¹ against 0.18–0.23 d⁻¹ measured, and then at the measured rate (section 9). The cause is the C4 photosynthetic buffer, which absorbs a fifth to a quarter of seedling GPP. Allocation is fine once that buffer is separated (an earlier version of this note wrongly said about 40 % of growth went to sheath and stalk; that was the buffer).</li>
     <li><b>Development rates are not free knobs for canopy size.</b> XRNI moves every stage, and XRLA also sets leaf turnover and node allocation. Their effect on canopy carbon is non-linear and largely negative when raised.</li>
     <li><b>Correct emergence first, then calibrate GROUPX.</b> A season-length parameter calibrated with a wrong emergence date over-corrects once emergence is right.</li>
     <li><b>Leaf area and leaf carbon are different targets.</b> Changing specific leaf area (SLA_MAX, the pre-emergence limit) moves LAI and per-area leaf traits in opposite directions, and GPP follows leaf carbon.</li>
@@ -241,13 +259,14 @@ HYP_RATE absent or ≤ 0 in the PFT file → 3·10⁻⁴ m h⁻¹             (P
     <li><b>Carry-over between rotation years matters.</b> Soybean phenology changes altered the following maize GPP by up to 9 percentage points. The direction didn't follow soybean crop size, and the pathway (soil water, N, residue) wasn't diagnosed.</li>
   </ol>
 
-  <h2>10. How to repeat a trait test</h2>
+  <h2>11. How to repeat a trait test</h2>
   <ul>
     <li><b>Where to edit:</b> change one trait in a copy of the PFT file (or a planting record for GROUPX) in a scratch case. Never edit the shared input to test.</li>
     <li><b>Set-up:</b> branch from a spin-up restart with the <code>ecosim-restart-run</code> skill. Use single-year runs for mechanisms, and multi-year continuous runs when rotation carry-over matters.</li>
     <li><b>Confirm the value used:</b> check the <code>*.plant_trait.desc.YYYY</code> printout, which lists the resolved value of each trait.</li>
     <li><b>Check that the run completed:</b> the model exits 0 even after <code>ENDRUN</code>, so check the log for <code>ENDRUN</code> and the final restart pointer.</li>
-    <li><b>Diagnostics to keep in history:</b> <code>Growth_Stage_pft</code>, <code>ShootNodeNumber_pft</code>, <code>Num_Leaves_pft</code> (per m²; divide by <code>POPN_pft</code>), <code>LAI_xstk_pft</code>, <code>LEAF_C_pft</code>, <code>Plant_C_pft</code>, <code>Root_C_pft</code>, <code>SLA_pft</code>, <code>LeafN_pft</code>, <code>VcMax25C_PEP_pft</code>/<code>VcMax25C_RUBISCO_pft</code>, <code>CanopyNLim_pft</code>, <code>cAbvNonstC_pft</code>, <code>Uptk_N_CumYr_FLX_pft</code>, <code>SURF_LITRf_C_FLX_pft</code>.</li>
+    <li><b>Diagnostics to keep in history:</b> <code>Growth_Stage_pft</code>, <code>ShootNodeNumber_pft</code>, <code>Num_Leaves_pft</code> (per m²; divide by <code>POPN_pft</code>), <code>LAI_xstk_pft</code>, <code>LEAF_C_pft</code>, <code>Plant_C_pft</code>, <code>Root_C_pft</code>, <code>SLA_pft</code>, <code>LeafN_pft</code>, <code>VcMax25C_PEP_pft</code>/<code>VcMax25C_RUBISCO_pft</code>, <code>CanopyNLim_pft</code>, <code>cAbvNonstC_pft</code>, <code>Uptk_N_CumYr_FLX_pft</code>, <code>SURF_LITRf_C_FLX_pft</code>; for organ carbon <code>PetolSheth_C_pft</code>, <code>STALK_C_pft</code>, <code>RESERVE_C_pft</code>, <code>HUSK_C_pft</code> and, for C4 crops, <code>C4PhotoPool_C_pft</code> (all inactive by default).</li>
+    <li><b>Validate against canopy measurements, not only tower GPP:</b> the AmeriFlux biological records (BIF) for the Mead sites have LAI, aboveground biomass and LMA for 2001–2007. Their biomass group is labelled "Foliage" but holds total aboveground biomass.</li>
   </ul>
 
   <p class="meta">Related notes: <a href="leaf_petiole_stalk_geometry.html">leaf_petiole_stalk_geometry.html</a> (leaf/petiole/stalk power laws, SLA_MAX), <a href="crop_phenology.html">crop_phenology.html</a> and <a href="plant_phenology.html">plant_phenology.html</a> (stage sequence). Relevant commits: <code>2facfb19</code> SLA_MAX; <code>1b4f7a63</code> explicit hypocotyl elongation; <code>63cb1ff3</code> pre-emergence leaf limit; <code>77a4f38a</code> HYPA removal and HYP_RATE default; <code>c776073e</code> HYP_RATE in the shared PFT file; <code>55bbc93b</code>, <code>a9d7de94</code> grain-fill feedback on supply and annual-crop root senescence.</p>
