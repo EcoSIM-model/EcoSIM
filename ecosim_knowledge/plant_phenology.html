@@ -17,10 +17,10 @@
 <div class="eyebrow">EcoSIM knowledge · plant biogeochemistry</div>
 <h1>Plant phenology:<br>clocks, seasons and life cycles</h1>
 <p>How EcoSIM moves plants from establishment through vegetative growth, reproduction, senescence and renewed growth—and how those transitions differ among crops, grasses, trees and nonvascular plants.</p>
-<p class="small" style="color:#bcd7c6">Source snapshot: <strong>solphys</strong> working tree · 25 September 2026 · includes the local remobilization-flag correction</p>
+<p class="small" style="color:#bcd7c6">Source snapshot: <strong>solphys</strong> working tree · 25 September 2026 · includes the local remobilization-flag correction · section 7 (regrowth after disturbance) added 29 November 2026, commit <code>8faefed7</code></p>
 </header>
 <main>
-<nav aria-label="Contents"><a href="#overview">Overview</a><a href="#traits">Plant traits</a><a href="#establishment">Establishment</a><a href="#development">Developmental stages</a><a href="#seasons">Seasonal rules</a><a href="#plant-types">Plant life cycles</a><a href="#reserves">Reserves &amp; senescence</a><a href="#reset">Reset &amp; reseeding</a><a href="#diagnostics">Diagnostics</a><a href="#sources">Sources</a></nav>
+<nav aria-label="Contents"><a href="#overview">Overview</a><a href="#traits">Plant traits</a><a href="#establishment">Establishment</a><a href="#development">Developmental stages</a><a href="#seasons">Seasonal rules</a><a href="#plant-types">Plant life cycles</a><a href="#reserves">Reserves &amp; senescence</a><a href="#reset">Reset &amp; reseeding</a><a href="#regrowth">Regrowth after disturbance</a><a href="#diagnostics">Diagnostics</a><a href="#sources">Sources</a></nav>
 
 <section id="overview">
 <h2>Phenology is a set of interacting processes</h2>
@@ -168,11 +168,48 @@
 <p>At completed leaf-out, the code disables the leaf-out phase, enables leaf-off and clears the preparation-for-litterfall flag. The alternative seasonal transition enables leaf-out, disables leaf-off, prepares litterfall and requests a reset of the reserve-use clock. Old tissues are routed through litter accounting; resetting stage dates does not itself erase or manufacture biomass.</p>
 <p>The litterfall preparation path applies progressive tissue loss, with a reference loss coefficient of 0.002884 per call and a termination-counter parameter of 960. These code counters should be traced with their actual call frequency before interpreting every stored “hour” as elapsed wall-clock simulation time.</p>
 <h3>Death and reseeding are additional gates</h3>
-<p>Dead branches and roots are processed through the litterfall/death routines. Annual death can terminate both shoot and roots; perennial survival depends on the remaining structures and state flags. <code>ReSeedPlants</code> requires a reseeding flag and sufficient seasonal reserve carbon, then calls plant initialization and seed accounting. This is not, by itself, a population-level recruitment or seed-bank model, and its initialization accounting should not be assumed to be a closed internal seed transfer.</p>
+<p>Dead branches and roots are processed through the litterfall/death routines. Annual death can terminate both shoot and roots; perennial survival depends on the remaining structures and state flags. When every branch has died, <code>SetDeadPlant</code> requests reseeding only if the root system has also died; a perennial with live roots resprouts instead (section 7). <code>ReSeedPlants</code> requires that reseeding flag and sufficient seasonal reserve carbon, then calls plant initialization and seed accounting. This is not, by itself, a population-level recruitment or seed-bank model, and its initialization accounting should not be assumed to be a closed internal seed transfer.</p>
 <h3>“False break” means a failed start to the growing season</h3>
 <p>For annual drought-deciduous and combined-strategy plants, <code>RemoveDeadAnnual</code> detects a stalled establishment condition: branch nonstructural carbon remains, reserve-supported development has passed its allowed window, seasonal reserve carbon remains effectively unchanged, and canopy height is negligible. The test uses the daily mean reserve state and is evaluated at the end of the day.</p>
 <p>It must hold for <strong>10 consecutive days</strong>; a day failing the predicate resets the counter. The reset transfers affected tissues through litter handling and reinitializes the plant’s shoot/root state. This is a failed-establishment mechanism, separate from normal seasonal leaf-off or grain maturity.</p>
 <p class="source">Source: <a href="../f90src/Plant_bgc/PlantBranchMod.F90">GrainFillOnBranch, ResetBranchPhenology, ResetNonAnnualBranch</a>; <a href="../f90src/Plant_bgc/LitterFallMod.F90">ResetDeadPlant and SetDeadPlant</a>; <a href="../f90src/Plant_bgc/PlantDisturbsMod.F90">RemoveDeadAnnual</a>.</p>
+</section>
+
+<section id="regrowth">
+<h2>7. Regrowth after disturbance and total shoot loss</h2>
+<p>A disturbance that removes the canopy (fire, harvest, pruning) can lead to three different regrowth paths. Which one applies depends on whether plants were killed, whether any branch survives, and whether the root system is still alive. Grazing and herbivory are handled separately and do not use these paths.</p>
+<div class="table-wrap"><table><thead><tr><th>Situation after the event</th><th>What the code does</th><th>How the plant comes back</th></tr></thead><tbody>
+<tr><td>All plants killed (population 0; e.g. a fire record with population fraction removed = 1)</td><td><code>AbvgBiomRemovalByFire</code> calls <code>ApplySeedBank</code>, which re-initializes the PFT from seed. For perennials, planting moves to 1 January of the next year.</td><td>New seedlings: explicit hypocotyl elongation through the sowing depth, then normal establishment.</td></tr>
+<tr><td>Plants survive and a branch is still alive but leafless</td><td><code>CutPlant</code> restarts the branch phenology with <code>ResetCutBranch</code> (stage calendar cleared, emergence date set, leaf-out restarted), for grass-like plants taller than the cut height, or for a <b>perennial branch left with no more than 5&nbsp;% of its leaf area per surviving plant</b>.</td><td>The branch re-leafs from its reserves. Without the reset it keeps its old calendar (for example, advancing to seed fill with no leaves) until the next growing cycle.</td></tr>
+<tr><td>Every branch dead, root system alive (perennial with seasonal storage at least 10⁻⁴ of root C)</td><td><code>SetDeadPlant</code> does <b>not</b> request reseeding and keeps the established hypocotyl height. <code>root_shoot_branching</code> starts a new main branch from storage and gives it the leaf-out state of a newly initialized plant.</td><td>Resprouting: the new shoot passes the emergence test as soon as it has leaf area, and the seasonal heat requirement decides when it flushes.</td></tr>
+<tr><td>Every branch dead, root system dead (annual, storage below 10⁻⁴ of root C, stand-replacing harvest flag, or no live population)</td><td><code>SetDeadPlant</code> zeroes the hypocotyl height and requests reseeding; <code>ReSeedPlants</code> re-initializes the plant.</td><td>From seed, as for a new planting.</td></tr>
+</tbody></table></div>
+<h3>The defoliation test discounts plants removed by thinning</h3>
+<p>Branch leaf area is stored per ground area, and a disturbance that removes a fraction <code>THIN</code> of the population also removes those plants' leaves. The test therefore compares leaf area per surviving plant:</p>
+<div class="equation"><code>defoliated = perennial  and  leaf area before &gt; 0  and  live population &gt; 0  and  THIN &lt; 1<br>&nbsp;&nbsp;and  leaf area after ≤ 0.05 × leaf area before × (1 − THIN)</code></div>
+<p class="small">Thinning alone, with intact surviving crowns, does not trigger a reset. Annuals are excluded: a harvest or fire that strips an annual ends its season (an annual grass would otherwise be reset by its own grain harvest). The 5&nbsp;% threshold (<code>FracLeafLeft4Defoliated</code>) is a model choice, not a calibrated value.</p>
+<h3>Leaf-out state of a resprouting shoot</h3>
+<p>Dead-branch cleanup leaves a dead branch with leaf-out disabled. A resprouting plant is not re-initialized by <code>ReSeedPlants</code>, so <code>root_shoot_branching</code> sets the first branch of a shoot that has no branches to the initialized state (leaf-out initialization pending, leaf-out and leaf-off accumulation enabled, leaf-out hours reset). Seedlings already carry these values; secondary branches keep their own state. Without this, a cold-deciduous resprout could not accumulate leaf-out hours or mobilize seasonal reserves until a later leaf-off cycle re-enabled leaf-out.</p>
+<h3>Canopy areas stay consistent after the event</h3>
+<p>The canopy carries leaf and stem area twice: per canopy layer (used for exposed area, longwave interception and exchange area) and per leaf-inclination class (used by the shortwave sweep). <code>HarvestCanopy</code> scales both by the same remaining fraction. Radiation in the next hour runs before growth rebuilds the profile, so scaling only the layer areas made a severely burned canopy absorb the pre-fire shortwave and stopped the run in the passive canopy energy balance.</p>
+<h3>What the FireCA example shows</h3>
+<p>FireCA has a needleleaf evergreen tree, an annual grass and a cold-deciduous shrub. Its standard fire kills the whole population and uses the seed-bank path. With a variant that kills no plants but burns all leaves and stalks:</p>
+<ul>
+<li><b>Fire in the second year (August 1901):</b> the tree has only 0.04&nbsp;gC&nbsp;m⁻² of seasonal storage (0.3&nbsp;% of its biomass) and barely regrows, even after its branch is reset. A young plant has few reserves to resprout from.</li>
+<li><b>Fire in the sixth year (August 1905):</b> the tree has 10.4&nbsp;gC&nbsp;m⁻² of storage (about 0.4&nbsp;% of its biomass). With the branch reset it re-leafs to LAI 0.63 within seven weeks and peaks at 2.21 the next year, drawing storage down to 7.5. Without the reset it stays leafless until the following July and peaks at 1.19.</li>
+<li><b>Shrub:</b> suppressed under the tree canopy, with its autumn leaf-off count already started, so <code>ResetCutBranch</code>'s deciduous guard does not reset it.</li>
+<li><b>Annual grass:</b> below the fire's 1&nbsp;m cut height, so it is not burned.</li>
+</ul>
+<h3>Limitations to keep in mind</h3>
+<ul>
+<li>There is no "resprouter vs non-resprouter" trait: every perennial with reserves resprouts, although many conifers do not resprout after crown fire.</li>
+<li><code>ResetCutBranch</code> still blocks deciduous branches whose leaf-off count has started, to avoid untimely late-season flushes; a deciduous plant burned late in the season waits for the next spring.</li>
+<li>Resetting the main branch also resets every other branch's calendar, without checking each branch's own defoliation or leaf-off state.</li>
+<li>When fire combines partial mortality with a burn, the survivors' leaves are scaled only by the mortality fraction in <code>HarvestCanopy</code>, not by the burned fractions.</li>
+<li>The resprout path after total branch death is covered by unit tests but has not been exercised by a full model run, and full mass and energy closure over a disturbance event has not been checked.</li>
+</ul>
+<p class="small">Unit tests: <code>tests/check_resprout_after_shoot_death.py</code> (SetDeadPlant), <code>tests/check_resprout_leafout.py</code> (SetDeadPlant followed by branch initiation), <code>tests/check_defoliation_reset.py</code> (defoliation test). Commits: <code>6ec12532</code> canopy-area consistency, <code>253b0890</code> defoliation reset, <code>3e926e1b</code> resprout instead of reseed, <code>7b31e0ce</code> leaf-out state, <code>8faefed7</code> thinning discount.</p>
+<p class="source">Source: <a href="../f90src/Plant_bgc/LitterFallMod.F90">SetDeadPlant, LiterFallDeadBranches, ReSeedPlants</a>; <a href="../f90src/Plant_bgc/PlantPhenolMod.F90">root_shoot_branching, TestPlantEmergence</a>; <a href="../f90src/Plant_bgc/PlantDisturbsMod.F90">RemoveBiomByHarvest, HarvestCanopy, CutPlant, ResetCutBranch, AbvgBiomRemovalByFire</a>; <a href="../f90src/Plant_bgc/InitPlantMod.F90">ApplySeedBank, InitPlantPhenoMorphoBio</a>.</p>
 </section>
 
 <section id="diagnostics">
@@ -214,7 +251,7 @@
 <tr><td><a href="../f90src/Modelpars/PlantBGCPars.F90">PlantBGCPars.F90</a></td><td>Senescence intervals, remobilization fractions, reserve-use parameters and false-break duration.</td></tr>
 <tr><td><a href="../f90src/IOutils/PlantInfoMod.F90">PlantInfoMod.F90</a> · <a href="../f90src/Ecosim_mods/StartqMod.F90">StartqMod.F90</a></td><td>Input-derived branch requirements and thermal acclimation.</td></tr>
 <tr><td><a href="../f90src/Plant_bgc/PlantNonstElmDynMod.F90">PlantNonstElmDynMod.F90</a></td><td>Nonstructural C/N/P and seasonal storage transfers.</td></tr>
-<tr><td><a href="../f90src/Plant_bgc/LitterFallMod.F90">LitterFallMod.F90</a> · <a href="../f90src/Plant_bgc/PlantDisturbsMod.F90">PlantDisturbsMod.F90</a></td><td>Death, litter transfer and failed-establishment handling.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/LitterFallMod.F90">LitterFallMod.F90</a> · <a href="../f90src/Plant_bgc/PlantDisturbsMod.F90">PlantDisturbsMod.F90</a></td><td>Death, litter transfer, reseeding versus resprouting, disturbance removal, regrowth after disturbance and failed-establishment handling.</td></tr>
 <tr><td><a href="../f90src/Plant_bgc/PrescribePhenolMod.F90">PrescribePhenolMod.F90</a></td><td>Alternative prescribed canopy structure.</td></tr>
 </tbody></table></div>
 <p>Related explanations: <a href="root_categories.html">root categories and structural scales</a> · <a href="root_gas_transport.html">root gas transport and oxygen limitation</a> · <a href="cytokinin.html">cytokinin representation</a> · <a href="canopy_water_potential.html">canopy water potential</a>.</p>
