@@ -91,6 +91,10 @@ contains
   call c_f_pointer(data_ptr, data3D, [size_col, num_cols, num_components])
   a_MFrac=data3D(:,:,:)
 
+  data_ptr = env%ph%data
+  call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
+  a_pH=data2D(:,:)
+
   data_ptr = env%temperature%data
   call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
   a_TEMP=data2D(:,:)

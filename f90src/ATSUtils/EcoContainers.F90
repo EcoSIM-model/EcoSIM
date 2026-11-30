@@ -173,6 +173,7 @@ module EcoContainers_module
      type (EcoMatrixDouble) :: LAI
      type (EcoMatrixDouble) :: SAI
      type (EcoTensorDouble) :: mole_fraction
+     type (EcoMatrixDouble) :: ph   ! pH of each cell [-] (the engine's, or the PK's default); microbes only
      ! per column: num_columns
      type (EcoVectorDouble) :: column_area
      type (EcoVectorDouble) :: shortwave_radiation

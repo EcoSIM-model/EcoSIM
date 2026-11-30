@@ -50,8 +50,8 @@ module ATSEcoSIMAdvanceMod
   use EcosimBGCFluxType,  only: Eco_NetRad_col, Eco_Heat_Latent_col, &
     Eco_Heat_Sens_col, Eco_Heat_GrndSurf_col
   use MicBGCAPI,          only : MicrobeModel
-  use ATSTracerMapMod,    only : UnpackMoleFracToEcoSIM, PackSourceFromEcoSIM
-  use SoilBGCDataType,    only : trcs_RMicbUptake_vr, RNut_MicbRelease_vr, trc_solcl_vr
+  use ATSTracerMapMod,    only : UnpackMoleFracToEcoSIM, PackSourceFromEcoSIM, SetPHFromATS
+  use SoilBGCDataType,    only : trcs_RMicbUptake_vr, RNut_MicbRelease_vr, trc_solcl_vr, PH_vr
   use ChemTranspDataType, only : GasSolbility_vr
   use TracerIDMod
 
@@ -668,6 +668,7 @@ implicit none
 
   if (microbial_model) then
     call UnpackMoleFracToEcoSIM(NYS)
+    call SetPHFromATS(NYS)
     do NY=1,NYS
       call GetChemicalConcsInSoil(I,J,NY,NX)
       call GetSoluteConcentrations(NY,NX)
@@ -681,6 +682,8 @@ implicit none
 
     write(*,*) '=== MICROBE ADVANCE DIAGNOSTICS ==='
     do NY=1,NYS
+      ! the pH the microbial model reads, litter layer (0) first
+      write(*,'(A,I4,A,*(F6.2))') ' NY',NY,' PH_vr(0:NL):', (PH_vr(L,NY,1),L=0,a_NL(NY))
       do L=a_NU(NY),a_NL(NY)
         write(*,'(A,2I4,4E12.4)') ' L,NY CO2_src, O2_src, CH4_src, GasSolO2:', &
           L, NY, &

@@ -7,6 +7,7 @@ module ATSTracerMapMod
 ! Also provides bidirectional conversion subroutines:
 !   UnpackMoleFracToEcoSIM  — ATS mole fractions  -> EcoSIM concentrations
 !   PackSourceFromEcoSIM    — EcoSIM source/sinks  -> ATS source terms
+!   SetPHFromATS            — pH of the ATS cells     -> PH_vr
 !
   use data_kind_mod, only : r8 => DAT_KIND_R8
   use TracerIDMod
@@ -31,6 +32,7 @@ module ATSTracerMapMod
   public :: InitSpeciesMap
   public :: UnpackMoleFracToEcoSIM
   public :: PackSourceFromEcoSIM
+  public :: SetPHFromATS
 
 contains
 
@@ -159,6 +161,30 @@ contains
       enddo
     enddo
   end subroutine UnpackMoleFracToEcoSIM
+
+
+  subroutine SetPHFromATS(NYS)
+  !
+  ! The pH of every active layer from ATS (the geochemistry engine's, or the PK's default where the engine has
+  ! none) into PH_vr, which the microbial model reads (maintenance respiration factor, nitrous acid) and
+  ! StarteMod uses for the start-up solute chemistry. EcoSIM's array is 0 unless a grid file fills it (the
+  ! standalone does), which in the coupled model means pH 0. The litter layer (0) takes the pH of the top cell.
+  !
+    use SharedDataMod,   only : a_pH, a_NU, a_NL
+    use SoilBGCDataType, only : PH_vr
+    implicit none
+    integer, intent(in) :: NYS
+
+    integer :: NY, L, NX
+
+    NX = 1
+    do NY = 1, NYS
+      do L = a_NU(NY), a_NL(NY)
+        PH_vr(L, NY, NX) = a_pH(L, NY)
+      enddo
+      PH_vr(0, NY, NX) = a_pH(a_NU(NY), NY)
+    enddo
+  end subroutine SetPHFromATS
 
 
   subroutine PackSourceFromEcoSIM(NYS)

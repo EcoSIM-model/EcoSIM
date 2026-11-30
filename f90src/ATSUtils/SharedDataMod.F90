@@ -19,6 +19,7 @@ Module SharedDataMod
   real(r8) :: wind_speed_ref_height = 3.0_r8
   real(r8) :: soil_surface_roughness = 0.001_r8
   real(r8), allocatable :: a_MFrac(:,:,:)   !molecular fraction
+  real(r8), allocatable :: a_pH(:,:)        !pH of each cell from ATS (the engine's, or the PK's default) [-]
   real(r8), allocatable :: a_csand(:,:)   !sand mass fraction
   real(r8), allocatable :: a_CSILT(:,:)   !silt mass fraction
   real(r8), allocatable :: a_BKDSI(:,:)   !bulk density
@@ -241,6 +242,7 @@ Module SharedDataMod
   call destroy(a_CSILT)
   call destroy(a_BKDSI)
   call destroy(a_LDENS)
+  call destroy(a_pH)
   call destroy(a_MATP)
   call destroy(a_AreaZ)
   call destroy(a_CumDepz2LayBottom_vr)

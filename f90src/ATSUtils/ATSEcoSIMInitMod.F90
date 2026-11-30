@@ -23,7 +23,7 @@ module ATSEcoSIMInitMod
   use EcoSiMParDataMod, only : micpar
   use MicBGCAPI,        only : MicAPI_Init
   use MicBGCMod,        only : initNitro1Layer
-  use ATSTracerMapMod,  only : InitSpeciesMap, UnpackMoleFracToEcoSIM
+  use ATSTracerMapMod,  only : InitSpeciesMap, UnpackMoleFracToEcoSIM, SetPHFromATS
   use MicrobialDataType, only : mBiomeHeter_vr, mBiomeAutor_vr
   use ElmIDMod,          only : ielmc, ielmn, ielmp
 implicit none
@@ -206,6 +206,9 @@ implicit none
       RSP_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmp, L, NY, NX) * SoilMassPerArea
     enddo
   enddo
+
+  ! pH from ATS before the start-up chemistry reads PH_vr (microbe model only: the other runs keep their pH)
+  if (microbial_model) call SetPHFromATS(NYS)
 
   call startsim(NHW,NHE,NVN,NVS)
   do NY=1,NYS
