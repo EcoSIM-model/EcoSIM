@@ -642,7 +642,7 @@ module PlantBranchMod
     iPlantPhenolPattern_pft           => plt_pheno%iPlantPhenolPattern_pft            ,& !input  :plant growth habit: annual or perennial,[-]
     iPlantPhenolType_pft              => plt_pheno%iPlantPhenolType_pft               ,& !input  :climate signal for phenological progress: none, temperature, water stress,[-]
     TCChill4Seed_pft                  => plt_pheno%TCChill4Seed_pft                   ,& !input  :temperature below which seed set is adversely affected, [oC]
-    NodeLenPergC_pft                  => plt_morph%NodeLenPergC_pft                   ,& !input  :internode length:mass during growth, [m gC-1]
+    NodeLenPergC_pft                  => plt_morph%NodeLenPergC_pft                   ,& !input  :internode length:mass coefficient at 1 gC stalk per plant (x mass^SNL2), [m gC-0.33]
     CanopyLeafArea_pft                => plt_morph%CanopyLeafArea_pft                 ,& !input  :plant canopy leaf area, [m2 d-2]
     HoursDoingRemob_brch              => plt_pheno%HoursDoingRemob_brch               ,& !inoput :counter for mobilizing nonstructural C during autumn leafoff/hardening, [h]
     PARTS_brch                        => plt_morph%PARTS_brch                          & !output :fraction of C allocated to each morph unit, [-]
@@ -3618,7 +3618,7 @@ module PlantBranchMod
   call PrintInfo('beg '//subname)
   associate(                                                     &
     NumCogrowthNode_pft    => plt_morph%NumCogrowthNode_pft     ,& !input  :number of concurrently growing nodes,[-]
-    SLA1_pft               => plt_morph%SLA1_pft                ,& !input  :leaf area:mass during growth, [m2 gC-1]
+    SLA1_pft               => plt_morph%SLA1_pft                ,& !input  :leaf area:mass coefficient at 1 gC per plant-node (x mass^SLA2), [m2 gC-0.67]
     SLAMax_pft             => plt_morph%SLAMax_pft              ,& !input  :max specific area of leaf growth, <=0 no cap, [m2 gC-1]
     SeedAreaMean_pft       => plt_morph%SeedAreaMean_pft        ,& !input  :surface area of one seed, [m2]
     MainBranchNum_pft      => plt_morph%MainBranchNum_pft       ,& !input  :index of the main branch, [-]
@@ -3803,7 +3803,7 @@ module PlantBranchMod
   call PrintInfo('beg '//subname)
   associate(                                                        &
     NumCogrowthNode_pft       => plt_morph%NumCogrowthNode_pft     ,& !input  :number of concurrently growing nodes,[-]
-    PetolShethLen2Mass_pft    => plt_morph%PetolShethLen2Mass_pft  ,& !input  :PetolSheth length:mass during growth, [m gC-1]
+    PetolShethLen2Mass_pft    => plt_morph%PetolShethLen2Mass_pft  ,& !input  :PetolSheth length:mass coefficient at 1 gC per plant-node (x mass^SSL2), [m gC-0.5]
     SinePetolShethAngle_pft   => plt_morph%SinePetolShethAngle_pft ,& !input  :sheath angle, [degree from horizontal]
     LeafElmntNode_brch        => plt_biom%LeafElmntNode_brch       ,& !input  :leaf element, [g d-2]
     ZERO4LeafVar_pft          => plt_biom%ZERO4LeafVar_pft         ,& !input  :threshold zero for leaf calculation, [-]
@@ -3887,7 +3887,7 @@ module PlantBranchMod
 
   call PrintInfo('beg '//subname)
   associate(                                                            &
-    NodeLenPergC_pft           => plt_morph%NodeLenPergC_pft           ,& !input  :internode length:mass during growth, [m gC-1]
+    NodeLenPergC_pft           => plt_morph%NodeLenPergC_pft           ,& !input  :internode length:mass coefficient at 1 gC stalk per plant (x mass^SNL2), [m gC-0.33]
     SineBranchAngle_pft        => plt_morph%SineBranchAngle_pft        ,& !input  :branching angle, [degree from horizontal]
     StalkStrutElms_brch        => plt_biom%StalkStrutElms_brch         ,& !input  :branch stalk structural element mass, [g d-2]
     PlantPopuLive_pft          => plt_site%PlantPopuLive_pft           ,& !input  :plant population, [d-2]
