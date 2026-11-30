@@ -34,9 +34,9 @@ implicit none
   save
   character(len=*),private, parameter :: mod_filename = &
   __FILE__
-  ! Hypocotyl elongation rate at 25 oC used when HYP_RATE is absent or <=0 in the PFT
-  ! file; calibrated for soybean at US-Ne2 (4 cm sowing depth), [m h-1]
-  real(r8),private, parameter :: HypocotElongRateDefault = 3.e-4_r8
+  ! Hypocotyl length per unit basal-axis C per plant used when HYP_SLM is absent or <=0
+  ! in the PFT file; matches soybean emergence at US-Ne2 (4 cm sowing depth), [m gC-1]
+  real(r8),private, parameter :: HypocotLen2MassDefault = 8._r8
 
   public :: ReadPlantInfo
   public :: ReadPlantTraitTable
@@ -775,11 +775,10 @@ implicit none
   ! Optional on the WDLF PFT axis; absent or <=0 keeps the uncapped leaf-area power law.
   call ReadFloralTrait('SLA_MAX',SLAMax_pft(NZ:NZ,NY,NX),loc,-1._r8,-1._r8,10._r8)
   ! Hypocotyl elongation rate; absent or <=0 in the file uses the default.
-  call ReadFloralTrait('HYP_RATE',HypocotElongRate_pft(NZ:NZ,NY,NX),loc,HypocotElongRateDefault,-1._r8,1._r8)
-  if(HypocotElongRate_pft(NZ,NY,NX)<=0._r8)HypocotElongRate_pft(NZ,NY,NX)=HypocotElongRateDefault
   call ReadFloralTrait('HYP_MAX',HypocotLenMax_pft(NZ:NZ,NY,NX),loc,-1._r8,-1._r8,1._r8)
-  ! Hypocotyl length per unit axis C per plant; absent or <=0 disables the biomass limit.
-  call ReadFloralTrait('HYP_SLM',HypocotLen2Mass_pft(NZ:NZ,NY,NX),loc,-1._r8,-1._r8,1.e4_r8)
+  ! Hypocotyl length per unit axis C per plant; absent or <=0 uses the default.
+  call ReadFloralTrait('HYP_SLM',HypocotLen2Mass_pft(NZ:NZ,NY,NX),loc,HypocotLen2MassDefault,-1._r8,1.e4_r8)
+  if(HypocotLen2Mass_pft(NZ,NY,NX)<=0._r8)HypocotLen2Mass_pft(NZ,NY,NX)=HypocotLen2MassDefault
   call ncd_getvar(pft_nfid, 'SSL1', loc,PetolShethLen2Mass_pft(NZ,NY,NX))
   call ncd_getvar(pft_nfid, 'SNL1', loc,NodeLenPergC_pft(NZ,NY,NX))
 
@@ -967,7 +966,6 @@ implicit none
 
   SLA1_pft(NZ,NY,NX)         = SLA1_tab(loc)
   SLAMax_pft(NZ,NY,NX)       = SLAMax_tab(loc)
-  HypocotElongRate_pft(NZ,NY,NX) = HypocotElongRate_tab(loc)
   HypocotLenMax_pft(NZ,NY,NX)    = HypocotLenMax_tab(loc)
   HypocotLen2Mass_pft(NZ,NY,NX)  = HypocotLen2Mass_tab(loc)
   PetolShethLen2Mass_pft(NZ,NY,NX) = PetolShethLen2Mass_tab(loc)
@@ -1365,8 +1363,8 @@ implicit none
   subroutine ReadFloralTrait(varname,values,first_pft,default_value,min_value,max_value)
   ! Description:
   ! Read an optional trait on the WDLF PFT axis and validate its bounds (floral
-  ! traits FL_POPT/FL_PSENS, leaf-growth cap SLA_MAX, hypocotyl traits HYP_RATE/HYP_MAX/HYP_SLM).
-  ! Defaults are explicit; FL_PSENS=0 gives no photoperiod delay; SLA_MAX, HYP_MAX, HYP_SLM<=0 disable.
+  ! traits FL_POPT/FL_PSENS, leaf-growth cap SLA_MAX, hypocotyl traits HYP_SLM/HYP_MAX).
+  ! Defaults are explicit; FL_PSENS=0 gives no photoperiod delay; SLA_MAX, HYP_MAX<=0 disable.
   implicit none
   character(len=*), intent(in) :: varname !NetCDF floral trait name, [-]
   real(r8), intent(out) :: values(:) !consecutive PFT values, [h] FL_POPT, [h-1] FL_PSENS, [m2 gC-1] SLA_MAX
@@ -1610,11 +1608,9 @@ implicit none
   id=addone(id)
   call writefixl(nu_plt,id,'WDLF','Leaf length:width ratio [-]',rLen2WidthLeaf_pft(NZ,NY,NX),100)  
   id=addone(id)
-  call writefixl(nu_plt,id,'HYP_RATE','Hypocotyl elongation rate, 25 oC [m h-1]',HypocotElongRate_pft(NZ,NY,NX),100)
-  id=addone(id)
   call writefixl(nu_plt,id,'HYP_MAX','Maximum hypocotyl elongation length; <=0 no cap [m]',HypocotLenMax_pft(NZ,NY,NX),100)
   id=addone(id)
-  call writefixl(nu_plt,id,'HYP_SLM','Hypocotyl length per axis C per plant; <=0 no mass limit [m gC-1]',HypocotLen2Mass_pft(NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'HYP_SLM','Hypocotyl length per axis C per plant [m gC-1]',HypocotLen2Mass_pft(NZ,NY,NX),100)
   id=addone(id)
   call writefixl(nu_plt,id,'CFI','Initial clumping factor seedling [-]',ClumpFactorInit_pft(NZ,NY,NX),100)
   id=addone(id)
@@ -2280,10 +2276,9 @@ implicit none
   call ReadFloralTrait('FL_PSENS',FloralPhotoSens_tab,1,0._r8,0._r8,1.e6_r8)
   call ncd_getvar(pft_nfid, 'SLA1', SLA1_tab)
   call ReadFloralTrait('SLA_MAX',SLAMax_tab,1,-1._r8,-1._r8,10._r8)
-  call ReadFloralTrait('HYP_RATE',HypocotElongRate_tab,1,HypocotElongRateDefault,-1._r8,1._r8)
-  where(HypocotElongRate_tab<=0._r8)HypocotElongRate_tab=HypocotElongRateDefault
   call ReadFloralTrait('HYP_MAX',HypocotLenMax_tab,1,-1._r8,-1._r8,1._r8)
-  call ReadFloralTrait('HYP_SLM',HypocotLen2Mass_tab,1,-1._r8,-1._r8,1.e4_r8)
+  call ReadFloralTrait('HYP_SLM',HypocotLen2Mass_tab,1,HypocotLen2MassDefault,-1._r8,1.e4_r8)
+  where(HypocotLen2Mass_tab<=0._r8)HypocotLen2Mass_tab=HypocotLen2MassDefault
   call ncd_getvar(pft_nfid, 'SSL1', PetolShethLen2Mass_tab)
   call ncd_getvar(pft_nfid, 'SNL1', NodeLenPergC_tab)
   call ncd_getvar(pft_nfid, 'CLASS', LeafAngleClass_tab)

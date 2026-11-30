@@ -154,9 +154,8 @@ module PlantTraitDataType
   real(r8), target, allocatable :: LeafGrowEnergyHigh_pft(:,:,:) !LG_EHIGH: high-temperature inactivation, leaf/node phenology, [J mol-1]
   real(r8),target,allocatable ::  SLA1_pft(:,:,:)                            !leaf area:mass during growth, [m2 g-1]
   real(r8),target,allocatable ::  SLAMax_pft(:,:,:)                          !maximum specific area of leaf growth; <=0 disables the cap, [m2 gC-1]
-  real(r8),target,allocatable ::  HypocotElongRate_pft(:,:,:)             !hypocotyl elongation rate, 25 oC, [m h-1]
   real(r8),target,allocatable ::  HypocotLenMax_pft(:,:,:)                   !maximum hypocotyl elongation length; <=0 no cap, [m]
-  real(r8),target,allocatable ::  HypocotLen2Mass_pft(:,:,:)                 !hypocotyl length per axis C per plant; <=0 no mass limit, [m gC-1]
+  real(r8),target,allocatable ::  HypocotLen2Mass_pft(:,:,:)                 !hypocotyl length per axis C per plant, [m gC-1]
   real(r8),target,allocatable :: PrescribedLeafProteinDensity_pft(:,:,:)     !LFPRTC: SP protein C per leaf area [gC protein m-2 leaf]
   real(r8),target,allocatable ::  TC4LeafOut_pft(:,:,:)                      !threshold temperature for spring leafout/dehardening, [oC]
   real(r8),target,allocatable ::  PetolShethLen2Mass_pft(:,:,:)                    !PetolSheth length:mass during growth, [m g-1]
@@ -374,9 +373,8 @@ contains
   allocate(LeafGrowEnergyHigh_pft(JP,JY,JX));LeafGrowEnergyHigh_pft=218500._r8
   allocate(SLA1_pft(JP,JY,JX));     SLA1_pft=0._r8
   allocate(SLAMax_pft(JP,JY,JX));   SLAMax_pft=-1._r8
-  allocate(HypocotElongRate_pft(JP,JY,JX)); HypocotElongRate_pft=3.e-4_r8
   allocate(HypocotLenMax_pft(JP,JY,JX));    HypocotLenMax_pft=-1._r8
-  allocate(HypocotLen2Mass_pft(JP,JY,JX));  HypocotLen2Mass_pft=-1._r8
+  allocate(HypocotLen2Mass_pft(JP,JY,JX));  HypocotLen2Mass_pft=8._r8
   allocate(PrescribedLeafProteinDensity_pft(JP,JY,JX));PrescribedLeafProteinDensity_pft=0._r8
   allocate(TC4LeafOut_pft(JP,JY,JX));      TC4LeafOut_pft=0._r8
   allocate(PetolShethLen2Mass_pft(JP,JY,JX));     PetolShethLen2Mass_pft=0._r8
@@ -592,7 +590,6 @@ contains
   call destroy(LeafGrowEnergyHigh_pft)
   call destroy(SLA1_pft)
   call destroy(SLAMax_pft)
-  call destroy(HypocotElongRate_pft)
   call destroy(HypocotLenMax_pft)
   call destroy(HypocotLen2Mass_pft)
   call destroy(PrescribedLeafProteinDensity_pft)

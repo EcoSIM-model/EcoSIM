@@ -1856,8 +1856,8 @@ module PlantBranchMod
   KLowestGroLeafNode_brch(NB,NZ)=0;LeafLength=0._r8
   IF(NB.EQ.MainBranchNum_pft(NZ))StalkAveRadius_pft(NZ)=0._r8
   
-  ! Before emergence the hypocotyl height is advanced by ElongateHypocotyl from
-  ! the elongation rate, the seed-layer temperature and the basal-axis C.
+  ! Before emergence the hypocotyl height is set by ElongateHypocotyl from the
+  ! basal-axis C per plant.
   !
   ! IF CANOPY HAS EMERGED
   !  
@@ -3747,18 +3747,15 @@ module PlantBranchMod
 !----------------------------------------------------------------------------------------------------
   subroutine ElongateHypocotyl(NZ)
   ! Description:
-  ! Elongate the hypocotyl of an unemerged seedling. The rate ceiling is
-  ! HYP_RATE times the seed-layer growth temperature function (1 at 25 oC).
-  ! With HYP_SLM > 0 the height cannot exceed the length supported by the
-  ! basal-axis C per plant, HYP_SLM*C_axis/PP; nutrient and O2 limits act
-  ! through the funded axis growth and are not applied again. HYP_MAX > 0 caps
-  ! the length, so a deeper seed cannot emerge. The height never decreases.
-  ! A resprouting perennial keeps its established height and does not elongate.
+  ! Elongate the hypocotyl of an unemerged seedling to the length supported by
+  ! its basal-axis C, H = HYP_SLM*C_axis/PP. Temperature, O2 and N,P limits act
+  ! through the funded axis growth and are not applied again. Emergence time
+  ! thus follows seeding depth and the seed reserve: a seed too deep for the
+  ! reserve cannot emerge. HYP_MAX > 0 caps the length. The height never
+  ! decreases when axis C is withdrawn. A resprouting perennial keeps its
+  ! established height and does not elongate.
   implicit none
   integer, intent(in) :: NZ
-  real(r8) :: TKSeed     !seed-layer soil temperature with thermal-acclimation offset, [K]
-  real(r8) :: fTSeed     !growth temperature function at the seed layer (25 oC = 1), [-]
-  real(r8) :: dHypocot   !hourly hypocotyl elongation, [m h-1]
   real(r8) :: HeightSupported !hypocotyl length supported by axis C, [m]
   integer :: NB
   character(len=*), parameter :: subname='ElongateHypocotyl'
@@ -3768,39 +3765,17 @@ module PlantBranchMod
     MainBranchNum_pft       => plt_morph%MainBranchNum_pft        ,& !input  :number of main branch,[-]
     SeedDepth_pft           => plt_morph%SeedDepth_pft            ,& !input  :seeding depth, [m]
     iPlantCalendar_brch     => plt_pheno%iPlantCalendar_brch      ,& !input  :plant growth stage, [-]
-    HypocotElongRate_pft    => plt_morph%HypocotElongRate_pft     ,& !input  :hypocotyl elongation rate at 25 oC, [m h-1]
     HypocotLenMax_pft       => plt_morph%HypocotLenMax_pft        ,& !input  :maximum hypocotyl elongation length, <=0 no cap, [m]
-    HypocotLen2Mass_pft     => plt_morph%HypocotLen2Mass_pft      ,& !input  :hypocotyl length per axis C per plant, <=0 no mass limit, [m gC-1]
+    HypocotLen2Mass_pft     => plt_morph%HypocotLen2Mass_pft      ,& !input  :hypocotyl length per axis C per plant, [m gC-1]
     PetolShethElmntNode_brch=> plt_biom%PetolShethElmntNode_brch  ,& !input  :sheath chemical element, node 0 = basal axis, [g d-2]
     PlantPopuLive_pft       => plt_site%PlantPopuLive_pft         ,& !input  :plant population, [d-2]
-    NGTopRootLayer_pft      => plt_morph%NGTopRootLayer_pft       ,& !input  :soil layer at planting depth, [-]
-    TKS_vr                  => plt_ew%TKS_vr                      ,& !input  :soil temperature by layer, [K]
-    TempOffset_pft          => plt_pheno%TempOffset_pft           ,& !input  :thermal-acclimation offset of Arrhenius curves, [oC]
-    RootGrowEnergyLow_pft   => plt_pheno%RootGrowEnergyLow_pft    ,& !input  :low-temperature inactivation energy, [J mol-1]
-    RootGrowEnergyHigh_pft  => plt_pheno%RootGrowEnergyHigh_pft   ,& !input  :high-temperature inactivation energy, [J mol-1]
     HypocotHeight_pft       => plt_morph%HypocotHeight_pft         & !inoput :hypocotyl height above the seed, [m]
   )
   NB=MainBranchNum_pft(NZ)
-  IF(iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).EQ.0 .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ))THEN
-    ! The temperature function is evaluated from the current seed-layer soil
-    ! temperature, as in UptakesMod, because the stored root value is not yet
-    ! set in the planting hour.
-    TKSeed=TKS_vr(NGTopRootLayer_pft(NZ))+TempOffset_pft(NZ)
-    IF(TKSeed.GT.0.0_r8)THEN
-      fTSeed=calc_root_grow_tempf(TKSeed,RootGrowEnergyLow_pft(NZ),RootGrowEnergyHigh_pft(NZ))
-    ELSE
-      fTSeed=0.0_r8
-    ENDIF
-    dHypocot=HypocotElongRate_pft(NZ)*AZMAX1(fTSeed)
-    IF(HypocotLen2Mass_pft(NZ).GT.0.0_r8)THEN
-      IF(PlantPopuLive_pft(NZ).GT.0.0_r8)THEN
-        HeightSupported=HypocotLen2Mass_pft(NZ)*AZMAX1(PetolShethElmntNode_brch(ielmc,0,NB,NZ))/PlantPopuLive_pft(NZ)
-      ELSE
-        HeightSupported=0.0_r8
-      ENDIF
-      dHypocot=AMIN1(dHypocot,AZMAX1(HeightSupported-HypocotHeight_pft(NZ)))
-    ENDIF
-    HypocotHeight_pft(NZ)=HypocotHeight_pft(NZ)+dHypocot
+  IF(iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).EQ.0 .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ) &
+    .AND. PlantPopuLive_pft(NZ).GT.0.0_r8)THEN
+    HeightSupported=HypocotLen2Mass_pft(NZ)*AZMAX1(PetolShethElmntNode_brch(ielmc,0,NB,NZ))/PlantPopuLive_pft(NZ)
+    HypocotHeight_pft(NZ)=AMAX1(HypocotHeight_pft(NZ),HeightSupported)
     IF(HypocotLenMax_pft(NZ).GT.0.0_r8)HypocotHeight_pft(NZ)=AMIN1(HypocotHeight_pft(NZ),HypocotLenMax_pft(NZ))
   ENDIF
   end associate
