@@ -176,11 +176,25 @@ module PlantBranchMod
     !
     !     DISTRIBUTE SHEATH OR PetolSheth GROWTH AMONG CURRENTLY GROWING NODES
     !
-    CALL GrowPetolShethOnBranch(yearIJ,NZ,NB,LeafFirst,LeafLast,Growth_brch(:,ibrch_petole),EtiolationCoeff,TurgEff4LeafPetolExpansion,ALLOCL)
+    !     Before the hypocotyl clears the seed depth, the main-branch
+    !     petiole/sheath share is the elongating basal axis (hypocotyl or
+    !     mesocotyl): it is stored at node 0 and adds no petiole length.
+    !
+    IF(NB.EQ.MainBranchNum_pft(NZ) .AND. iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).EQ.0 &
+      .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ))THEN
+      call GrowHypocotylAxis(NZ,NB,Growth_brch(:,ibrch_petole))
+    ELSE
+      CALL GrowPetolShethOnBranch(yearIJ,NZ,NB,LeafFirst,LeafLast,Growth_brch(:,ibrch_petole),EtiolationCoeff,TurgEff4LeafPetolExpansion,ALLOCL)
+    ENDIF
     !
     !   DISTRIBUTE STALK GROWTH AMONG CURRENTLY GROWING NODES
     !
     call GrowStalkOnBranch(I,J,NZ,NB,StalkFirst,StalkLast,Growth_brch(:,ibrch_stalk),EtiolationCoeff)
+    !
+    !   HYPOCOTYL ELONGATION, AFTER THIS HOUR'S AXIS GROWTH; before canopy
+    !   layer allocation, which needs the hypocotyl to clear the seed depth
+    !
+    IF(NB.EQ.MainBranchNum_pft(NZ))call ElongateHypocotyl(NZ)
     !
     !   RECOVERY OF REMOBILIZABLE N,P DURING REMOBILIZATION DEPENDS
     !   ON SHOOT NON-STRUCTURAL C:N:P
@@ -1842,8 +1856,8 @@ module PlantBranchMod
   KLowestGroLeafNode_brch(NB,NZ)=0;LeafLength=0._r8
   IF(NB.EQ.MainBranchNum_pft(NZ))StalkAveRadius_pft(NZ)=0._r8
   
-  ! Before emergence the hypocotyl height is advanced by TestPlantEmergence from
-  ! the hypocotyl elongation rate and the seed-layer temperature.
+  ! Before emergence the hypocotyl height is advanced by ElongateHypocotyl from
+  ! the elongation rate, the seed-layer temperature and the basal-axis C.
   !
   ! IF CANOPY HAS EMERGED
   !  
@@ -3697,6 +3711,101 @@ module PlantBranchMod
   end associate
   call PrintInfo('end '//subname)
   END subroutine GrowLeavesOnBranch
+
+!----------------------------------------------------------------------------------------------------
+  subroutine GrowHypocotylAxis(NZ,NB,GrowthAxis)
+  ! Description:
+  ! Store pre-emergence petiole/sheath growth of the main branch as basal-axis
+  ! (hypocotyl or mesocotyl) tissue at node 0. The branch petiole/sheath total
+  ! already includes this growth (BranchBiomAllocate), so the axis enters shoot
+  ! mass, maintenance and turnover once. It adds no petiole length: its length
+  ! is the hypocotyl height set in ElongateHypocotyl.
+  implicit none
+  integer, intent(in) :: NZ,NB
+  real(r8), intent(in) :: GrowthAxis(NumPlantChemElms) !axis C,N,P growth, [g d-2 h-1]
+  integer :: NE
+  character(len=*), parameter :: subname='GrowHypocotylAxis'
+
+  call PrintInfo('beg '//subname)
+  associate(                                                        &
+    rProteinC2LeafN_pft       => plt_allom%rProteinC2LeafN_pft     ,& !input  :Plant leaf protein C to N ratio [g protein C (g leaf N)-1]
+    rProteinC2LeafP_pft       => plt_allom%rProteinC2LeafP_pft     ,& !input  :Plant leaf protein C to P ratio [g protein C (g leaf P)-1]
+    PetolShethElmntNode_brch  => plt_biom%PetolShethElmntNode_brch ,& !inoput :sheath chemical element, [g d-2]
+    PetoleProteinC_node       => plt_biom%PetoleProteinC_node       & !inoput :layer sheath protein C, [g d-2]
+  )
+  IF(GrowthAxis(ielmc).GT.0.0_r8)THEN
+    DO NE=1,NumPlantChemElms
+      PetolShethElmntNode_brch(NE,0,NB,NZ)=PetolShethElmntNode_brch(NE,0,NB,NZ)+GrowthAxis(NE)
+    ENDDO
+    PetoleProteinC_node(0,NB,NZ)=PetoleProteinC_node(0,NB,NZ)+&
+      AMIN1(GrowthAxis(ielmn)*rProteinC2LeafN_pft(NZ),GrowthAxis(ielmp)*rProteinC2LeafP_pft(NZ))
+  ENDIF
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine GrowHypocotylAxis
+
+!----------------------------------------------------------------------------------------------------
+  subroutine ElongateHypocotyl(NZ)
+  ! Description:
+  ! Elongate the hypocotyl of an unemerged seedling. The rate ceiling is
+  ! HYP_RATE times the seed-layer growth temperature function (1 at 25 oC).
+  ! With HYP_SLM > 0 the height cannot exceed the length supported by the
+  ! basal-axis C per plant, HYP_SLM*C_axis/PP; nutrient and O2 limits act
+  ! through the funded axis growth and are not applied again. HYP_MAX > 0 caps
+  ! the length, so a deeper seed cannot emerge. The height never decreases.
+  ! A resprouting perennial keeps its established height and does not elongate.
+  implicit none
+  integer, intent(in) :: NZ
+  real(r8) :: TKSeed     !seed-layer soil temperature with thermal-acclimation offset, [K]
+  real(r8) :: fTSeed     !growth temperature function at the seed layer (25 oC = 1), [-]
+  real(r8) :: dHypocot   !hourly hypocotyl elongation, [m h-1]
+  real(r8) :: HeightSupported !hypocotyl length supported by axis C, [m]
+  integer :: NB
+  character(len=*), parameter :: subname='ElongateHypocotyl'
+
+  call PrintInfo('beg '//subname)
+  associate(                                                       &
+    MainBranchNum_pft       => plt_morph%MainBranchNum_pft        ,& !input  :number of main branch,[-]
+    SeedDepth_pft           => plt_morph%SeedDepth_pft            ,& !input  :seeding depth, [m]
+    iPlantCalendar_brch     => plt_pheno%iPlantCalendar_brch      ,& !input  :plant growth stage, [-]
+    HypocotElongRate_pft    => plt_morph%HypocotElongRate_pft     ,& !input  :hypocotyl elongation rate at 25 oC, [m h-1]
+    HypocotLenMax_pft       => plt_morph%HypocotLenMax_pft        ,& !input  :maximum hypocotyl elongation length, <=0 no cap, [m]
+    HypocotLen2Mass_pft     => plt_morph%HypocotLen2Mass_pft      ,& !input  :hypocotyl length per axis C per plant, <=0 no mass limit, [m gC-1]
+    PetolShethElmntNode_brch=> plt_biom%PetolShethElmntNode_brch  ,& !input  :sheath chemical element, node 0 = basal axis, [g d-2]
+    PlantPopuLive_pft       => plt_site%PlantPopuLive_pft         ,& !input  :plant population, [d-2]
+    NGTopRootLayer_pft      => plt_morph%NGTopRootLayer_pft       ,& !input  :soil layer at planting depth, [-]
+    TKS_vr                  => plt_ew%TKS_vr                      ,& !input  :soil temperature by layer, [K]
+    TempOffset_pft          => plt_pheno%TempOffset_pft           ,& !input  :thermal-acclimation offset of Arrhenius curves, [oC]
+    RootGrowEnergyLow_pft   => plt_pheno%RootGrowEnergyLow_pft    ,& !input  :low-temperature inactivation energy, [J mol-1]
+    RootGrowEnergyHigh_pft  => plt_pheno%RootGrowEnergyHigh_pft   ,& !input  :high-temperature inactivation energy, [J mol-1]
+    HypocotHeight_pft       => plt_morph%HypocotHeight_pft         & !inoput :hypocotyl height above the seed, [m]
+  )
+  NB=MainBranchNum_pft(NZ)
+  IF(iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).EQ.0 .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ))THEN
+    ! The temperature function is evaluated from the current seed-layer soil
+    ! temperature, as in UptakesMod, because the stored root value is not yet
+    ! set in the planting hour.
+    TKSeed=TKS_vr(NGTopRootLayer_pft(NZ))+TempOffset_pft(NZ)
+    IF(TKSeed.GT.0.0_r8)THEN
+      fTSeed=calc_root_grow_tempf(TKSeed,RootGrowEnergyLow_pft(NZ),RootGrowEnergyHigh_pft(NZ))
+    ELSE
+      fTSeed=0.0_r8
+    ENDIF
+    dHypocot=HypocotElongRate_pft(NZ)*AZMAX1(fTSeed)
+    IF(HypocotLen2Mass_pft(NZ).GT.0.0_r8)THEN
+      IF(PlantPopuLive_pft(NZ).GT.0.0_r8)THEN
+        HeightSupported=HypocotLen2Mass_pft(NZ)*AZMAX1(PetolShethElmntNode_brch(ielmc,0,NB,NZ))/PlantPopuLive_pft(NZ)
+      ELSE
+        HeightSupported=0.0_r8
+      ENDIF
+      dHypocot=AMIN1(dHypocot,AZMAX1(HeightSupported-HypocotHeight_pft(NZ)))
+    ENDIF
+    HypocotHeight_pft(NZ)=HypocotHeight_pft(NZ)+dHypocot
+    IF(HypocotLenMax_pft(NZ).GT.0.0_r8)HypocotHeight_pft(NZ)=AMIN1(HypocotHeight_pft(NZ),HypocotLenMax_pft(NZ))
+  ENDIF
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ElongateHypocotyl
 
 !----------------------------------------------------------------------------------------------------
   subroutine GrowPetolShethOnBranch(yearIJ,NZ,NB,FirstGrowthNode,LastGrowthNode,GrowthPetolSheth,EtiolationCoeff,TurgEff4LeafPetolExpansion,ALLOCL)

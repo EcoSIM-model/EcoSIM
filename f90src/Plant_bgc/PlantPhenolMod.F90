@@ -561,33 +561,26 @@ module PlantPhenolMod
   subroutine TestPlantEmergence(I,J,NZ)
   !
   !Description:
-  !test criteria for plant emergence
+  !Test criteria for plant emergence. Hypocotyl elongation is computed in the
+  !growth sequence (ElongateHypocotyl in PlantBranchMod), after the
+  !pre-emergence growth has been allocated; this routine only tests it.
   implicit none
   integer, intent(in) :: I,J,NZ
   character(len=*), parameter :: subname='TestPlantEmergence'
   real(r8):: ShootArea
-  real(r8):: TKSeed     !seed-layer soil temperature with thermal-acclimation offset, [K]
-  real(r8):: fTSeed     !growth temperature function at the seed layer (25 oC = 1), [-]
   logical :: CanopyChk,RootChk
 
   associate(                                                       &
     MainBranchNum_pft       => plt_morph%MainBranchNum_pft        ,& !input  :number of main branch,[-]
     CanopyLeafArea_pft      => plt_morph%CanopyLeafArea_pft       ,& !input  :plant canopy leaf area, [m2 d-2]
     ShootElms_pft           => plt_biom%ShootElms_pft             ,& !input  :canopy shoot structural chemical element mass, [g d-2]
-    HypocotHeight_pft       => plt_morph%HypocotHeight_pft        ,& !inoput :hypocotyl height above the seed, [m]
+    HypocotHeight_pft       => plt_morph%HypocotHeight_pft        ,& !input  :hypocotyl height above the seed, [m]
     Root1stDepz_raxes       => plt_morph%Root1stDepz_raxes        ,& !input  :root layer depth, [m]
     ZERO4LeafVar_pft        => plt_biom%ZERO4LeafVar_pft          ,& !input  :threshold zero for leaf calculation, [-]
     WatHeldOnCanopy_pft     => plt_ew%WatHeldOnCanopy_pft         ,& !input  :canopy surface water content, [m3 d-2]
     CanopyStemSurfArea_pft  => plt_morph%CanopyStemSurfArea_pft   ,& !input  :plant stem area, [m2 d-2]
     SeedDepth_pft           => plt_morph%SeedDepth_pft            ,& !input  :seeding depth, [m]
-    iPlantCalendar_brch     => plt_pheno%iPlantCalendar_brch      ,& !input  :plant growth stage, [-]
-    HypocotElongRate_pft    => plt_morph%HypocotElongRate_pft     ,& !input  :hypocotyl elongation rate at 25 oC, [m h-1]
-    HypocotLenMax_pft       => plt_morph%HypocotLenMax_pft        ,& !input  :maximum hypocotyl elongation length, <=0 no cap, [m]
-    NGTopRootLayer_pft      => plt_morph%NGTopRootLayer_pft       ,& !input  :soil layer at planting depth, [-]
-    TKS_vr                  => plt_ew%TKS_vr                      ,& !input  :soil temperature by layer, [K]
-    TempOffset_pft          => plt_pheno%TempOffset_pft           ,& !input  :thermal-acclimation offset of Arrhenius curves, [oC]
-    RootGrowEnergyLow_pft   => plt_pheno%RootGrowEnergyLow_pft    ,& !input  :low-temperature inactivation energy, [J mol-1]
-    RootGrowEnergyHigh_pft  => plt_pheno%RootGrowEnergyHigh_pft   ,& !input  :high-temperature inactivation energy, [J mol-1]
+    iPlantCalendar_brch     => plt_pheno%iPlantCalendar_brch      ,& !inoput :plant growth stage, [-]
     VHeatCapCanopy_pft      => plt_ew%VHeatCapCanopy_pft           & !output :canopy heat capacity, [MJ d-2 K-1]
   )
   call PrintInfo('beg '//subname)
@@ -601,31 +594,14 @@ module PlantPhenolMod
   ! Root1stDepz_raxes=primary root depth,avoid plant the seed at the grid interface
   ! VHeatCapCanopy_pft,WTSHT,WatHeldOnCanopy_pft=canopy heat capacity,mass,water content
   !
-  
   IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN
-    !
-    ! HYPOCOTYL ELONGATION
-    ! The hypocotyl grows from the seed toward the surface at HYP_RATE scaled by the
-    ! growth temperature function of the seed layer (1 at 25 oC), one hourly step at a
-    ! time, up to HYP_MAX when set; a seed deeper than HYP_MAX cannot emerge. The
-    ! time to emergence therefore scales with seeding depth.
-    ! The temperature function is evaluated here from the current seed-layer soil
-    ! temperature, as in UptakesMod, because the stored root value is not yet set in
-    ! the planting hour.
-    TKSeed=TKS_vr(NGTopRootLayer_pft(NZ))+TempOffset_pft(NZ)
-    IF(TKSeed.GT.0.0_r8)THEN
-      fTSeed=calc_root_grow_tempf(TKSeed,RootGrowEnergyLow_pft(NZ),RootGrowEnergyHigh_pft(NZ))
-    ELSE
-      fTSeed=0.0_r8
-    ENDIF
-    HypocotHeight_pft(NZ)=HypocotHeight_pft(NZ)+HypocotElongRate_pft(NZ)*AZMAX1(fTSeed)
-    IF(HypocotLenMax_pft(NZ).GT.0.0_r8)HypocotHeight_pft(NZ)=AMIN1(HypocotHeight_pft(NZ),HypocotLenMax_pft(NZ))
     ShootArea = CanopyLeafArea_pft(NZ)+CanopyStemSurfArea_pft(NZ)
     ! The hypocotyl must clear the seed depth, as AllocateLeaf2CanopyLayers requires
-    ! HypocotHeight > SeedDepth to place leaves in the canopy; elongation stops at emergence.
+    ! HypocotHeight > SeedDepth to place leaves in the canopy. A resprouting
+    ! perennial keeps its established hypocotyl height and passes this at once.
     CanopyChk = (HypocotHeight_pft(NZ).GT.SeedDepth_pft(NZ)).AND.(ShootArea.GT.ZERO4LeafVar_pft(NZ))
     RootChk   = Root1stDepz_raxes(1,NZ).GT.(SeedDepth_pft(NZ)+1.e-8_r8)
-    
+
     IF(CanopyChk .AND. RootChk)THEN
       iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ)=I
       VHeatCapCanopy_pft(NZ)=cpw*(ShootElms_pft(ielmc,NZ)*10.0E-06_r8+WatHeldOnCanopy_pft(NZ))

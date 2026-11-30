@@ -1,12 +1,13 @@
 """Exercise explicit hypocotyl elongation and the emergence test.
 
-Compile the production TestPlantEmergence statements (pre-emergence branch) with
-isolated state. The hypocotyl grows each hour by HYP_RATE times the seed-layer
-growth temperature function (computed from the seed-layer soil temperature),
-capped at HYP_MAX, and emergence needs height above the seed depth (needed to
-place leaves in the canopy) plus shoot area and a root below the seed; the time
-to emergence therefore scales with seeding depth and a seed deeper than HYP_MAX
-never emerges.
+Compile the production ElongateHypocotyl statements (PlantBranchMod) and the
+TestPlantEmergence statements (PlantPhenolMod) with isolated state. The
+hypocotyl grows each hour by HYP_RATE times the seed-layer growth temperature
+function, limited by the length HYP_SLM*C_axis/PP supported by the basal-axis C
+at node 0 when HYP_SLM > 0, capped at HYP_MAX. Emergence needs height above the
+seed depth (needed to place leaves in the canopy) plus shoot area and a root
+below the seed; the time to emergence therefore scales with seeding depth, a
+seed deeper than HYP_MAX never emerges, and an unfunded axis never emerges.
 """
 import argparse
 import os
@@ -21,10 +22,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fc', default=os.environ.get('FC', 'gfortran'))
     args = parser.parse_args()
+    text = (ROOT / 'f90src/Plant_bgc/PlantBranchMod.F90').read_text()
+    sub = text.index('  subroutine ElongateHypocotyl(NZ)')
+    start = text.index('  NB=MainBranchNum_pft(NZ)\n', sub)
+    stop = text.index('  end associate', start)
+    elongate = text[start:stop]
     text = (ROOT / 'f90src/Plant_bgc/PlantPhenolMod.F90').read_text()
-    start = text.index('  IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN\n    !\n    ! HYPOCOTYL ELONGATION')
+    sub = text.index('  subroutine TestPlantEmergence(I,J,NZ)')
+    start = text.index('  IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).EQ.0)THEN', sub)
     stop = text.index('  call PrintInfo(\'end \'//subname)', start)
-    block = text[start:stop]
+    emerge = text[start:stop]
     fixture = r'''
 program hypocotyl_elongation_test
   ! Description:
@@ -33,10 +40,12 @@ program hypocotyl_elongation_test
   implicit none
   integer, parameter :: ielmc=1,ipltcal_Emerge=1
   real(r8), parameter :: cpw=4.19_r8
-  integer :: I,NZ=1,MainBranchNum_pft(1)=1,iPlantCalendar_brch(10,1,1),NGTopRootLayer_pft(1)=2,h
+  integer :: I,NZ=1,NB,MainBranchNum_pft(1)=1,iPlantCalendar_brch(10,1,1),NGTopRootLayer_pft(1)=2,h
   real(r8) :: CanopyLeafArea_pft(1),CanopyStemSurfArea_pft(1),ShootElms_pft(3,1),HypocotHeight_pft(1)
   real(r8) :: Root1stDepz_raxes(1,1),ZERO4LeafVar_pft(1),WatHeldOnCanopy_pft(1),SeedDepth_pft(1)
   real(r8) :: HypocotElongRate_pft(1),HypocotLenMax_pft(1),VHeatCapCanopy_pft(1)
+  real(r8) :: HypocotLen2Mass_pft(1),PetolShethElmntNode_brch(3,0:4,1,1),PlantPopuLive_pft(1)
+  real(r8) :: dHypocot,HeightSupported
   real(r8) :: TKS_vr(5),TempOffset_pft(1),RootGrowEnergyLow_pft(1),RootGrowEnergyHigh_pft(1)
   real(r8) :: ShootArea,TKSeed,fTSeed,fT_given
   logical :: CanopyChk,RootChk
@@ -75,7 +84,34 @@ program hypocotyl_elongation_test
 
   call reset(); h=hours_to_emerge(.04_r8)
   if(.not.(HypocotHeight_pft(1)>SeedDepth_pft(1)))call fail('at emergence the hypocotyl is above the seed depth')
-  print *, 'PASS: 10 hypocotyl elongation and emergence scenarios'
+  call reset(); HypocotLen2Mass_pft=10._r8; PetolShethElmntNode_brch(1,0,1,1)=2.e-5_r8*PlantPopuLive_pft(1)
+  call calculate()
+  call near(HypocotHeight_pft(1),2.e-4_r8,'axis C per plant limits height below the rate ceiling')
+  call calculate()
+  call near(HypocotHeight_pft(1),2.e-4_r8,'no further elongation without new axis C')
+
+  call reset(); HypocotLen2Mass_pft=10._r8; PetolShethElmntNode_brch(1,0,1,1)=1._r8*PlantPopuLive_pft(1)
+  call calculate()
+  call near(HypocotHeight_pft(1),5.e-4_r8,'with ample axis C the rate ceiling binds')
+
+  call reset(); HypocotLen2Mass_pft=10._r8; PetolShethElmntNode_brch(1,0,1,1)=0._r8
+  if(hours_to_emerge(.04_r8)/=-1)call fail('an unfunded axis never emerges')
+  call near(HypocotHeight_pft(1),0._r8,'an unfunded axis does not elongate')
+
+  call reset(); HypocotLen2Mass_pft=10._r8; HypocotHeight_pft=.03_r8
+  PetolShethElmntNode_brch(1,0,1,1)=1.e-3_r8*PlantPopuLive_pft(1)
+  call calculate()
+  call near(HypocotHeight_pft(1),.03_r8,'height never decreases when axis C supports less')
+
+  call reset(); HypocotLen2Mass_pft=10._r8; PlantPopuLive_pft=0._r8
+  call calculate()
+  call near(HypocotHeight_pft(1),0._r8,'no population gives no supported length')
+
+  call reset(); HypocotHeight_pft=.05_r8
+  call calculate()
+  call near(HypocotHeight_pft(1),.05_r8,'an established (resprouting) hypocotyl above the seed is kept')
+  if(iPlantCalendar_brch(ipltcal_Emerge,1,1)/=I)call fail('a resprout with leaf area and roots emerges at once')
+  print *, 'PASS: 17 hypocotyl elongation and emergence scenarios'
 contains
   subroutine reset()
     ! Description:
@@ -84,6 +120,7 @@ contains
     CanopyLeafArea_pft=1.e-4_r8; CanopyStemSurfArea_pft=0._r8; ShootElms_pft=0._r8; HypocotHeight_pft=0._r8
     Root1stDepz_raxes=.10_r8; ZERO4LeafVar_pft=1.e-8_r8; WatHeldOnCanopy_pft=0._r8; SeedDepth_pft=.04_r8
     HypocotElongRate_pft=1.e-3_r8; HypocotLenMax_pft=-1._r8
+    HypocotLen2Mass_pft=-1._r8; PetolShethElmntNode_brch=0._r8; PlantPopuLive_pft=5._r8
     TKS_vr=290._r8; TempOffset_pft=1._r8; RootGrowEnergyLow_pft=1._r8; RootGrowEnergyHigh_pft=1._r8; fT_given=.5_r8
   end subroutine reset
   integer function hours_to_emerge(depth)
@@ -135,8 +172,8 @@ contains
   end function AZMAX1
   subroutine calculate()
     ! Description:
-    ! Run the unmodified pre-emergence statements from production TestPlantEmergence.
-''' + block + '''
+    ! Run the unmodified production ElongateHypocotyl, then TestPlantEmergence, statements.
+''' + elongate + emerge + '''
   end subroutine calculate
 end program hypocotyl_elongation_test
 '''

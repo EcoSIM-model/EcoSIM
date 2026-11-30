@@ -105,6 +105,7 @@ contains
     plt_morph%SLAMax_pft(NZ)                 = SLAMax_pft(NZ,NY,NX)
     plt_morph%HypocotElongRate_pft(NZ)       = HypocotElongRate_pft(NZ,NY,NX)
     plt_morph%HypocotLenMax_pft(NZ)          = HypocotLenMax_pft(NZ,NY,NX)
+    plt_morph%HypocotLen2Mass_pft(NZ)        = HypocotLen2Mass_pft(NZ,NY,NX)
     plt_morph%PetolShethLen2Mass_pft(NZ)           = PetolShethLen2Mass_pft(NZ,NY,NX)
     plt_morph%NodeLenPergC_pft(NZ)               = NodeLenPergC_pft(NZ,NY,NX)
     DO  N=1,NumLeafInclinationClasses

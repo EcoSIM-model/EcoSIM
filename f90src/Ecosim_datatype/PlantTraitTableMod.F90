@@ -72,6 +72,7 @@ module PlantTraitTableMod
   real(r8), target, allocatable :: SLAMax_tab(:) !maximum specific area of leaf growth; <=0 disables the cap, [m2 gC-1]
   real(r8), target, allocatable :: HypocotElongRate_tab(:) !hypocotyl elongation rate, 25 oC, [m h-1]
   real(r8), target, allocatable :: HypocotLenMax_tab(:)    !maximum hypocotyl elongation length; <=0 no cap, [m]
+  real(r8), target, allocatable :: HypocotLen2Mass_tab(:)  !hypocotyl length per axis C per plant; <=0 no mass limit, [m gC-1]
   real(r8), target, allocatable :: PetolShethLen2Mass_tab(:)
   real(r8), target, allocatable :: NodeLenPergC_tab(:)
   real(r8), target, allocatable :: LeafAngleClass_tab(:,:)
@@ -230,6 +231,7 @@ module PlantTraitTableMod
   allocate(SLAMax_tab(npfts));SLAMax_tab=-1._r8
   allocate(HypocotElongRate_tab(npfts));HypocotElongRate_tab=3.e-4_r8
   allocate(HypocotLenMax_tab(npfts));HypocotLenMax_tab=-1._r8
+  allocate(HypocotLen2Mass_tab(npfts));HypocotLen2Mass_tab=-1._r8
   allocate(PetolShethLen2Mass_tab(npfts));PetolShethLen2Mass_tab=0._r8
   allocate(NodeLenPergC_tab(npfts));NodeLenPergC_tab=0._r8
   allocate(LeafAngleClass_tab(1:NumLeafInclinationClasses,npfts));LeafAngleClass_tab=0._r8
@@ -384,6 +386,7 @@ module PlantTraitTableMod
   call destroy(SLAMax_tab)
   call destroy(HypocotElongRate_tab)
   call destroy(HypocotLenMax_tab)
+  call destroy(HypocotLen2Mass_tab)
   call destroy(PetolShethLen2Mass_tab)
   call destroy(NodeLenPergC_tab)
   call destroy(LeafAngleClass_tab)
