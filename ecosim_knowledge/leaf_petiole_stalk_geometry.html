@@ -22,7 +22,7 @@
 </head>
 <body>
   <h1>Leaf, petiole and stalk geometry in EcoSIM</h1>
-  <p class="meta">Code-based knowledge note · 28 November 2026, rate form and reference mass added 30 November 2026 · EcoSIM (reference mass <code>OrganMassRef</code>, see section 1) · Sources refer to this repository checkout and to ecosys <code>grosub.f</code> (16 Feb 2024).</p>
+  <p class="meta">Code-based knowledge note · 28 November 2026, rate form, reference mass and prescribed-phenology leaf C added 30 November 2026 · EcoSIM (reference mass <code>OrganMassRef</code>, see section 1) · Sources refer to this repository checkout and to ecosys <code>grosub.f</code> (16 Feb 2024).</p>
   <p><strong>EcoSIM converts the carbon added to a leaf, petiole or internode into new area or length with a power law of that organ's mass.</strong> The three exponents encode a geometric scaling rule: leaves grow as isometric laminas, internodes as isometric cylinders, and petioles thicken more slowly than isometric. The rule is a differential one, applied to each growth increment. For small organ mass it gives unboundedly thin organs, which the optional <code>SLA_MAX</code> floor now limits for leaves.</p>
 
   <h2>1. The common differential form</h2>
@@ -142,10 +142,20 @@ exact:  ΔA = SLA1·M<sub>ref</sub>/(1+s) · [((M+ΔM)/M<sub>ref</sub>)^(1+s) �
     <li>Turgor (W) limits leaf and petiole expansion but not internode extension.</li>
   </ul>
 
+  <h2>8. Prescribed phenology: leaf C from leaf area</h2>
+  <p>With prescribed (satellite) phenology the model reads leaf area and must infer leaf C, which sets the plant's canopy water storage and the starting canopy water (<code>PrescribePhenolMod</code>) and the diagnostic leaf node of the photosynthesis calculation (<code>PrescribedLeafBiochemMod</code>). Both sites used to divide leaf area by <code>SLA1</code>, treating the growth coefficient as a plain specific leaf area. Under the growth rule a leaf of mass M has</p>
+  <div class="equation">A = SLA1·M<sub>ref</sub>/(1+SLA2) · (M/M<sub>ref</sub>)^(1+SLA2)
+A/M = SLA1/(1+SLA2) · (M/M<sub>ref</sub>)^SLA2          (bulk specific leaf area)</div>
+  <p>so the bulk specific leaf area is 1.49·SLA1 at M = M<sub>ref</sub> and larger for lighter leaves (3.2·SLA1 at 0.1 gC, 6.8·SLA1 at 0.01 gC per leaf per plant). Prescribed mode knows the leaf area per grid cell and the population, but not the number of leaves per plant or the mass of each, so it can't invert the rule exactly. The code now assumes each leaf carries M<sub>ref</sub> = 1 gC per plant (EcoSIM <code>6f438323</code>):</p>
+  <div class="equation">leaf C = A · (1+SLA2) / SLA1          (0.67 × the earlier A/SLA1)</div>
+  <p>Effect in the prescribed-phenology examples (210 days, against the previous build): <code>SLA_pft</code> rises 1.49×; ERT6 (trees) loses canopy water storage, so mean canopy water potential falls from −13.7 to −14.3 MPa, turgor by 21 % and ET by 0.7 %; SatePhenol ET changes by −0.04 %; the standing-dead example is unchanged. Neither example reports GPP, and leaf C enters the photosynthesis diagnostics only as a positivity check.</p>
+  <p class="note">For small-leaved PFTs (grasses, needles, mosses) 1 gC per leaf is too heavy, and the leaf C is still overstated. A per-PFT bulk specific leaf area for prescribed mode would remove the assumption.</p>
+
   <h2>Sources</h2>
   <ul>
     <li><a href="../f90src/Plant_bgc/PlantBranchMod.F90">PlantBranchMod.F90</a>: leaf l. 3637, 3671–3672; petiole l. 3725, 3758–3760; stalk l. 3818–3819; hypocotyl l. 1841; etiolation l. 437.</li>
-    <li><a href="../f90src/Modelpars/PlantBGCPars.F90">PlantBGCPars.F90</a>:283–285 (SLA2, SSL2, SNL2).</li>
+    <li><a href="../f90src/Modelpars/PlantBGCPars.F90">PlantBGCPars.F90</a>:76 (<code>OrganMassRef</code>), 284–286 (SLA2, SSL2, SNL2).</li>
+    <li><a href="../f90src/Plant_bgc/PrescribePhenolMod.F90">PrescribePhenolMod.F90</a>:348 and <a href="../f90src/Plant_bgc/PrescribedLeafBiochemMod.F90">PrescribedLeafBiochemMod.F90</a>:88 (prescribed-phenology leaf C).</li>
     <li><a href="../f90src/IOutils/PlantInfoMod.F90">PlantInfoMod.F90</a>:774, 2269 (<code>SLA_MAX</code>); <a href="../f90src/Plant_bgc/PlantPhenolMod.F90">PlantPhenolMod.F90</a>:544–588 (emergence).</li>
     <li><a href="../tests/check_leaf_area_floor.py">tests/check_leaf_area_floor.py</a>.</li>
     <li>ecosys <code>grosub.f</code> (16 Feb 2024): leaf l. 2211–2215, petiole l. 2271–2275, stalk l. 2322–2324, exponents l. 135; <code>hfunc.f</code>:341 (NBR). The 2022 EcoSIM port (<code>40d741bc</code>) used SLA2 = −0.33, SSL2 = −0.50, SNL2 = −0.67 and the ÷G normalization.</li>
