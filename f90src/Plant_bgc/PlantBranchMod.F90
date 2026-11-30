@@ -642,7 +642,7 @@ module PlantBranchMod
     iPlantPhenolPattern_pft           => plt_pheno%iPlantPhenolPattern_pft            ,& !input  :plant growth habit: annual or perennial,[-]
     iPlantPhenolType_pft              => plt_pheno%iPlantPhenolType_pft               ,& !input  :climate signal for phenological progress: none, temperature, water stress,[-]
     TCChill4Seed_pft                  => plt_pheno%TCChill4Seed_pft                   ,& !input  :temperature below which seed set is adversely affected, [oC]
-    NodeLenPergC_pft                  => plt_morph%NodeLenPergC_pft                   ,& !input  :internode length:mass coefficient at 1 gC stalk per plant (x mass^SNL2), [m gC-0.33]
+    NodeLenPergC_pft                  => plt_morph%NodeLenPergC_pft                   ,& !input  :specific internode length of growth at reference mass OrganMassRef, [m gC-1]
     CanopyLeafArea_pft                => plt_morph%CanopyLeafArea_pft                 ,& !input  :plant canopy leaf area, [m2 d-2]
     HoursDoingRemob_brch              => plt_pheno%HoursDoingRemob_brch               ,& !inoput :counter for mobilizing nonstructural C during autumn leafoff/hardening, [h]
     PARTS_brch                        => plt_morph%PARTS_brch                          & !output :fraction of C allocated to each morph unit, [-]
@@ -3618,7 +3618,7 @@ module PlantBranchMod
   call PrintInfo('beg '//subname)
   associate(                                                     &
     NumCogrowthNode_pft    => plt_morph%NumCogrowthNode_pft     ,& !input  :number of concurrently growing nodes,[-]
-    SLA1_pft               => plt_morph%SLA1_pft                ,& !input  :leaf area:mass coefficient at 1 gC per plant-node (x mass^SLA2), [m2 gC-0.67]
+    SLA1_pft               => plt_morph%SLA1_pft                ,& !input  :specific leaf area of growth at reference mass OrganMassRef, [m2 gC-1]
     SLAMax_pft             => plt_morph%SLAMax_pft              ,& !input  :max specific area of leaf growth, <=0 no cap, [m2 gC-1]
     SeedAreaMean_pft       => plt_morph%SeedAreaMean_pft        ,& !input  :surface area of one seed, [m2]
     MainBranchNum_pft      => plt_morph%MainBranchNum_pft       ,& !input  :index of the main branch, [-]
@@ -3649,11 +3649,11 @@ module PlantBranchMod
     GrozNodesPerPlant=ALLOCL*FracGroth2Node_pft(NZ)*NumCogrowthNode_pft(NZ)
     !
     !   Young leaves have a finite minimum thickness: below the mass M0 at which
-    !   SLA1*M0**SLA2 = SLA_MAX, the specific area of leaf growth is held at SLA_MAX
+    !   SLA1*(M0/OrganMassRef)**SLA2 = SLA_MAX, the specific area of leaf growth is held at SLA_MAX
     !   instead of rising without bound as leaf mass approaches zero.
     !   Without SLA_MAX the numerical floor 1e-12 keeps the original power law.
     IF(SLAMax_pft(NZ).GT.0.0_r8 .AND. SLA1_pft(NZ).GT.0.0_r8)THEN
-      LeafMassFloor=AMAX1(1.e-12_r8,(SLAMax_pft(NZ)/SLA1_pft(NZ))**(1.0_r8/SLA2))
+      LeafMassFloor=AMAX1(1.e-12_r8,OrganMassRef*(SLAMax_pft(NZ)/SLA1_pft(NZ))**(1.0_r8/SLA2))
     ELSE
       LeafMassFloor=1.e-12_r8
     ENDIF
@@ -3698,7 +3698,7 @@ module PlantBranchMod
       !         LeafAreaLive_brch,LeafArea_node=branch,node leaf area
       !Eq.(3) in Grant and Hesketh, 1992, with updates for small biomass
       dMC                      = AMAX1(LeafMassFloor,LeafElmntNode_brch(ielmc,K,NB,NZ)/(PlantPopuLive_pft(NZ)*GrozNodesPerPlant))
-      SpecAreaLeafGrowth       = EtiolationCoeff*SLA1_pft(NZ)*dMC**SLA2*TurgEff4LeafPetolExpansion
+      SpecAreaLeafGrowth       = EtiolationCoeff*SLA1_pft(NZ)*(dMC/OrganMassRef)**SLA2*TurgEff4LeafPetolExpansion
       LeafAreaGrowth           = GrowthElms(ielmc)*SpecAreaLeafGrowth
       IF(PreEmergAreaLeft.GE.0.0_r8)THEN
         LeafAreaGrowth   = AMIN1(LeafAreaGrowth,PreEmergAreaLeft)
@@ -3803,7 +3803,7 @@ module PlantBranchMod
   call PrintInfo('beg '//subname)
   associate(                                                        &
     NumCogrowthNode_pft       => plt_morph%NumCogrowthNode_pft     ,& !input  :number of concurrently growing nodes,[-]
-    PetolShethLen2Mass_pft    => plt_morph%PetolShethLen2Mass_pft  ,& !input  :PetolSheth length:mass coefficient at 1 gC per plant-node (x mass^SSL2), [m gC-0.5]
+    PetolShethLen2Mass_pft    => plt_morph%PetolShethLen2Mass_pft  ,& !input  :specific PetolSheth length of growth at reference mass OrganMassRef, [m gC-1]
     SinePetolShethAngle_pft   => plt_morph%SinePetolShethAngle_pft ,& !input  :sheath angle, [degree from horizontal]
     LeafElmntNode_brch        => plt_biom%LeafElmntNode_brch       ,& !input  :leaf element, [g d-2]
     ZERO4LeafVar_pft          => plt_biom%ZERO4LeafVar_pft         ,& !input  :threshold zero for leaf calculation, [-]
@@ -3858,7 +3858,7 @@ module PlantBranchMod
       !
       IF(LeafElmntNode_brch(ielmc,K,NB,NZ).GT.0.0_r8)THEN
         dMC                        = AZMAX1(1.e-12_r8,PetolShethElmntNode_brch(ielmc,K,NB,NZ)/(PlantPopuLive_pft(NZ)*GSSL))
-        SSL                        = EtiolationCoeff*PetolShethLen2Mass_pft(NZ)*dMC**SSL2*TurgEff4LeafPetolExpansion
+        SSL                        = EtiolationCoeff*PetolShethLen2Mass_pft(NZ)*(dMC/OrganMassRef)**SSL2*TurgEff4LeafPetolExpansion
         GROS                       = GrowthElms(ielmc)/PlantPopuLive_pft(NZ)*SSL
         PetoleLength_node(K,NB,NZ) = PetoleLength_node(K,NB,NZ)+GROS*SinePetolShethAngle_pft(NZ)
       ENDIF
@@ -3887,7 +3887,7 @@ module PlantBranchMod
 
   call PrintInfo('beg '//subname)
   associate(                                                            &
-    NodeLenPergC_pft           => plt_morph%NodeLenPergC_pft           ,& !input  :internode length:mass coefficient at 1 gC stalk per plant (x mass^SNL2), [m gC-0.33]
+    NodeLenPergC_pft           => plt_morph%NodeLenPergC_pft           ,& !input  :specific internode length of growth at reference mass OrganMassRef, [m gC-1]
     SineBranchAngle_pft        => plt_morph%SineBranchAngle_pft        ,& !input  :branching angle, [degree from horizontal]
     StalkStrutElms_brch        => plt_biom%StalkStrutElms_brch         ,& !input  :branch stalk structural element mass, [g d-2]
     PlantPopuLive_pft          => plt_site%PlantPopuLive_pft           ,& !input  :plant population, [d-2]
@@ -3919,7 +3919,7 @@ module PlantBranchMod
     !     StalkLenGrowth,GRO=stalk length,mass growth
     !
     StalkAveStrutC_brch = AZMAX1(1.e-12_r8,StalkStrutElms_brch(ielmc,NB,NZ)/PlantPopuLive_pft(NZ))
-    SpecLenStalkGrowth  = EtiolationCoeff*NodeLenPergC_pft(NZ)*StalkAveStrutC_brch**SNL2    
+    SpecLenStalkGrowth  = EtiolationCoeff*NodeLenPergC_pft(NZ)*(StalkAveStrutC_brch/OrganMassRef)**SNL2
     StalkLenGrowth      = GrowthElms(ielmc)/PlantPopuLive_pft(NZ)*SpecLenStalkGrowth
     !write(9081,*)I*1000+J/24.,NB,GrowthElms(ielmc),PlantPopuLive_pft(NZ),StalkLenGrowth,SpecLenStalkGrowth,StalkAveStrutC_brch,EtiolationCoeff
 

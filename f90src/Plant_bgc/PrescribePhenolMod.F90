@@ -336,7 +336,7 @@ implicit none
         !per-PFT leaf and stem areas, and the canopy carbon they imply. The carbon
         !sets the plant water storage capacity in RootWaterUptake (CanopyMassC4H2OStorage)
         !  leaf + sheath C = leaf area / SLA1, treating SLA1 as a plain specific leaf area;
-        !  in growth SLA1 [m2 gC-0.67] is scaled by node mass^SLA2, so this omits that factor
+        !  in growth SLA1 [m2 gC-1] is scaled by (node mass/OrganMassRef)^SLA2, so this omits that factor
         !  sapwood C = stem area x sapwood thickness (2.5 mm, as assumed in
         !             UptakesMod) / specific stalk volume [m3 gC-1]
 

@@ -1593,13 +1593,13 @@ implicit none
   write(nu_plt,*)'MORPHOLOGICAL PROPERTIES'
   id=0;
   id=addone(id)
-  call writefixl(nu_plt,id,'SLA1','Specific leaf area at 1 gC leaf per plant-node, scales as mass^SLA2 [m2 gC-0.67]',SLA1_pft(NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'SLA1','Specific leaf area of growth at 1 gC leaf per plant, x (mass/1 gC)^SLA2 [m2 gC-1]',SLA1_pft(NZ,NY,NX),100)
   id=addone(id)
   call writefixl(nu_plt,id,'SLA_MAX','Maximum specific area of leaf growth; <=0 no cap [m2 gC-1]',SLAMax_pft(NZ,NY,NX),100)
   id=addone(id)  
-  call writefixl(nu_plt,id,'SSL1','Specific petiole/sheath length at 1 gC per plant-node, scales as mass^SSL2 [m gC-0.5]',PetolShethLen2Mass_pft(NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'SSL1','Specific petiole/sheath length at 1 gC per plant, x (mass/1 gC)^SSL2 [m gC-1]',PetolShethLen2Mass_pft(NZ,NY,NX),100)
   id=addone(id)
-  call writefixl(nu_plt,id,'SNL1','Specific internode length at 1 gC stalk per plant, scales as mass^SNL2 [m gC-0.33]',NodeLenPergC_pft(NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'SNL1','Specific internode length at 1 gC stalk per plant, x (mass/1 gC)^SNL2 [m gC-1]',NodeLenPergC_pft(NZ,NY,NX),100)
   id=addone(id)
   call writeafixl(nu_plt,id,'CLASS','Fraction of leaf area in 0-22.5,22.5-45,45-67.5,67.5-90 degrees inclination classes (0 being flat) [-]',&
     LeafAngleClass_pft(1:NumLeafInclinationClasses,NZ,NY,NX),100)  

@@ -45,7 +45,7 @@ contains
       SnowDepth => plt_ew%SnowDepth, & !input: current snow height [m]
       ZERO => plt_site%ZERO, & !input: numerical height tolerance [m]
       Population => plt_site%PlantPopuLive_pft, & !input: living plants by PFT [plants/cell]
-      SLA => plt_morph%SLA1_pft, & !input: SLA1 leaf area:mass coefficient used as specific leaf area; growth scales it by node mass^SLA2 [m2 gC-0.67]
+      SLA => plt_morph%SLA1_pft, & !input: SLA1 leaf area:mass coefficient used as specific leaf area; growth scales it by (node mass/OrganMassRef)^SLA2 [m2 gC-1]
       LeafElements => plt_biom%LeafElmntNode_brch, & !output: diagnostic leaf elements by element/node/branch/PFT [g/cell]
       Protein => plt_biom%LeafProteinC_node, & !output: diagnostic protein C by node/branch/PFT [gC/cell]
       NonstructConc => plt_biom%LeafPetoNonstElmConc_brch, & !output: unused SP nutrient feedback by element/branch/PFT [g/gC]
