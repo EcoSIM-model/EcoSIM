@@ -169,7 +169,9 @@ implicit none
     !radiation incident on litter layer  
     RadSWByLitR          = (1.0_r8-LitRAlbedo)*RadSW2LitR_col(NY,NX)
     Radt2LitR            = RadSWByLitR+LWRad2LitR_col(NY,NX)
-    Eco_RadSW_col(NY,NX) = Eco_RadSW_col(NY,NX) + RadSWByLitR
+    !RadSW2LitR_col is per litter sub-cycle (scaled by XNPR) and is applied in each of
+    !the NPR sub-cycles of SurfLitterIterationM, so the substep total is NPR times it
+    Eco_RadSW_col(NY,NX) = Eco_RadSW_col(NY,NX) + RadSWByLitR*real(NPR,kind=r8)
     
     CNVR = safe_adb(VaporDiffusivityLitR_col(NY,NX)*FracAirFilledSoilPoreM_vr(M,0,NY,NX)**2*POROQ, &
       POROS_vr(0,NY,NX))
@@ -335,6 +337,7 @@ implicit none
   real(r8) :: tHeatLitR2Soil2,TKR1Pre
   real(r8) :: LitREnergyNew,LitRTempDenom
   real(r8) :: IceLitter,VaporDemand,LiquidVapor,IceVapor,LatentDerivative,IceSoil
+  real(r8) :: PotVaporDemand !aerodynamic-only signed vapor demand [m3 water equivalent/cell/step]
   type(LitterHydraulicParameters) :: litter_parameters
   real(r8) :: RLitterEvap ! current porous-litter internal vapor resistance [h m-1]
   integer :: LitterClass ! wet-to-dry conductivity index [-]
@@ -365,6 +368,7 @@ implicit none
   dt_litrHeat            = dts_HeatWatTP/real(NPR,kind=r8)      !time step for litter flux calculation
   CdLitRHSens_col(NY,NX) = 0._r8
   D5000: DO NN=1,NPR
+    RAeroLitter_col(NY,NX)=SurfaceResistanceMissing
     RLitterEvap_col(NY,NX)=SurfaceResistanceMissing
     ! Save current enthalpy even when drying has disabled litter exchange.
     ENGYR = VLHeatCapcityLitR2*TKR1
@@ -390,6 +394,7 @@ implicit none
       !update aerodynamic resistance over litter
       RawH2OLitr2CanAir_col(NY,NX) = AMAX1(RAM,0.8_r8*RAGX,AMIN1(1.2_r8*RAGX,RawIsoTLitr2CanAir_col(NY,NX)/(1.0_r8-10.0_r8*RI)))
       ExchangeResistance=SurfaceExchangeResistance(NY,NX,TKR1,RawH2OLitr2CanAir_col(NY,NX))
+      if(AScaledCdWOverLitr_col(NY,NX)>0._r8)RAeroLitter_col(NY,NX)=ExchangeResistance
       CdLitRHSens = AScaledCdHOverLitr_col(NY,NX)/ExchangeResistance
       !
       !     NET RADIATION AT RESIDUE SURFACE
@@ -443,7 +448,8 @@ implicit none
         LitterClass = LitterMoistureClass(ThetaWLitR,litter_parameters%holding_fraction)
         RLitterEvap = LitterResistance(litter_parameters,MAX(0._r8,VWatLitr2),IceLitter, &
           VLitR_col(NY,NX),AREA_3D(3,NUM_col(NY,NX),NY,NX)*FracSurfByLitR_col(NY,NX), &
-          HydroCond_3D(3,LitterClass,0,NY,NX),TEFGASDIF(TKR1)*7.70E-02_r8,POROQ,VapLitR)
+          HydroCond_3D(3,LitterClass,0,NY,NX),TEFGASDIF(TKR1)*7.70E-02_r8,POROQ,VapLitR, &
+          temperature=TKR1,source_potential=PSISM1_vr(0,NY,NX))
       endif
       if(AScaledCdWOverLitr_col(NY,NX)>0._r8)RLitterEvap_col(NY,NX)=RLitterEvap
       CdLitREvap=AScaledCdWOverLitr_col(NY,NX)/(ExchangeResistance+RLitterEvap)
@@ -458,6 +464,9 @@ implicit none
       !     VAPOR FLUX AT RESIDUE SURFACE against atmosphere
       !
       VaporDemand=CdLitREvap*(VPQ_col(NY,NX)-VapLitR)
+      PotVaporDemand=AScaledCdWOverLitr_col(NY,NX)/ExchangeResistance*(VPQ_col(NY,NX)-VapLitR)
+      ! Accumulate signed demand before liquid/ice availability limits.
+      PotEvapGrnd_col(NY,NX)=PotEvapGrnd_col(NY,NX)+PotVaporDemand
       if(.not.ats_cpl_mode)then
         call PartitionSurfaceVapor(VaporDemand,VWatLitr2,IceLitter,TKR1,dts_wat, &
           LiquidVapor,IceVapor,LatentDerivative, &
