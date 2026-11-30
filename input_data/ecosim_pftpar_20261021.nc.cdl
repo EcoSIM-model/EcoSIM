@@ -484,12 +484,12 @@ variables:
 		FL_PSENS:comment = "Cumulative annual-evergreen floral induction uses exp(-min(50,FL_PSENS*adverse_photoperiod_hours)); 0 means no photoperiod delay. This is not XPPD." ;
 		FL_PSENS:valid_range = 0.f, 1000000.f ;
 		FL_PSENS:default_value = 0.f ;
-	float HYP_RATE(npfts) ;
-		HYP_RATE:units = "m h-1" ;
-		HYP_RATE:long_name = "Hypocotyl elongation rate at 25 oC" ;
-		HYP_RATE:comment = "Hourly hypocotyl elongation = HYP_RATE x seed-layer root-growth temperature function; emergence when the hypocotyl clears the seeding depth. Model default 3e-4 (calibrated for soybean at US-Ne2, 4 cm sowing depth), used for all PFTs here. Added 2026-11-29; replaces the HYPA allometry, which the model no longer reads." ;
-		HYP_RATE:valid_range = 0.f, 1.f ;
-		HYP_RATE:default_value = 0.0003f ;
+	float HYP_SLM(npfts) ;
+		HYP_SLM:units = "m gC-1" ;
+		HYP_SLM:long_name = "Hypocotyl length per unit basal-axis C per plant" ;
+		HYP_SLM:comment = "Before emergence the hypocotyl height is HYP_SLM x basal-axis C per plant (the pre-emergence petiole/sheath share stored at node 0), never decreasing; emergence when it clears the seeding depth. Temperature, O2 and N,P act through the funded axis growth. Model default 8 (matches soybean emergence at US-Ne2, 4 cm sowing depth), used for all PFTs here. Added 2026-11-29; replaces HYP_RATE, which the model no longer reads." ;
+		HYP_SLM:valid_range = 0.f, 10000.f ;
+		HYP_SLM:default_value = 8.f ;
 
 // global attributes:
 		:description = "plant trait parameterization for ecosim created on 2024/03/14/10:02:16" ;
@@ -2723,14 +2723,8 @@ data:
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ;
 
- HYP_RATE = 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003, 0.0003,
-    0.0003, 0.0003, 0.0003 ;
+ HYP_SLM = 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 ;
 }
