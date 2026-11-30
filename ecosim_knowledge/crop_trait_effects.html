@@ -47,7 +47,7 @@
     <tr><th>Trait (NetCDF name)</th><th>Main pathway in code</th><th>Side effects / non-linearity</th><th>Tested outcome at US-Ne2</th></tr>
     <tr><td><code>GROUPX</code></td><td>Node number at floral initiation; MatureGroup = GROUPX − XTLI paces every later stage.</td><td>Sets season length. Interacts with emergence timing: the right value changes when emergence is corrected.</td><td>Soybean: 11.5 with HYP_RATE 3e-4 is best. Maize: 12 vs 12.5 shortens the season (−30 % vs −18 % annual GPP, 2015).</td></tr>
     <tr><td><code>XTLI</code></td><td>Node number in the seed; subtracted from GROUPX.</td><td>Acts on flowering together with GROUPX; doesn't control emergence or early leaf area.</td><td>Soybean XTLI 2: rejected.</td></tr>
-    <tr><td><code>HYP_RATE</code>, <code>HYP_MAX</code></td><td>Hourly hypocotyl elongation × seed-layer temperature function; emergence when height &gt; seed depth.</td><td>Time to emergence is linear in depth. Changes the right GROUPX. Default 3e-4 m h⁻¹ when absent.</td><td>Soybean 3e-4 fixes green-up and the June excess. Maize 3e-4 gives a realistic 13-day emergence, but early maize growth is slow for another reason.</td></tr>
+    <tr><td><code>HYP_SLM</code>, <code>HYP_MAX</code></td><td>Hypocotyl height = HYP_SLM × basal-axis C per plant (25 % pre-emergence petiole share, node 0); emergence when height &gt; seed depth.</td><td>Time to emergence rises steeply with depth; a seed too deep for the reserve never emerges. Changes the right GROUPX. Default 8 m gC⁻¹ when absent. Replaced HYP_RATE (2026-11-29).</td><td>Default 8: soybean 8 d (as HYP_RATE 3e-4), maize 6 d after sowing. Soybean fails below about 6.3 m gC⁻¹ at 4 cm.</td></tr>
     <tr><td>(pre-emergence leaf limit, code)</td><td>Leaf area ≤ seed area × population until emergence; leaf C unaffected.</td><td>Keeps young leaves thicker and higher in N.</td><td>Switching it off: slightly worse (maize 2015 −34 % vs −30 %).</td></tr>
     <tr><td><code>SLA_MAX</code></td><td>Floor on leaf mass in the leaf-area power law (caps specific area of new leaf growth).</td><td>Thicker, higher-N leaves but less area. GPP per gram of leaf C unchanged, so canopy GPP can fall.</td><td>Maize 0.04: −36 % vs −30 % annual GPP (2015). Soybean: LAI closer to observations, GPP compensated.</td></tr>
     <tr><td><code>FL_PSENS</code>, <code>FL_POPT</code></td><td>Exponential slowing of floral development under adverse day length; the only photoperiod path for annual crops.</td><td>Delays every sowing about equally at 41° N, because induction is near the solstice.</td><td>Soybean 0.5 h⁻¹ / 14 h: +23–27 d floral initiation, +56 % GPP, grain collapse. Rejected.</td></tr>
@@ -129,17 +129,31 @@ FracGroth2Node = max(1, 0.04 / XRLA)                         (InitPlantMod.F90:4
   <p class="verdict">Don't raise XRLA to get "more leaves". It changes leaf lifespan and node allocation too, and in maize it reduces canopy carbon.</p>
   <p class="note"><b>Observed effective rate.</b> In maize, leaves appeared at about 0.30 leaves per plant per day on days 174–181 (about 24 °C air), half of XRLA × 24 h = 0.6 d⁻¹. On days 139–153 (about 15 °C) the rate was 0.03–0.06 d⁻¹. The combined TFNP × OFNG × WFNG factor is therefore low even near 25 °C. Its components (canopy growth temperature versus air temperature, and the acclimation offset of the "Cool temperate" zone) were not diagnosed.</p>
 
-  <h2>4. Emergence: HYP_RATE, HYP_MAX and the pre-emergence leaf limit</h2>
+  <h2>4. Emergence: HYP_SLM, HYP_MAX and the pre-emergence leaf limit</h2>
+  <div class="equation">each hour before emergence (ElongateHypocotyl, PlantBranchMod.F90, after allocation):
+  C_axis        = petiole/sheath C at main-branch node 0 (the 25 % pre-emergence petiole share)
+  HypocotHeight = max(HypocotHeight, HYP_SLM · C_axis / PP)
+  HypocotHeight = min(HypocotHeight, HYP_MAX)   if HYP_MAX &gt; 0
+emergence (TestPlantEmergence, next hour) when HypocotHeight &gt; SeedDepth, shoot area &gt; 0 and primary root below the seed
+HYP_SLM absent or ≤ 0 in the PFT file → 8 m gC⁻¹                     (PlantInfoMod.F90)</div>
+  <h3>Current scheme (since 2026-11-29)</h3>
+  <ul>
+    <li><b>One parameter:</b> HYP_SLM replaced HYP_RATE. Temperature, O₂ and N/P act through the funded axis growth; HYP_SLM and the 25 % axis share act only as a product.</li>
+    <li><b>Depth response:</b> axis C saturates as the seed reserve runs out (soybean about 6.3 mgC per plant), so time to emergence rises steeply with depth. Soybean 2018 at HYP_SLM 8: 6, 8 and 14 days at 3, 4 and 5 cm; deeper than about 5 cm it never emerges. That limit is likely too shallow, which suggests the pre-emergence reserve or leaf sink is off (folded leaves take three times the axis C).</li>
+    <li><b>Default 8:</b> maize 2015 (5 cm) emerges 6 days after sowing, soybean 2018 (4 cm) 8 days. Plant C/N/P balances close (≤ 10⁻⁹) and restarts are exact across a mid-elongation split.</li>
+    <li><b>Shared PFT file:</b> <code>input_data/ecosim_pftpar_20261021.nc</code> sets HYP_SLM = 8 for all PFTs; HYP_RATE was removed.</li>
+  </ul>
+  <h3>Calibration against tower green-up (Ne2 2014–2022)</h3>
+  <p>No emergence observations exist for the Mead sites in the BIF records, so green-up (first day the 7-day mean GPP exceeds 5 gC m⁻² d⁻¹) was compared between model and tower. With the earlier HYP_RATE scheme, HYP_SLM as an added limit never helped: 8 and 16 moved emergence by under a day, and 6 killed every soybean crop. Raising maize HYP_RATE from 3e-4 to 6e-4 / 1e-3 cut the maize green-up lag from +14.5 to +7.2 / +5.5 days. Even emergence 2–4 days after sowing left 2015 and 2017 green-up 7–13 days late, so most of the remaining gap is seedling growth after emergence. Annual GPP shifts of about ±10 % arise from emergence-hour perturbations alone and are not a usable target.</p>
+  <h3>Earlier HYP_RATE scheme (until 2026-11-29)</h3>
   <div class="equation">each hour before emergence:
-  HypocotHeight += HYP_RATE · fT_root(T_soil,seed layer + offset)     (PlantPhenolMod.F90:590–609)
-  HypocotHeight  = min(HypocotHeight, HYP_MAX)   if HYP_MAX &gt; 0
-emergence when HypocotHeight &gt; SeedDepth, shoot area &gt; 0 and primary root below the seed
-HYP_RATE absent or ≤ 0 in the PFT file → 3·10⁻⁴ m h⁻¹             (PlantInfoMod.F90:39, 778–779)</div>
+  HypocotHeight += HYP_RATE · fT_root(T_soil,seed layer + offset)
+emergence when HypocotHeight &gt; SeedDepth; HYP_RATE default 3·10⁻⁴ m h⁻¹</div>
   <ul>
     <li><b>Replaces HYPA:</b> explicit elongation replaced the HYPA allometry in commit <code>77a4f38a</code>. That allometry derived hypocotyl height from first-node leaf area (height ∝ √area), so time to emergence grew with depth² and leaf expansion was the emergence clock.</li>
-    <li><b>Depth response:</b> time to emergence is now linear in sowing depth. At HYP_RATE 4e-4 it was 3, 6, 9 and 12 days at 2, 4, 6 and 8 cm (soybean 2018).</li>
-    <li><b>No depth limit by default:</b> without HYP_MAX a seed at any depth eventually emerges.</li>
-    <li><b>Shared PFT file:</b> <code>input_data/ecosim_pftpar_20261021.nc</code> sets HYP_RATE = 3e-4 for all PFTs (commit <code>c776073e</code>).</li>
+    <li><b>Depth response:</b> time to emergence was linear in sowing depth. At HYP_RATE 4e-4 it was 3, 6, 9 and 12 days at 2, 4, 6 and 8 cm (soybean 2018).</li>
+    <li><b>No depth limit by default:</b> without HYP_MAX a seed at any depth eventually emerged.</li>
+    <li><b>Shared PFT file:</b> <code>input_data/ecosim_pftpar_20261021.nc</code> set HYP_RATE = 3e-4 for all PFTs (commit <code>c776073e</code>).</li>
   </ul>
 
   <h3>Soybean</h3>
@@ -161,11 +175,11 @@ HYP_RATE absent or ≤ 0 in the PFT file → 3·10⁻⁴ m h⁻¹             (P
     <tr><td>HYP_RATE 1e-3</td><td class="n">4</td><td class="n">167</td><td class="n">186</td><td class="n">−10 %</td></tr>
   </table></div>
   <ul>
-    <li><b>Emergence time:</b> 13 days is realistic for late-April maize in cool soil, and close to a roughly 15-day emergence recorded at Mead in 2013.</li>
+    <li><b>Emergence time:</b> 13 days is realistic for late-April maize in cool soil, and close to a roughly 15-day emergence recorded at Mead in 2013 (source not traced; no emergence record was found in the BIF data).</li>
     <li><b>The early deficit isn't an emergence problem:</b> even emergence at sowing leaves green-up 12 days behind the tower and June GPP under half the tower's.</li>
     <li><b>Annual GPP is a poor target here:</b> it isn't monotonic in HYP_RATE (season-end effects).</li>
   </ul>
-  <p class="verdict">Keep maize at the 3e-4 default; don't raise HYP_RATE to recover GPP.</p>
+  <p class="verdict">Under the HYP_RATE scheme: keep maize at 3e-4; don't raise HYP_RATE to recover GPP.</p>
 
   <h3>Pre-emergence leaf-area limit (code, not a trait)</h3>
   <p>Until emergence, leaf-area growth is capped at seed surface area × population, while leaf C keeps accumulating (<code>GrowLeavesOnBranch</code>, <a href="../f90src/Plant_bgc/PlantBranchMod.F90">PlantBranchMod.F90:3638</a>). The test switched it off in maize 2015:</p>
