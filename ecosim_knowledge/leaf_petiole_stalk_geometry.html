@@ -22,7 +22,7 @@
 </head>
 <body>
   <h1>Leaf, petiole and stalk geometry in EcoSIM</h1>
-  <p class="meta">Code-based knowledge note · 28 November 2026 · EcoSIM commit <code>2facfb19</code> · Sources refer to this repository checkout and to ecosys <code>grosub.f</code> (16 Feb 2024).</p>
+  <p class="meta">Code-based knowledge note · 28 November 2026, rate form and units revised 30 November 2026 · EcoSIM commit <code>de41d08e</code> · Sources refer to this repository checkout and to ecosys <code>grosub.f</code> (16 Feb 2024).</p>
   <p><strong>EcoSIM converts the carbon added to a leaf, petiole or internode into new area or length with a power law of that organ's mass.</strong> The three exponents encode a geometric scaling rule: leaves grow as isometric laminas, internodes as isometric cylinders, and petioles thicken more slowly than isometric. The rule is a differential one, applied to each growth increment. For small organ mass it gives unboundedly thin organs, which the optional <code>SLA_MAX</code> floor now limits for leaves.</p>
 
   <h2>1. The common differential form</h2>
@@ -31,7 +31,8 @@
 
 ETOL  etiolation coefficient = max(1 + CCE, 1); CCE from the leaf/petiole
       nonstructural N:C and P:C (PlantBranchMod.F90:437; ecosys ETOL = 1 + CCE)
-k     PFT coefficient: SLA1, SSL1 or SNL1
+k     PFT coefficient: SLA1, SSL1 or SNL1; units of X per gC^(1+s), i.e. the
+      specific size increment at M = 1 gC per plant
 s     exponent: SLA2, SSL2 or SNL2 (PlantBGCPars.F90:283–285)
 W     turgor expansion function (leaf and petiole only)</div>
   <p>With ETOL = W = 1 and X(0) = 0 this integrates to</p>
@@ -41,15 +42,38 @@ marginal:  dX/dM = k · M^s                 (applied to each growth increment)
 bulk:      X/M   = k/(1+s) · M^s = (dX/dM)/(1+s)</div>
   <p>For s &lt; 0, both the marginal and the bulk value go to infinity as M → 0, while X itself goes to 0. Small organs are therefore extremely thin (leaves) or slender (petioles, internodes) per unit carbon.</p>
 
+  <h3>Rate form</h3>
+  <p>The model doesn't evaluate X(M). It advances X each hour by the carbon the organ gained in that hour, so the rule is really a rate equation driven by organ C growth:</p>
+  <div class="equation">dX/dt = ETOL · k · M^s · W · dM/dt</div>
+  <p>Per hourly step (Δt = 1 h), with M taken after the hour's growth has been added (section 5) and M<sub>K</sub>, M<sub>B</sub> the masses defined in section 3:</p>
+  <div class="equation">leaf     ΔA<sub>K</sub> = ΔC<sub>K</sub> · ETOL · SLA1 · M<sub>K</sub>^SLA2 · W                     [m² per grid cell]
+petiole  Δℓ<sub>K</sub> = (ΔC<sub>K</sub>/PP) · ETOL · SSL1 · M<sub>K</sub>^SSL2 · W · sin θ<sub>petiole</sub>     [m per plant]
+stalk    Δℓ<sub>K</sub> = (ΔC<sub>B</sub>/(GNOD·PP)) · ETOL · SNL1 · M<sub>B</sub>^SNL2 · sin θ<sub>branch</sub>   [m per plant, each growing internode]
+
+ΔC<sub>K</sub>   organ C growth of the branch this hour, split evenly over the GNOD growing
+      nodes (ALLOCL = 1/GNOD), gC per grid cell (PlantBranchMod.F90:3702, 3862, 3923)
+ΔC<sub>B</sub>   stalk C growth of the branch this hour, gC per grid cell
+PP    live plant population per grid cell</div>
+  <p>Leaf area stays per grid cell because ΔC<sub>K</sub> isn't divided by PP; petiole and internode lengths are per plant. The stalk has no turgor term W.</p>
+  <p>With ETOL = W = 1 and X on its integrated path, the relative expansion rate is a fixed fraction of the relative C growth rate:</p>
+  <div class="equation">(1/X) · dX/dt = (1+s) · (1/M) · dM/dt          leaf 2/3,  petiole 1/2,  stalk 1/3</div>
+  <p>Three consequences follow from the rate form:</p>
+  <ul>
+    <li><strong>Size grows only while carbon is added.</strong> dX/dt = 0 when dM/dt = 0, whatever the temperature or water status; there is no separate expansion clock.</li>
+    <li><strong>Size depends on the growth history.</strong> ETOL and W multiply the marginal rate, so hours with N/P-rich reserves (ETOL &gt; 1) or low turgor (W &lt; 1) are locked into X. X equals k/(1+s)·M^(1+s) only when both stayed at 1.</li>
+    <li><strong>The leaf and petiole relation holds only while the node scaling of section 3 is constant.</strong> M<sub>K</sub> is node C per plant divided by G, and G changes when nodes start or stop growing. Each change shifts M<sub>K</sub>, and with it the marginal rate, in a single step.</li>
+  </ul>
+
   <h2>2. The three organs</h2>
   <div class="tw"><table>
     <thead><tr><th>Organ</th><th>Size</th><th>k (PFT file)</th><th>s</th><th>b = 1+s</th><th>Implied geometry</th></tr></thead>
     <tbody>
-      <tr><td>Leaf lamina</td><td>area A</td><td><code>SLA1</code> [m² gC⁻¹]</td><td>−0.33</td><td>2/3</td><td>Isometric lamina: A ∝ L², thickness ∝ L, M ∝ L³ ⇒ A ∝ M^(2/3). Leaf mass per area ∝ M^(1/3): leaves thicken as they grow.</td></tr>
-      <tr><td>Petiole / sheath</td><td>length ℓ</td><td><code>SSL1</code> [m gC⁻¹]</td><td>−0.50</td><td>1/2</td><td>ℓ ∝ M^(1/2), i.e. M ∝ ℓ² and cross-section ∝ ℓ (radius ∝ ℓ^(1/2)). Thickens more slowly than an isometric cylinder (b = 1/3).</td></tr>
-      <tr><td>Stalk / internode</td><td>length ℓ</td><td><code>SNL1</code> [m gC⁻¹]</td><td>−0.67</td><td>1/3</td><td>Isometric cylinder: radius ∝ ℓ, M ∝ ℓ³ ⇒ ℓ ∝ M^(1/3).</td></tr>
+      <tr><td>Leaf lamina</td><td>area A</td><td><code>SLA1</code> [m² gC⁻⁰·⁶⁷]</td><td>−0.33</td><td>2/3</td><td>Isometric lamina: A ∝ L², thickness ∝ L, M ∝ L³ ⇒ A ∝ M^(2/3). Leaf mass per area ∝ M^(1/3): leaves thicken as they grow.</td></tr>
+      <tr><td>Petiole / sheath</td><td>length ℓ</td><td><code>SSL1</code> [m gC⁻⁰·⁵]</td><td>−0.50</td><td>1/2</td><td>ℓ ∝ M^(1/2), i.e. M ∝ ℓ² and cross-section ∝ ℓ (radius ∝ ℓ^(1/2)). Thickens more slowly than an isometric cylinder (b = 1/3).</td></tr>
+      <tr><td>Stalk / internode</td><td>length ℓ</td><td><code>SNL1</code> [m gC⁻⁰·³³]</td><td>−0.67</td><td>1/3</td><td>Isometric cylinder: radius ∝ ℓ, M ∝ ℓ³ ⇒ ℓ ∝ M^(1/3).</td></tr>
     </tbody>
   </table></div>
+  <p>The units of k follow from the exponent: k · M^s must be in units of X per gC, so k is in units of X per gC^(1+s). Each value is the specific area or length of new tissue at M = 1 gC per plant; at seedling masses of 10⁻³–10⁻² gC the effective value is 5–100 times larger. Normalising M by a fixed reference mass, k·(M/M<sub>ref</sub>)^s with M<sub>ref</sub> = 1 gC, would give k ordinary units (m² gC⁻¹, m gC⁻¹) with unchanged values; the code doesn't do this.</p>
   <p>Integrated forms (ETOL = W = 1): A = 1.5·SLA1·M^(2/3), ℓ<sub>petiole</sub> = 2·SSL1·M^(1/2), ℓ<sub>stalk</sub> = 3·SNL1·M^(1/3). Petiole length is added along the petiole angle (<code>SinePetolShethAngle_pft</code>). Stalk length is distributed over the growing internodes and projected vertically with the branch angle.</p>
 
   <h2>3. Which mass M enters</h2>
