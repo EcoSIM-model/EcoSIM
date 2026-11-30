@@ -35,7 +35,7 @@ def main():
     bryophyte = procedure((ROOT / 'f90src/Plant_bgc/PlantMathFuncMod.F90').read_text(), 'is_root_bryophyte')
     pars = (ROOT / 'f90src/Modelpars/PlantBGCPars.F90').read_text()
     assignments = '\n'.join(re.search(r'^\s*' + n + r'\s*=.*$', pars, re.M)[0]
-                            for n in ['VMXC', 'CNKI', 'CPKI', 'RmSpecPlant'])
+                            for n in ['VMXC', 'CNKI4Physiol', 'CPKI4Physiol', 'RmSpecPlant'])
     fixture = r'''
 module branch_fixture
   ! Description:
@@ -45,7 +45,7 @@ module branch_fixture
   implicit none
   integer,parameter :: JZ1=1
   real(r8),parameter :: tiny_val=1.e-50_r8
-  real(r8) :: VMXC,CNKI,CPKI,RmSpecPlant
+  real(r8) :: VMXC,CNKI4Physiol,CPKI4Physiol,RmSpecPlant
   type biomass_state
     real(r8) :: CanopyNonstElms_brch(3,1,1),LeafPetoNonstElmConc_brch(3,1,1)
   end type

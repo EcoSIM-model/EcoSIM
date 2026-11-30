@@ -914,7 +914,7 @@ implicit none
   )
   !     iPlantCalendar_brch(ipltcal_Emerge),=emergence date
   !     CCPOLR,CZPOLR,CPPOLR=root non-structural C,N,P concentration
-  !     CNKI,CPKI=nonstructural N,P inhibition constant on growth
+  !     CNKI4Physiol,CPKI4Physiol=nonstructural N,P inhibition constant on growth
   !     RCCC,RCCN,RCCP=remobilization coefficient for C,N,P
   !     RCCZR,RCCYR=min,max fractions for root C recycling
   !     RCCXR,RCCQR=max fractions for root N,P recycling
@@ -922,15 +922,15 @@ implicit none
   IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).NE.0 .AND. &
     RootNonstructElmConc_pvr(ielmc,N,L,NZ).GT.ZERO)THEN
     CCC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmn,N,L,NZ) &
-      ,RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI) &
+      ,RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI4Physiol) &
       ,safe_adb(RootNonstructElmConc_pvr(ielmp,N,L,NZ) &
-      ,RootNonstructElmConc_pvr(ielmp,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI)))
+      ,RootNonstructElmConc_pvr(ielmp,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI4Physiol)))
     CNC=AZMAX1(AMIN1(1.0_r8 &
       ,safe_adb(RootNonstructElmConc_pvr(ielmc,N,L,NZ) &
-      ,RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI)))
+      ,RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI4Physiol)))
     CPC=AZMAX1(AMIN1(1.0_r8 &
       ,safe_adb(RootNonstructElmConc_pvr(ielmc,N,L,NZ) &
-      ,RootNonstructElmConc_pvr(ielmc,N,L,NZ)+ RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI)))
+      ,RootNonstructElmConc_pvr(ielmc,N,L,NZ)+ RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI4Physiol)))
   ELSE
     CCC = 0._r8
     CNC = 0._r8
@@ -1397,13 +1397,13 @@ implicit none
   IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).NE.0 &
     .AND. RootNonstructElmConc_pvr(ielmc,N,L,NZ).GT.ZERO)THEN
     CCC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmn,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI), &
+      RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI4Physiol), &
       safe_adb(RootNonstructElmConc_pvr(ielmp,N,L,NZ),RootNonstructElmConc_pvr(ielmp,N,L,NZ) &
-        +RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI)))
+        +RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI4Physiol)))
     CNC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmc,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI)))
+      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI4Physiol)))
     CPC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmc,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI)))
+      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI4Physiol)))
   ELSE
     CCC=0._r8;CNC=0._r8;CPC=0._r8
   ENDIF
@@ -1602,8 +1602,8 @@ implicit none
 
   !nutrient limitation factor
   IF(RootNonstructElmConc_pvr(ielmc,N,L,NZ).GT.ZERO)THEN
-    CNG  = RootNonstructElmConc_pvr(ielmn,N,L,NZ)/(RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI)
-    CPG  = RootNonstructElmConc_pvr(ielmp,N,L,NZ)/(RootNonstructElmConc_pvr(ielmp,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI)
+    CNG  = RootNonstructElmConc_pvr(ielmn,N,L,NZ)/(RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI4Physiol)
+    CPG  = RootNonstructElmConc_pvr(ielmp,N,L,NZ)/(RootNonstructElmConc_pvr(ielmp,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI4Physiol)
     Nutstress4GrossResp = AMIN1(CNG,CPG)
   ELSE
     CNG =0._r8
@@ -1898,7 +1898,7 @@ implicit none
   !
   !     CCPOLR,CZPOLR,CPPOLR=root non-structural C,N,P concentration
   !     
-  !     CNKI,CPKI=nonstructural N,P inhibition constant on growth
+  !     CNKI4Physiol,CPKI4Physiol=nonstructural N,P inhibition constant on growth
   !
   !     PRIMARY ROOT MAINTENANCE RESPIRATION FROM SOIL TEMPERATURE,
   !     ROOT STRUCTURAL N
@@ -2827,7 +2827,7 @@ implicit none
   !
   !     CCPOLR,CZPOLR,CPPOLR=root non-structural C,N,P concentration
   !     
-  !     CNKI,CPKI=nonstructural N,P inhibition constant on growth
+  !     CNKI4Physiol,CPKI4Physiol=nonstructural N,P inhibition constant on growth
   !
   !     PRIMARY ROOT MAINTENANCE RESPIRATION FROM SOIL TEMPERATURE,
   !     ROOT STRUCTURAL N
@@ -3844,13 +3844,13 @@ implicit none
   IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).NE.0 &
     .AND. RootNonstructElmConc_pvr(ielmc,N,L,NZ).GT.ZERO)THEN
     CCC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmn,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI), &
+      RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI4Physiol), &
       safe_adb(RootNonstructElmConc_pvr(ielmp,N,L,NZ),RootNonstructElmConc_pvr(ielmp,N,L,NZ) &
-        +RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI)))
+        +RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI4Physiol)))
     CNC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmc,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI)))
+      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI4Physiol)))
     CPC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmc,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI)))
+      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI4Physiol)))
   ELSE
     CCC=0._r8
     CNC=0._r8
@@ -4353,7 +4353,7 @@ implicit none
   !
   !     iPlantCalendar_brch(ipltcal_Emerge,=emergence date
   !     CCPOLR,CZPOLR,CPPOLR=root non-structural C,N,P concentration
-  !     CNKI,CPKI=nonstructural N,P inhibition constant on growth
+  !     CNKI4Physiol,CPKI4Physiol=nonstructural N,P inhibition constant on growth
   !     RCCC,RCCN,RCCP=remobilization coefficient for C,N,P
   !     RCCZR,RCCYR=min,max fractions for root C recycling
   !     RCCXR,RCCQR=max fractions for root N,P recycling
@@ -4363,13 +4363,13 @@ implicit none
   IF(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).NE.0 &
     .AND. RootNonstructElmConc_pvr(ielmc,N,L,NZ).GT.ZERO)THEN
     CCC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmn,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI), &
+      RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI4Physiol), &
       safe_adb(RootNonstructElmConc_pvr(ielmp,N,L,NZ),RootNonstructElmConc_pvr(ielmp,N,L,NZ) &
-        +RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI)))
+        +RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI4Physiol)))
     CNC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmc,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI)))
+      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI4Physiol)))
     CPC=AZMAX1(AMIN1(1.0_r8,safe_adb(RootNonstructElmConc_pvr(ielmc,N,L,NZ), &
-      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI)))
+      RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI4Physiol)))
   ELSE
     CCC=0._r8;CNC=0._r8;CPC=0._r8
   ENDIF

@@ -127,7 +127,7 @@ module NoduleBGCMod
     !     WTNDB,WTNDBN,WTNDBP=bacterial C,N,P mass
     !     CPOLNB,ZPOLNB,PPOLNB=nonstructural C,N,P in bacteria
     !     NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmn),NodulNonstElmConc(ielmp)=nonstructural C,N,P concn in bacteria
-    !     CNKI,CPKI=nonstructural N,P inhibition constant on growth
+    !     CNKI4Physiol,CPKI4Physiol=nonstructural N,P inhibition constant on growth
     !     FCNPF=N,P constraint to bacterial growth and N2 fixation
     !
     IF(CanopyNodulStrutElms_brch(ielmc,NB,NZ).GT.ZERO4Groth_pft(NZ))THEN
@@ -139,10 +139,10 @@ module NoduleBGCMod
     ENDIF
 
     IF(NodulNonstElmConc(ielmc).GT.ZERO)THEN
-      CCC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmn),NodulNonstElmConc(ielmn)+NodulNonstElmConc(ielmc)*CNKI) &
-        ,safe_adb(NodulNonstElmConc(ielmp),NodulNonstElmConc(ielmp)+NodulNonstElmConc(ielmc)*CPKI)))
-      CNC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmc)+NodulNonstElmConc(ielmn)/CNKI)))
-      CPC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmc)+NodulNonstElmConc(ielmp)/CPKI)))
+      CCC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmn),NodulNonstElmConc(ielmn)+NodulNonstElmConc(ielmc)*CNKI4Physiol) &
+        ,safe_adb(NodulNonstElmConc(ielmp),NodulNonstElmConc(ielmp)+NodulNonstElmConc(ielmc)*CPKI4Physiol)))
+      CNC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmc)+NodulNonstElmConc(ielmn)/CNKI4Physiol)))
+      CPC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmc)+NodulNonstElmConc(ielmp)/CPKI4Physiol)))
     ELSE
       CCC=0._r8
       CNC=0._r8
@@ -552,7 +552,7 @@ module NoduleBGCMod
         !     AND TEMPERATURE
         !
         !     NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmn),NodulNonstElmConc(ielmp)=nonstructural C,N,P concn in bacteria
-        !     CNKI,CPKI=nonstructural N,P inhibition constant on growth
+        !     CNKI4Physiol,CPKI4Physiol=nonstructural N,P inhibition constant on growth
         !     FCNPF=N,P constraint to bacterial growth and N2 fixation
         !
         IF(RootNodulStrutElms_rpvr(ielmc,L,NZ).GT.ZERO4Groth_pft(NZ))THEN
@@ -565,10 +565,10 @@ module NoduleBGCMod
 
         IF(NodulNonstElmConc(ielmc).GT.ZERO)THEN
           CCC=AZMAX1(AMIN1(1.0_r8 &
-            ,safe_adb(NodulNonstElmConc(ielmn),NodulNonstElmConc(ielmn)+NodulNonstElmConc(ielmc)*CNKI) &
-            ,safe_adb(NodulNonstElmConc(ielmp),NodulNonstElmConc(ielmp)+NodulNonstElmConc(ielmc)*CPKI)))
-          CNC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmc)+NodulNonstElmConc(ielmn)/CNKI)))
-          CPC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmc)+NodulNonstElmConc(ielmp)/CPKI)))
+            ,safe_adb(NodulNonstElmConc(ielmn),NodulNonstElmConc(ielmn)+NodulNonstElmConc(ielmc)*CNKI4Physiol) &
+            ,safe_adb(NodulNonstElmConc(ielmp),NodulNonstElmConc(ielmp)+NodulNonstElmConc(ielmc)*CPKI4Physiol)))
+          CNC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmc)+NodulNonstElmConc(ielmn)/CNKI4Physiol)))
+          CPC=AZMAX1(AMIN1(1.0_r8,safe_adb(NodulNonstElmConc(ielmc),NodulNonstElmConc(ielmc)+NodulNonstElmConc(ielmp)/CPKI4Physiol)))
         ELSE
           CCC=0._r8
           CNC=0._r8

@@ -290,8 +290,8 @@ module PlantNonstElmDynMod
   D5545: DO N=1,Myco_pft(NZ)
     D5550: DO L=NU,MaxSoilLays4Root_pft(NZ)
       IF(RootNonstructElmConc_pvr(ielmc,N,L,NZ).GT.ZERO)THEN
-        CNL=RootNonstructElmConc_pvr(ielmc,N,L,NZ)/(RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI)
-        CPL=RootNonstructElmConc_pvr(ielmc,N,L,NZ)/(RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI)
+        CNL=RootNonstructElmConc_pvr(ielmc,N,L,NZ)/(RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmn,N,L,NZ)/CNKI4Physiol)
+        CPL=RootNonstructElmConc_pvr(ielmc,N,L,NZ)/(RootNonstructElmConc_pvr(ielmc,N,L,NZ)+RootNonstructElmConc_pvr(ielmp,N,L,NZ)/CPKI4Physiol)
       ELSE
         CNL=0._r8
         CPL=0._r8
@@ -730,8 +730,8 @@ module PlantNonstElmDynMod
     CWTRSV = AZMAX1(StalkRsrvElms_brch(ielmc,NB,NZ)/SapwoodBiomassC_brch(NB,NZ))
     CWTRSN = AZMAX1(StalkRsrvElms_brch(ielmn,NB,NZ)/SapwoodBiomassC_brch(NB,NZ))
     CWTRSP = AZMAX1(StalkRsrvElms_brch(ielmp,NB,NZ)/SapwoodBiomassC_brch(NB,NZ))
-    CNR    = CWTRSV/(CWTRSV+CWTRSN/CNKI)
-    CPR    = CWTRSV/(CWTRSV+CWTRSP/CPKI)
+    CNR    = CWTRSV/(CWTRSV+CWTRSN/CNKI4Physiol)
+    CPR    = CWTRSV/(CWTRSV+CWTRSP/CPKI4Physiol)
   ELSE
     CNR=0._r8
     CPR=0._r8
@@ -753,9 +753,9 @@ module PlantNonstElmDynMod
   ENDDO
   IF(LeafPetoNonstElmConc_brch(ielmc,NB,NZ).GT.ZERO4Groth_pft(NZ))THEN
     CNL=LeafPetoNonstElmConc_brch(ielmc,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmc,NB,NZ) &
-      +LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/CNKI)
+      +LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/CNKI4Physiol)
     CPL=LeafPetoNonstElmConc_brch(ielmc,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmc,NB,NZ) &
-      +LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/CPKI)
+      +LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/CPKI4Physiol)
   ELSE
     CNL = 0._r8
     CPL = 0._r8

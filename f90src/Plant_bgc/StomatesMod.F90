@@ -849,7 +849,7 @@
 !
 !     CCPOLB,CZPOLB,CPPOLB=nonstructural C,N,P concn in branch
 !     RubiscoActivity_brch=N,P feedback inhibition on C3 CO2 fixation
-!     CNKI,CPKI=nonstructural N,P inhibition constant on rubisco
+!     CNKI_rubisco,CPKI_rubisco=nonstructural N,P inhibition constant on rubisco
 !
   IF(LeafPetoNonstElmConc_brch(ielmc,NB,NZ).GT.ZERO)THEN
     CNS=LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmn,NB,NZ)&

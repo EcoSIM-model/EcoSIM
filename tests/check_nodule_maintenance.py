@@ -34,7 +34,7 @@ def main():
     funcs += '\n' + '\n'.join(procedure(plantmath, n) for n in ['is_root_N2fix', 'is_canopy_N2fix'])
     pars = (ROOT / 'f90src/Modelpars/PlantBGCPars.F90').read_text()
     names = ['VMXO','SPNDLK','RmSpecPlant','EN2F','SPNDL','RCCZN','RCCYN','RCCXN','RCCQN',
-             'CNKI','CPKI','CZKM','CPKM','NodulBiomCatInfection','CCNGB','CCNGR','FXRN']
+             'CNKI4Physiol','CPKI4Physiol','CZKM','CPKM','NodulBiomCatInfection','CCNGB','CCNGR','FXRN']
     assignments = '\n'.join(re.search(r'^\s*' + n + r'\s*=.*$', pars, re.M)[0] for n in names)
     declarations = 'real(r8) :: ' + ','.join(n for n in names if n != 'FXRN') + ',FXRN(6)\n'
     fixture = r'''

@@ -33,8 +33,8 @@ module PlantBGCPars
   real(r8) :: FSNK                                !min ratio of branch or mycorrhizae to root for calculating C transfer, [-]
   real(r8) :: FXFS                                !rate constant for remobilization of stalk C,N,P, [h-1]
   real(r8) :: FMYC                                !rate constant for root-mycorrhizal C,N,P exchange, [h-1]
-  real(r8) :: CNKI                                !nonstructural N inhibition constant on growth, [g N, g-1 C]
-  real(r8) :: CPKI                                !nonstructural P inhibition constant on growth, [g P g-1 C]
+  real(r8) :: CNKI4Physiol                        !nonstructural N:C half-saturation for growth, remobilization, etiolation, storage transfer and nodules, [g N, g-1 C]
+  real(r8) :: CPKI4Physiol                        !nonstructural P:C half-saturation for growth, remobilization, etiolation, storage transfer and nodules, [g P g-1 C]
   real(r8) :: RmSpecPlant                         !specific maintenance respiration rate, [g C g-1 N h-1]
   real(r8) :: TurgPSIMin4OrganExtens              !minimum tugor pressure for plant organ expansion,extension, [0.05-0.1 MPa]
   real(r8) :: RCMN                                !minimum stomatal resistance to CO2, [s m-1]
@@ -230,8 +230,8 @@ module PlantBGCPars
   FSNK                        = 0.05_r8
   FXFS                        = 1.0_r8
   FMYC                        = 0.1_r8
-  CNKI                        = 1.0E-01_r8
-  CPKI                        = 1.0E-02_r8
+  CNKI4Physiol                = 1.0E-01_r8
+  CPKI4Physiol                = 1.0E-02_r8
   RmSpecPlant                 = 0.010_r8
   TurgPSIMin4OrganExtens      = 0.1_r8
   RCMN                        = 1.560E+01_r8

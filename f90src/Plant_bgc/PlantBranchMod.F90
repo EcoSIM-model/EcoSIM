@@ -186,7 +186,7 @@ module PlantBranchMod
     !   ON SHOOT NON-STRUCTURAL C:N:P
     !
     !   CCPOLB,CZPOLB,CPPOLB=nonstructural C,N,P concn in branch(g g-1)
-    !   CNKI,CPKI=nonstruct N,P inhibition constant on growth (g N,P g-1 C)
+    !   CNKI4Physiol,CPKI4Physiol=nonstruct N,P inhibition constant on growth (g N,P g-1 C)
     !   RCCC,RCCN,RCCP=remobilization coefficient for C,N,P
     !   RCCZ,RCCY=min,max fractions for shoot C recycling
     !   RCCX,RCCQ=max fractions for shoot N,P recycling
@@ -195,12 +195,12 @@ module PlantBranchMod
     !plant already emerged and has meaningful leaves for the branch
     IF(iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).NE.0 .AND. LeafPetoNonstElmConc_brch(ielmc,NB,NZ).GT.ZERO)THEN
       CCC=AZMAX1(AMIN1(1.0_r8 &
-        ,LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmn,NB,NZ)+LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI) &
-        ,LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmp,NB,NZ)+LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI)))
+        ,LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmn,NB,NZ)+LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI4Physiol) &
+        ,LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmp,NB,NZ)+LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI4Physiol)))
       CNC=AZMAX1(AMIN1(1.0_r8 &
-        ,LeafPetoNonstElmConc_brch(ielmc,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmc,NB,NZ)+LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/CNKI)))
+        ,LeafPetoNonstElmConc_brch(ielmc,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmc,NB,NZ)+LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/CNKI4Physiol)))
       CPC=AZMAX1(AMIN1(1.0_r8 &
-        ,LeafPetoNonstElmConc_brch(ielmc,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmc,NB,NZ)+LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/CPKI)))
+        ,LeafPetoNonstElmConc_brch(ielmc,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmc,NB,NZ)+LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/CPKI4Physiol)))
     ELSE
       CCC=0._r8
       CNC=0._r8
@@ -428,11 +428,11 @@ module PlantBranchMod
   !   ETOLIATION
   !
   !   CCPOLB,CZPOLB,CPPOLB=nonstructural C,N,P concn in branch(g g-1)
-  !   CNKI,CPKI=nonstruct N,P inhibition constant on growth (g N,P g-1 C)
+  !   CNKI4Physiol,CPKI4Physiol=nonstruct N,P inhibition constant on growth (g N,P g-1 C)
   !   ETOL=coefficient for etoliation effects on expansion,extension
   !
-  CCE=AMIN1(safe_adb(LeafPetoNonstElmConc_brch(ielmn,NB,NZ),LeafPetoNonstElmConc_brch(ielmn,NB,NZ)+LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI) &
-    ,safe_adb(LeafPetoNonstElmConc_brch(ielmp,NB,NZ),LeafPetoNonstElmConc_brch(ielmp,NB,NZ)+LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI))
+  CCE=AMIN1(safe_adb(LeafPetoNonstElmConc_brch(ielmn,NB,NZ),LeafPetoNonstElmConc_brch(ielmn,NB,NZ)+LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI4Physiol) &
+    ,safe_adb(LeafPetoNonstElmConc_brch(ielmp,NB,NZ),LeafPetoNonstElmConc_brch(ielmp,NB,NZ)+LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI4Physiol))
 
   EtiolationCoeff = AMAX1(1.0_r8+CCE,1._r8)
   end associate
@@ -3234,13 +3234,13 @@ module PlantBranchMod
   !
   ! CNPG=N,P constraint on growth respiration
   ! CCPOLB,CZPOLB,CPPOLB=nonstructural C,N,P concn in branch(g g-1)
-  ! CNKI,CPKI=nonstruct N,P inhibn constant on growth(g N,P g-1 C)
+  ! CNKI4Physiol,CPKI4Physiol=nonstruct N,P inhibn constant on growth(g N,P g-1 C)
   !
   IF(LeafPetoNonstElmConc_brch(ielmc,NB,NZ).GT.ZERO)THEN
     CNG=LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmn,NB,NZ) &
-      +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI)
+      +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI4Physiol)
     CPG=LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmp,NB,NZ) &
-      +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI)
+      +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI4Physiol)
     CNPG=AMIN1(CNG,CPG)
   ELSE
     CNG=1._r8
@@ -3433,13 +3433,13 @@ module PlantBranchMod
   !
   ! CNPG=N,P constraint on growth respiration
   ! CCPOLB,CZPOLB,CPPOLB=nonstructural C,N,P concn in branch
-  ! CNKI,CPKI=nonstructural N,P inhibition constant on growth
+  ! CNKI4Physiol,CPKI4Physiol=nonstructural N,P inhibition constant on growth
   !
   IF(LeafPetoNonstElmConc_brch(ielmc,NB,NZ).GT.ZERO)THEN
     CNG=LeafPetoNonstElmConc_brch(ielmn,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmn,NB,NZ) &
-      +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI)
+      +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI4Physiol)
     CPG=LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmp,NB,NZ) &
-      +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI) 
+      +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI4Physiol) 
     CNPG=AMIN1(CNG,CPG)
   ELSE
     CNPG=1.0_r8
