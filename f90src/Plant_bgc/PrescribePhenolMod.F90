@@ -18,7 +18,7 @@ module PrescribePhenolMod
   use PlantSiteAPIData, only : plt_site
   use PlantMorphologyAPIData, only : plt_morph
   use PlantEnergyWaterAPIData, only : plt_ew
-  use PlantBGCPars, only: Root2ndTipLen4uptk
+  use PlantBGCPars, only: Root2ndTipLen4uptk, SLA2
   use ClimForcDataType
   use PlantTraitDataType
   use PlantMgmtDataType
@@ -335,15 +335,17 @@ implicit none
 
         !per-PFT leaf and stem areas, and the canopy carbon they imply. The carbon
         !sets the plant water storage capacity in RootWaterUptake (CanopyMassC4H2OStorage)
-        !  leaf + sheath C = leaf area / SLA1, treating SLA1 as a plain specific leaf area;
-        !  in growth SLA1 [m2 gC-1] is scaled by (node mass/OrganMassRef)^SLA2, so this omits that factor
+        !  leaf + sheath C = leaf area x (1+SLA2) / SLA1: the bulk specific leaf area of a leaf
+        !  grown to the reference mass OrganMassRef under the growth rule SLA1*(M/OrganMassRef)^SLA2,
+        !  since A = SLA1*OrganMassRef/(1+SLA2)*(M/OrganMassRef)^(1+SLA2). Prescribed mode has no
+        !  per-leaf mass, so each leaf is assumed to carry OrganMassRef per plant.
         !  sapwood C = stem area x sapwood thickness (2.5 mm, as assumed in
         !             UptakesMod) / specific stalk volume [m3 gC-1]
 
         CanopyLeafArea_pft(NZ,NY,NX)     = tlai_day_pft(NZ,NY,NX)
         CanopyStemSurfArea_pft(NZ,NY,NX) = tsai_day_pft(NZ,NY,NX)
         if(SLA1_pft(NZ,NY,NX).GT.0._r8)then
-          CanopyLeafSheathC_pft(NZ,NY,NX) = CanopyLeafArea_pft(NZ,NY,NX)/SLA1_pft(NZ,NY,NX)
+          CanopyLeafSheathC_pft(NZ,NY,NX) = CanopyLeafArea_pft(NZ,NY,NX)*(1._r8+SLA2)/SLA1_pft(NZ,NY,NX)
         else
           CanopyLeafSheathC_pft(NZ,NY,NX) = 0._r8
         endif

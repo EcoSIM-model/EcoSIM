@@ -14,6 +14,7 @@ module PrescribedLeafBiochemMod
   use PlantPhotosynthesisAPIData, only: plt_photo
   use PlantEnergyWaterAPIData, only: plt_ew
   use StomatesMod, only: PhotosynsDiag
+  use PlantBGCPars, only: SLA2
   implicit none
   private
   public :: PreparePrescribedLeafBiochemistry
@@ -45,7 +46,7 @@ contains
       SnowDepth => plt_ew%SnowDepth, & !input: current snow height [m]
       ZERO => plt_site%ZERO, & !input: numerical height tolerance [m]
       Population => plt_site%PlantPopuLive_pft, & !input: living plants by PFT [plants/cell]
-      SLA => plt_morph%SLA1_pft, & !input: SLA1 leaf area:mass coefficient used as specific leaf area; growth scales it by (node mass/OrganMassRef)^SLA2 [m2 gC-1]
+      SLA => plt_morph%SLA1_pft, & !input: specific leaf area of growth at reference mass OrganMassRef by PFT [m2 gC-1]
       LeafElements => plt_biom%LeafElmntNode_brch, & !output: diagnostic leaf elements by element/node/branch/PFT [g/cell]
       Protein => plt_biom%LeafProteinC_node, & !output: diagnostic protein C by node/branch/PFT [gC/cell]
       NonstructConc => plt_biom%LeafPetoNonstElmConc_brch, & !output: unused SP nutrient feedback by element/branch/PFT [g/gC]
@@ -83,7 +84,8 @@ contains
         BranchAlive(1,NZ)=iTrue
         NodeArea(1,1,NZ)=LeafArea
         LayerArea(:,1,1,NZ)=LeafAreaByLayer
-        if(SLA(NZ)>0._r8)LeafElements(ielmc,1,1,NZ)=LeafArea/SLA(NZ)
+        ! bulk SLA of a leaf grown to OrganMassRef per plant, as in PrescribePhenolMod
+        if(SLA(NZ)>0._r8)LeafElements(ielmc,1,1,NZ)=LeafArea*(1._r8+SLA2)/SLA(NZ)
         Protein(1,1,NZ)=ProteinDensity*LeafArea
         if(Height(NZ)>=SnowDepth-ZERO)then
           do L=1,NumCanopyLayers1
