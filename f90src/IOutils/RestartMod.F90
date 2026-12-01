@@ -139,6 +139,7 @@ implicit none
   integer :: daily_storage_varid
   type(var_desc_t) :: daily_storage_vardesc
   logical :: has_daily_storage
+  logical :: has_seedling_starved
   integer :: senesc_varid
   type(var_desc_t) :: senesc_vardesc
   logical :: has_senesc_snapshot
@@ -1306,6 +1307,30 @@ implicit none
      long_name='Accumulated days to singifying false breakout of plants', units='# d-2', &
      interpinic_flag='skip', data=dat1pr, missing_value=ispval, fill_value=ispval)        
   endif  
+
+  ! Consecutive starved demand hours of a buried seedling axis (failed-emergence test).
+  if(flag=='read')then
+    call ncd_inqvid(ncid,'HoursSeedlingStarved_pft',daily_storage_varid,daily_storage_vardesc,&
+      readvar=has_seedling_starved)
+    datrp_1d=0._r8
+    if(has_seedling_starved)then
+      datpr1 => datrp_1d
+      call restartvar(ncid, flag, varname='HoursSeedlingStarved_pft', dim1name='pft',&
+        long_name='Consecutive starved demand hours of a buried seedling axis', units='h', &
+        interpinic_flag='skip', data=datpr1, missing_value=spval, fill_value=spval)
+    else if(plant_model)then
+      write(iulog,*) 'Restart lacks HoursSeedlingStarved_pft; using zero.'
+    endif
+    call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,HoursSeedlingStarved_pft,datrp_1d,&
+      NumActivePlants=restart_num_plants,IsPlantActive_pft=restart_active_pft)
+  else
+    if(flag=='write')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,HoursSeedlingStarved_pft,datrp_1d,&
+      NumActivePlants=restart_num_plants,IsPlantActive_pft=restart_active_pft)
+    datpr1 => datrp_1d
+    call restartvar(ncid, flag, varname='HoursSeedlingStarved_pft', dim1name='pft',&
+      long_name='Consecutive starved demand hours of a buried seedling axis', units='h', &
+      interpinic_flag='skip', data=datpr1, missing_value=spval, fill_value=spval)
+  endif
 
   if(flag=='read')then
     datpr1 => datrp_1d

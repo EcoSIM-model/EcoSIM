@@ -3438,6 +3438,7 @@ module PlantBranchMod
   real(r8) :: GrowthAxisPot(NumPlantChemElms)     !seedling axis C,N,P growth unlimited by O2, [g d-2 h-1]
   real(r8) :: RCO2Mob4Maint_ulm,RCO2Mob4Maint_ltd !reserve oxidation funding maintenance unltd,ltd by O2, [gC d-2 h-1]
   real(r8) :: PSISeed                             !seed-layer soil water potential without elevation, [MPa]
+  real(r8) :: AxisDemandC                         !seedling axis structural C demand of seed-zone elongation, [gC d-2 h-1]
   integer  :: LSeed                               !soil layer of the seed, [-]
   real(r8) :: RCO2NonstC_brch  
   real(r8) :: RCO2Maint_brch  
@@ -3476,7 +3477,8 @@ module PlantBranchMod
     HypocotTBase_pft          => plt_morph%HypocotTBase_pft          ,& !input  :base seed-zone temperature for axis elongation, [oC]
     HypocotLen2Mass_pft       => plt_morph%HypocotLen2Mass_pft       ,& !input  :hypocotyl length per axis C per plant, [m gC-1]
     PlantPopuLive_pft         => plt_site%PlantPopuLive_pft          ,& !input  :plant population, [d-2]
-    GrainFillDowreg_brch      => plt_photo%GrainFillDowreg_brch       & !input  :down-regulation of C4 photosynthesis, [-]
+    GrainFillDowreg_brch      => plt_photo%GrainFillDowreg_brch      ,& !input  :down-regulation of C4 photosynthesis, [-]
+    HoursSeedlingStarved_pft  => plt_pheno%HoursSeedlingStarved_pft   & !inoput :consecutive starved demand hours of a buried seedling axis, [h]
   )
   !
   ! N,P CONSTRAINT ON GROWTH FROM NON-STRUCTURAL C:N:P
@@ -3569,12 +3571,20 @@ module PlantBranchMod
     call SeedlingAxisGrowth(TKS_vr(LSeed)-TC2K,PSISeed,HypocotElongTT_pft(NZ), &
       HypocotTBase_pft(NZ),PlantPopuLive_pft(NZ),HypocotLen2Mass_pft(NZ),DMSHB,CNSHB,CPSHB, &
       AZMAX1(RCO2X_O2ulm),CanopyNonstElms_brch(ielmn,NB,NZ),CanopyNonstElms_brch(ielmp,NB,NZ), &
-      RgroAxisPot,GrowthAxisPot)
+      RgroAxisPot,GrowthAxisPot,AxisDemandC)
 
     call SeedlingAxisGrowth(TKS_vr(LSeed)-TC2K,PSISeed,HypocotElongTT_pft(NZ), &
       HypocotTBase_pft(NZ),PlantPopuLive_pft(NZ),HypocotLen2Mass_pft(NZ),DMSHB,CNSHB,CPSHB, &
       AZMAX1(RCO2X_O2ld),CanopyNonstElms_brch(ielmn,NB,NZ),CanopyNonstElms_brch(ielmp,NB,NZ), &
-      RgroAxis,GrowthAxis)
+      RgroAxis,GrowthAxis,AxisDemandC)
+    !
+    ! FAILED EMERGENCE: count consecutive hours in which the seed zone allows
+    ! elongation but the realized axis growth meets less than SeedlingStarveFrac
+    ! of that demand (reserve exhausted, or O2-limited). Hours without demand
+    ! (cold or dry seed zone) neither count nor reset. ResetDeadPlant kills the
+    ! seedling after HoursSeedlingStarve2Die such hours.
+    !
+    call UpdateSeedlingStarvation(AxisDemandC,GrowthAxis(ielmc),HoursSeedlingStarved_pft(NZ))
   ELSE
     !
     ! RCO2X_O2ulm,RCO2X_O2ld=reserve oxidation funding maintenance minus maintenance, unltd,ltd by O2
@@ -3715,7 +3725,7 @@ module PlantBranchMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine SeedlingAxisGrowth(TSeedC,PSISeed,ElongTT,TBase,PlantPop,Len2Mass,AxisYield,rNCAxis,rPCAxis, &
-    RespAvail,NonstN,NonstP,RgroAxis,GrowthAxis)
+    RespAvail,NonstN,NonstP,RgroAxis,GrowthAxis,CDemand)
   ! Description:
   ! Sink-driven growth of a buried seedling axis (hypocotyl or mesocotyl) for
   ! one hour. Potential elongation follows seed-zone degree-days above TBase,
@@ -3724,6 +3734,7 @@ module PlantBranchMod
   ! PlantPop*dH/Len2Mass plus growth respiration at yield AxisYield. Growth
   ! respiration cannot exceed RespAvail (reserve oxidation left after
   ! maintenance), and the axis N,P cannot exceed the branch non-structural N,P.
+  ! CDemand is the structural C demand before those supply limits.
   implicit none
   real(r8), intent(in) :: TSeedC                  !seed-layer soil temperature, [oC]
   real(r8), intent(in) :: PSISeed                 !seed-layer soil water potential, [MPa]
@@ -3737,6 +3748,7 @@ module PlantBranchMod
   real(r8), intent(in) :: NonstN,NonstP           !branch non-structural N and P, [g d-2]
   real(r8), intent(out) :: RgroAxis               !axis growth respiration, [gC d-2 h-1]
   real(r8), intent(out) :: GrowthAxis(NumPlantChemElms) !axis structural C,N,P growth, [g d-2 h-1]
+  real(r8), intent(out) :: CDemand                !axis structural C demand before supply and N,P limits, [gC d-2 h-1]
   character(len=*), parameter :: subname='SeedlingAxisGrowth'
   real(r8) :: DegDays     !seed-zone degree-days in this hour, [oC d]
   real(r8) :: fPSI        !seed-zone water factor, [-]
@@ -3746,11 +3758,13 @@ module PlantBranchMod
   call PrintInfo('beg '//subname)
   RgroAxis   = 0._r8
   GrowthAxis = 0._r8
+  CDemand    = 0._r8
   IF(PlantPop.GT.0._r8 .AND. Len2Mass.GT.0._r8 .AND. AxisYield.GT.0._r8 .AND. AxisYield.LT.1._r8)THEN
     DegDays  = AZMAX1(AMIN1(TSeedC,SeedlingTempPlateau)-TBase)/24._r8
     fPSI     = AMIN1(1._r8,AZMAX1((PSISeed-SeedlingPSIBase)/(-SeedlingPSIBase)))
     RespPerC = (1._r8-AxisYield)/AxisYield
-    CStruct  = AMIN1(ElongTT*DegDays*fPSI*PlantPop/Len2Mass,RespAvail/RespPerC)
+    CDemand  = ElongTT*DegDays*fPSI*PlantPop/Len2Mass
+    CStruct  = AMIN1(CDemand,RespAvail/RespPerC)
     IF(rNCAxis.GT.0._r8)CStruct=AMIN1(CStruct,AZMAX1(NonstN)/rNCAxis)
     IF(rPCAxis.GT.0._r8)CStruct=AMIN1(CStruct,AZMAX1(NonstP)/rPCAxis)
     GrowthAxis(ielmc) = CStruct
@@ -3761,6 +3775,29 @@ module PlantBranchMod
   call PrintInfo('end '//subname)
   end subroutine SeedlingAxisGrowth
 
+!----------------------------------------------------------------------------------------------------
+  subroutine UpdateSeedlingStarvation(AxisDemandC,AxisGrowthC,HoursStarved)
+  ! Description:
+  ! Count consecutive starved hours of a buried seedling axis. An hour with
+  ! seed-zone demand counts when realized axis growth is below
+  ! SeedlingStarveFrac of that demand and resets the count otherwise; an hour
+  ! without demand (cold or dry seed zone) leaves the count unchanged.
+  implicit none
+  real(r8), intent(in) :: AxisDemandC     !axis structural C demand of seed-zone elongation, [gC d-2 h-1]
+  real(r8), intent(in) :: AxisGrowthC     !realized axis structural C growth, [gC d-2 h-1]
+  real(r8), intent(inout) :: HoursStarved !consecutive starved demand hours, [h]
+  character(len=*), parameter :: subname='UpdateSeedlingStarvation'
+
+  call PrintInfo('beg '//subname)
+  IF(AxisDemandC.GT.0._r8)THEN
+    IF(AxisGrowthC.LT.SeedlingStarveFrac*AxisDemandC)THEN
+      HoursStarved=HoursStarved+1._r8
+    ELSE
+      HoursStarved=0._r8
+    ENDIF
+  ENDIF
+  call PrintInfo('end '//subname)
+  end subroutine UpdateSeedlingStarvation
 
 !----------------------------------------------------------------------------------------------------
   subroutine GrowLeavesOnBranch(I,J,NZ,NB,FirstGrowthNode,LastGrowthNode,GrowthLeaf,EtiolationCoeff,TurgEff4LeafPetolExpansion,ALLOCL)

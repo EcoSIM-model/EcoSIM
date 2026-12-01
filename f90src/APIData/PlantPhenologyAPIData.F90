@@ -64,6 +64,7 @@ module PlantPhenologyAPIData
   integer,  pointer :: KHiestGroLeafNode_brch(:,:)       => null()  !highest retained absolute node this cycle; growth cap applied separately, [-]
   integer,  pointer :: iPlantPhenolType_pft(:)           => null()  !climate signal for phenological progress: none,   temperature, water stress,[-]
   integer,  pointer :: Days4FalseBreak_pft(:)            => null()  !accumulated days to singifying false break, [day]
+  real(r8), pointer :: HoursSeedlingStarved_pft(:)       => null()  !consecutive starved demand hours of a buried seedling axis, [h]
   integer,  pointer :: iPlantTurnoverPattern_pft(:)      => null()  !phenologically-driven above-ground turnover: all, foliar only, none,[-]
   integer,  pointer :: iPlant2ndGrothPattern_pft(:)       => null() !does the plant express secondary growth, [-]
   integer,  pointer :: isPlantShootAlive_pft(:)           => null()  !flag to detect canopy death,[-]
@@ -172,6 +173,7 @@ contains
   allocate(this%fPCLFW_brch(MaxNumBranches,JP1)); this%fPCLFW_brch=spval
   allocate(this%iPlantPhenolType_pft(JP1));this%iPlantPhenolType_pft=0
   allocate(this%Days4FalseBreak_pft(JP1)); this%Days4FalseBreak_pft = 0
+  allocate(this%HoursSeedlingStarved_pft(JP1)); this%HoursSeedlingStarved_pft = 0._r8
   allocate(this%iEmbryophyteType_pft(JP1)); this%iEmbryophyteType_pft=0
   allocate(this%iPlantPhenolPattern_pft(JP1));this%iPlantPhenolPattern_pft=0
   allocate(this%iPlantTurnoverPattern_pft(JP1));this%iPlantTurnoverPattern_pft=0
@@ -275,6 +277,7 @@ contains
   if(associated(this%KHiestGroLeafNode_brch))deallocate(this%KHiestGroLeafNode_brch);nullify(this%KHiestGroLeafNode_brch)
   if(associated(this%iPlantPhenolType_pft))deallocate(this%iPlantPhenolType_pft);nullify(this%iPlantPhenolType_pft)
   if(associated(this%Days4FalseBreak_pft))deallocate(this%Days4FalseBreak_pft);nullify(this%Days4FalseBreak_pft)
+  if(associated(this%HoursSeedlingStarved_pft))deallocate(this%HoursSeedlingStarved_pft);nullify(this%HoursSeedlingStarved_pft)
   if(associated(this%iPlantTurnoverPattern_pft))deallocate(this%iPlantTurnoverPattern_pft);nullify(this%iPlantTurnoverPattern_pft)
   if(associated(this%iPlant2ndGrothPattern_pft))deallocate(this%iPlant2ndGrothPattern_pft);nullify(this%iPlant2ndGrothPattern_pft)
   if(associated(this%isPlantShootAlive_pft))deallocate(this%isPlantShootAlive_pft);nullify(this%isPlantShootAlive_pft)

@@ -723,6 +723,7 @@ module InitPlantMod
   !
   CanopyLeafAreaMAX_pft(NZ) = 0._R8
   plt_pheno%Days4FalseBreak_pft(NZ)  = 0
+  plt_pheno%HoursSeedlingStarved_pft(NZ) = 0._r8
   plt_pheno%doInitPlant_pft(NZ)      = ifalse
   plt_pheno%isPlantShootAlive_pft(NZ) = iTrue
   plt_pheno%isPlantRootAlive_pft(NZ)  = iTrue

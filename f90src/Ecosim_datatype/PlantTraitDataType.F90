@@ -222,6 +222,7 @@ module PlantTraitDataType
   integer,target,allocatable ::  iPlantDevelopPattern_pft(:,:,:)             !plant growth habit (determinate or indeterminate),[-]  
   integer,target,allocatable ::  iPlantNfixType_pft(:,:,:)                   !N2 fixation type,[-]
   integer,target,allocatable ::  Days4FalseBreak_pft(:,:,:)                  !accumulated days to singifying false break, [day]    
+  real(r8),target,allocatable :: HoursSeedlingStarved_pft(:,:,:)             !consecutive starved demand hours of a buried seedling axis, [h]
   integer,target,allocatable ::  iPlantPhenolType_pft(:,:,:)                 !climate signal for phenological progress none, temperature, water stress,[-]
   integer,target,allocatable ::  iPlantPhotoperiodType_pft(:,:,:)            !photoperiod type (neutral, long day, short day),[-]
   integer,target,allocatable ::  iPlantTurnoverPattern_pft(:,:,:)            !phenologically-driven above-ground turnover (all, foliar only, none),[-]
@@ -443,6 +444,7 @@ contains
   allocate(iPlantNfixType_pft(JP,JY,JX));    iPlantNfixType_pft=0
   allocate(iPlantPhenolType_pft(JP,JY,JX));    iPlantPhenolType_pft=0
   allocate(Days4FalseBreak_pft(JP,JY,JX)); Days4FalseBreak_pft=0
+  allocate(HoursSeedlingStarved_pft(JP,JY,JX)); HoursSeedlingStarved_pft=0._r8
   allocate(iPlantPhotoperiodType_pft(JP,JY,JX));    iPlantPhotoperiodType_pft=0
   allocate(iPlantTurnoverPattern_pft(JP,JY,JX));    iPlantTurnoverPattern_pft=0
   allocate(iPlant2ndGrothPattern_pft(JP,JY,JX)); iPlant2ndGrothPattern_pft=0
@@ -460,6 +462,7 @@ contains
   call destroy(iPlant2ndGrothPattern_pft)
   call destroy(iPlantSnowIntercepType_pft)
   call destroy(Days4FalseBreak_pft)
+  call destroy(HoursSeedlingStarved_pft)
   call destroy(FracLeafShethElmAlloc2Litr)
   call destroy(FracRootElmAllocm)
   call destroy(FracWoodStalkElmAlloc2Litr)

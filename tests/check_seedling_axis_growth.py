@@ -63,13 +63,14 @@ program seedling_axis_test
   implicit none
   real(r8), parameter :: PP=8._r8, SLM=8._r8, Y=0.6_r8, rN=0.05_r8, rP=0.005_r8, RTT=8.e-4_r8, TB=10._r8
   real(r8), parameter :: Big=1.e6_r8
-  real(r8) :: G(3), R, dd15, dd25, h
+  real(r8) :: G(3), R, D, dd15, dd25, h
   integer :: MainBranchNum_pft(1), iPlantCalendar_brch(1,2,1), NZ, NB
   real(r8) :: HypocotHeight_pft(1), SeedDepth_pft(1)
   logical :: active
 
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G)
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G,D)
   call near(G(ielmc),RTT*10._r8/24._r8*PP/SLM,'demand: structural C = degree-days x HYP_RTT x PP/HYP_SLM')
+  call near(D,G(ielmc),'unlimited supply: growth equals the reported demand')
   call near(R,G(ielmc)*(1._r8-Y)/Y,'growth respiration at the axis yield')
   call near(G(ielmn),G(ielmc)*rN,'axis N at tissue N:C')
   call near(G(ielmp),G(ielmc)*rP,'axis P at tissue P:C')
@@ -78,30 +79,33 @@ program seedling_axis_test
   call near(dd15,dd25,'degree-days to 5 cm do not depend on temperature',1.e-6_r8)
   call near(dd15,0.05_r8/RTT,'degree-days to 5 cm = depth / HYP_RTT',1.e-6_r8)
 
-  call SeedlingAxisGrowth(35._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G); h=G(ielmc)
-  call SeedlingAxisGrowth(30._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G)
+  call SeedlingAxisGrowth(35._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G,D); h=G(ielmc)
+  call SeedlingAxisGrowth(30._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G,D)
   call near(h,G(ielmc),'rate flat above the temperature plateau')
-  call SeedlingAxisGrowth(9._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G)
+  call SeedlingAxisGrowth(9._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G,D)
   call near(G(ielmc)+R,0._r8,'no growth below the base temperature')
+  call near(D,0._r8,'no demand below the base temperature')
 
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G); h=G(ielmc)
-  call SeedlingAxisGrowth(20._r8,0.5_r8*SeedlingPSIBase,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G)
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G,D); h=G(ielmc)
+  call SeedlingAxisGrowth(20._r8,0.5_r8*SeedlingPSIBase,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G,D)
   call near(G(ielmc),0.5_r8*h,'half rate halfway to the base water potential')
-  call SeedlingAxisGrowth(20._r8,1.2_r8*SeedlingPSIBase,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G)
+  call SeedlingAxisGrowth(20._r8,1.2_r8*SeedlingPSIBase,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G,D)
   call near(G(ielmc),0._r8,'no growth below the base water potential')
 
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G); h=G(ielmc)
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,1.e3_r8,Big,Big,R,G)
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,R,G,D); h=G(ielmc)
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,1.e3_r8,Big,Big,R,G,D)
   call near(G(ielmc),h,'rate independent of the size of the supply when not limiting')
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,1.e-4_r8,Big,Big,R,G)
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,1.e-4_r8,Big,Big,R,G,D)
   call near(R,1.e-4_r8,'supply-limited: growth respiration equals the available oxidation')
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,1.e-6_r8,Big,R,G)
+  call near(D,RTT*10._r8/24._r8*PP/SLM,'demand is reported before the supply limit')
+  call check(G(ielmc)<D,'supply-limited growth falls below the demand')
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,1.e-6_r8,Big,R,G,D)
   call near(G(ielmn),1.e-6_r8,'N-limited: axis N equals the non-structural N')
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,1.e-8_r8,R,G)
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,1.e-8_r8,R,G,D)
   call near(G(ielmp),1.e-8_r8,'P-limited: axis P equals the non-structural P')
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,0._r8,Big,Big,R,G)
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,PP,SLM,Y,rN,rP,0._r8,Big,Big,R,G,D)
   call near(G(ielmc)+R,0._r8,'no growth when maintenance takes all the oxidation')
-  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,0._r8,SLM,Y,rN,rP,Big,Big,Big,R,G)
+  call SeedlingAxisGrowth(20._r8,0._r8,RTT,TB,0._r8,SLM,Y,rN,rP,Big,Big,Big,R,G,D)
   call near(G(ielmc)+R,0._r8,'no growth without live plants')
 
   NZ=1; MainBranchNum_pft=1; SeedDepth_pft=0.04_r8
@@ -123,11 +127,11 @@ contains
   ! Description:
   ! Degree-days above TB to grow a 5 cm axis at constant temperature T.
   real(r8), intent(in) :: T
-  real(r8) :: H, RR, GG(3)
+  real(r8) :: H, RR, DD, GG(3)
   integer :: n
   H=0._r8; n=0
   do while(H<0.05_r8)
-    call SeedlingAxisGrowth(T,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,RR,GG)
+    call SeedlingAxisGrowth(T,0._r8,RTT,TB,PP,SLM,Y,rN,rP,Big,Big,Big,RR,GG,DD)
     H=H+SLM*GG(ielmc)/PP; n=n+1
   enddo
   degdays=(T-TB)/24._r8*real(n,r8)-(H-0.05_r8)/RTT

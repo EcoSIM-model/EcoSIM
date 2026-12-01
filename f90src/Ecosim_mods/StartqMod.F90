@@ -581,6 +581,7 @@ module StartqMod
   CanopyHeightLive_pft(NZ,NY,NX)            = 0._r8
   Cytokinin2ndConc_rpvr(:,:,:,NZ,NY,NX)     = 0._r8
   Days4FalseBreak_pft(NZ,NY,NX)             = 0
+  HoursSeedlingStarved_pft(NZ,NY,NX)        = 0._r8
   RootSingleVesselRstAxial_pft(NZ,NY,NX)    = AlphaVesselAxialResist_pft(NZ,NY,NX)*Rax_ref*(1.e-6_r8/RootVesselRadius_pft(NZ,NY,NX))**4
   RootSingleVesselArea_pft(NZ,NY,NX)        = PICON*RootVesselRadius_pft(NZ,NY,NX)**2
   NumVessels                                = 0.2_r8*PICON*Root2ndMaxRadius_pft(ipltroot,NZ,NY,NX)**2/RootSingleVesselArea_pft(NZ,NY,NX)

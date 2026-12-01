@@ -17,6 +17,7 @@ module LitterFallMod
   use PlantBGCRatesAPIData, only : plt_bgcr
   use PlantRootBGCAPIData, only : plt_rbgc
   use PlantMathFuncMod
+  use abortutils, only : iulog
 implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
@@ -34,7 +35,9 @@ implicit none
 
   character(len=*), parameter :: subname='ResetDeadPlant'
   integer :: NumDeadBranches
+  integer :: LShootLitr     !soil layer receiving dead-branch shoot litter: 0 surface, seed layer for a buried seedling, [-]
   logical :: emerge_check,harvst_check,reset_check
+  logical :: seedfail_check !buried seedling failed to emerge after its axis starved, [-]
 
 !     begin_execution
   associate(                                                       &
@@ -44,7 +47,14 @@ implicit none
     iPlantCalendar_brch     => plt_pheno%iPlantCalendar_brch      ,& !input  :plant growth stage, [-]
     iPlantPhenolPattern_pft => plt_pheno%iPlantPhenolPattern_pft  ,& !input  :plant growth habit: annual or perennial,[-]
     iYearCurrent            => plt_site%iYearCurrent              ,& !input  :current year,[-]
-    iYearPlantHarvest_pft   => plt_distb%iYearPlantHarvest_pft     & !input  :year of harvest,[-]
+    iYearPlantHarvest_pft   => plt_distb%iYearPlantHarvest_pft    ,& !input  :year of harvest,[-]
+    NGTopRootLayer_pft      => plt_morph%NGTopRootLayer_pft       ,& !input  :soil layer at planting depth, [-]
+    isPlantBranchAlive_brch => plt_pheno%isPlantBranchAlive_brch  ,& !input  :flag to detect branch death, [-]
+    NumOfBranches_pft       => plt_morph%NumOfBranches_pft        ,& !input  :number of branches,[-]
+    doInitPlant_pft         => plt_pheno%doInitPlant_pft          ,& !input  :PFT initialization flag:0=no,1=yes,[-]
+    HypocotHeight_pft       => plt_morph%HypocotHeight_pft        ,& !input  :hypocotyl height above the seed, [m]
+    SeedDepth_pft           => plt_morph%SeedDepth_pft            ,& !input  :seeding depth, [m]
+    HoursSeedlingStarved_pft=> plt_pheno%HoursSeedlingStarved_pft  & !input  :consecutive starved demand hours of a buried seedling axis, [h]
   )
   call PrintInfo('beg '//subname)
   !
@@ -75,6 +85,20 @@ implicit none
   harvst_check = (yearIJ%I.GE.iDayPlantHarvest_pft(NZ) .AND. iYearCurrent.GE.iYearPlantHarvest_pft(NZ))
   emerge_check = yearIJ%J.EQ.INT(SolarNoonHour_col) .AND. iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).GT.0
   reset_check  = emerge_check .AND. (iPlantPhenolPattern_pft(NZ).EQ.iplt_perennial .OR. harvst_check)
+  !
+  ! FAILED EMERGENCE: a buried seedling dies when its axis has starved for
+  ! HoursSeedlingStarve2Die demand hours, or when its main branch has already
+  ! died before emergence (e.g. unpaid maintenance in a perennial). Its whole
+  ! plant goes to litter through the same path as a terminated plant, with the
+  ! buried shoot litter placed in the seed layer.
+  !
+  seedfail_check = SeedlingEmergenceFailed(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ), &
+    isPlantBranchAlive_brch(MainBranchNum_pft(NZ),NZ),NumOfBranches_pft(NZ),doInitPlant_pft(NZ), &
+    HypocotHeight_pft(NZ),SeedDepth_pft(NZ),HoursSeedlingStarved_pft(NZ))
+  IF(seedfail_check)call KillFailedSeedling(yearIJ,NZ)
+  reset_check = reset_check .OR. seedfail_check
+  LShootLitr  = 0
+  IF(seedfail_check)LShootLitr=NGTopRootLayer_pft(NZ)
 
   IF(reset_check)THEN
     
@@ -82,7 +106,7 @@ implicit none
     !
     !     RESET PHENOLOGY AND GROWTH STAGE OF DEAD BRANCHES
     !
-    call LiterFallDeadBranches(yearIJ%I,yearIJ%J,NZ,NumDeadBranches)
+    call LiterFallDeadBranches(yearIJ%I,yearIJ%J,NZ,LShootLitr,NumDeadBranches)
     !
     call SetDeadPlant(yearIJ,NZ,NumDeadBranches)
     !
@@ -98,6 +122,76 @@ implicit none
   call PrintInfo('end '//subname)
   end associate
   end subroutine ResetDeadPlant
+
+!----------------------------------------------------------------------------------------------------
+  subroutine KillFailedSeedling(yearIJ,NZ)
+  ! Description:
+  ! Kill a buried seedling that failed to emerge because its axis starved
+  ! (HoursSeedlingStarved_pft reached HoursSeedlingStarve2Die). All branches
+  ! are marked dead and the planting is terminated today, as for a tillage
+  ! kill, so ResetDeadPlant sends shoot, root and storage to litter, the PFT
+  ! stays inactive until its next planting, and it does not reseed.
+  implicit none
+  type(yearIJ_type), intent(in) :: yearIJ !day and hour of the year, [-]
+  integer, intent(in) :: NZ               !PFT index, [-]
+  character(len=*), parameter :: subname='KillFailedSeedling'
+  integer :: NB
+
+  call PrintInfo('beg '//subname)
+  associate(                                                       &
+    iYearCurrent            => plt_site%iYearCurrent              ,& !input  :current year,[-]
+    iDayPlanting_pft        => plt_distb%iDayPlanting_pft         ,& !input  :day of planting,[-]
+    NumOfBranches_pft       => plt_morph%NumOfBranches_pft        ,& !input  :number of branches,[-]
+    HypocotHeight_pft       => plt_morph%HypocotHeight_pft        ,& !input  :hypocotyl height above the seed, [m]
+    SeedDepth_pft           => plt_morph%SeedDepth_pft            ,& !input  :seeding depth, [m]
+    isPlantBranchAlive_brch => plt_pheno%isPlantBranchAlive_brch  ,& !output :flag to detect branch death, [-]
+    jHarvstType_pft         => plt_distb%jHarvstType_pft          ,& !output :flag for stand replacing disturbance,[-]
+    iDayPlantHarvest_pft    => plt_distb%iDayPlantHarvest_pft     ,& !output :day of harvest,[-]
+    iYearPlantHarvest_pft   => plt_distb%iYearPlantHarvest_pft    ,& !output :year of harvest,[-]
+    IsPlantActive_pft       => plt_pheno%IsPlantActive_pft        ,& !output :flag for living pft, [-]
+    HoursSeedlingStarved_pft=> plt_pheno%HoursSeedlingStarved_pft  & !inoput :consecutive starved demand hours of a buried seedling axis, [h]
+  )
+  write(iulog,'(A,I3,A,I5,A,I4,A,I4,A,F7.4,A,F7.4,A)')' Failed emergence: PFT',NZ,' year',iYearCurrent, &
+    ' day',yearIJ%I,' (planted day',iDayPlanting_pft(NZ),'); hypocotyl',HypocotHeight_pft(NZ), &
+    ' m of seed depth',SeedDepth_pft(NZ),' m; seedling killed to litter'
+  DO NB=1,NumOfBranches_pft(NZ)
+    isPlantBranchAlive_brch(NB,NZ)=iFalse
+  ENDDO
+  jHarvstType_pft(NZ)          = jharvtyp_terminate
+  iDayPlantHarvest_pft(NZ)     = yearIJ%I
+  iYearPlantHarvest_pft(NZ)    = iYearCurrent
+  HoursSeedlingStarved_pft(NZ) = 0._r8
+  ! Deactivate now: set_plant_flags only updates activity in the first hour of a day.
+  IsPlantActive_pft(NZ)        = iFalse
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine KillFailedSeedling
+
+!----------------------------------------------------------------------------------------------------
+  logical function SeedlingEmergenceFailed(iDayEmerge,iMainAlive,NumBranches,iInitPlant, &
+    HypocotHeight,SeedDepth,HoursStarved)
+  ! Description:
+  ! True for a started, still-buried seedling (main branch unemerged, hypocotyl
+  ! at or below the seed depth) that has either starved for
+  ! HoursSeedlingStarve2Die demand hours or lost its main branch. A plant not
+  ! yet germinated (no branch), a dormant seed awaiting re-initialization and a
+  ! resprout keeping its established height are excluded.
+  implicit none
+  integer,  intent(in) :: iDayEmerge    !emergence day of the main branch, 0 = unemerged, [-]
+  integer,  intent(in) :: iMainAlive    !main branch living flag, iTrue/iFalse, [-]
+  integer,  intent(in) :: NumBranches   !number of branches, [-]
+  integer,  intent(in) :: iInitPlant    !PFT initialization flag, itrue = awaiting initialization, [-]
+  real(r8), intent(in) :: HypocotHeight !hypocotyl height above the seed, [m]
+  real(r8), intent(in) :: SeedDepth     !seeding depth, [m]
+  real(r8), intent(in) :: HoursStarved  !consecutive starved demand hours of the seedling axis, [h]
+  character(len=*), parameter :: subname='SeedlingEmergenceFailed'
+
+  call PrintInfo('beg '//subname)
+  SeedlingEmergenceFailed = iDayEmerge.EQ.0 .AND. NumBranches.GE.1 .AND. iInitPlant.EQ.ifalse &
+    .AND. HypocotHeight.LE.SeedDepth &
+    .AND. (HoursStarved.GE.HoursSeedlingStarve2Die .OR. iMainAlive.EQ.iFalse)
+  call PrintInfo('end '//subname)
+  end function SeedlingEmergenceFailed
 
 !----------------------------------------------------------------------------------------------------
   subroutine ReSeedPlants(yearIJ,NP)
@@ -665,9 +759,10 @@ implicit none
   end subroutine LiterFallDeadRoots
 
 !----------------------------------------------------------------------------------------------------
-  subroutine LiterFallDeadBranches(I,J,NZ,NumDeadBranches)
+  subroutine LiterFallDeadBranches(I,J,NZ,LShootLitr,NumDeadBranches)
   implicit none
   integer, intent(in) :: I,J,NZ
+  integer, intent(in) :: LShootLitr  !soil layer receiving the shoot litter: 0 surface, seed layer for a buried seedling, [-]
   integer, intent(inout) :: NumDeadBranches
   character(len=*), parameter :: subname='LiterFallDeadBranches'
   real(r8) :: dDeadE,dFall
@@ -779,12 +874,12 @@ implicit none
       !
       D6405: DO M=1,jsken
         DO NE=1,NumPlantChemElms        
-          LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ) &
+          LitrfallElms_pvr(NE,M,k_fine_comp,LShootLitr,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,LShootLitr,NZ) &
             +PlantElmAllocMat4Litr(NE,inonstruct,M,NZ)*CanopyNodulNonstElms_brch(NE,NB,NZ) &
             +PlantElmAllocMat4Litr(NE,ifoliar,M,NZ)*(LeafStrutElms_brch(NE,NB,NZ)*FracLeafShethElmAlloc2Litr(NE,k_fine_comp)+CanopyNodulStrutElms_brch(NE,NB,NZ)) &
             +PlantElmAllocMat4Litr(NE,inonfoliar,M,NZ)*(PetolShethStrutElms_brch(NE,NB,NZ)*FracPetolShethAlloc2Litr(NE,k_fine_comp)+HuskStrutElms_brch(NE,NB,NZ)+EarStrutElms_brch(NE,NB,NZ))
 
-          LitrfallElms_pvr(NE,M,k_woody_comp,0,NZ)=LitrfallElms_pvr(NE,M,k_woody_comp,0,NZ) &
+          LitrfallElms_pvr(NE,M,k_woody_comp,LShootLitr,NZ)=LitrfallElms_pvr(NE,M,k_woody_comp,LShootLitr,NZ) &
             +PlantElmAllocMat4Litr(NE,icwood,M,NZ)*(LeafStrutElms_brch(NE,NB,NZ)*FracLeafShethElmAlloc2Litr(NE,k_woody_comp)+PetolShethStrutElms_brch(NE,NB,NZ)*FracPetolShethAlloc2Litr(NE,k_woody_comp))
 
           IF(iPlantPhenolPattern_pft(NZ).EQ.iplt_annual.AND.iPlantPhenolType_pft(NZ).NE.iphenotyp_evgreen)THEN
@@ -793,13 +888,13 @@ implicit none
             SSXfer2ShootElms_pft(NE,NZ)  = SSXfer2ShootElms_pft(NE,NZ)+dFall
             SeasonalNonstElms_pft(NE,NZ)=SeasonalNonstElms_pft(NE,NZ)+dfall
           ELSE
-            LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ) &
+            LitrfallElms_pvr(NE,M,k_fine_comp,LShootLitr,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,LShootLitr,NZ) &
               +PlantElmAllocMat4Litr(NE,inonfoliar,M,NZ)*GrainStrutElms_brch(NE,NB,NZ)
           ENDIF
           !
           !terminate all-aboveground or plant is not tree
           IF(iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. .not.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))THEN
-            LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ) &
+            LitrfallElms_pvr(NE,M,k_fine_comp,LShootLitr,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,LShootLitr,NZ) &
               +PlantElmAllocMat4Litr(NE,istalk,M,NZ)*StalkStrutElms_brch(NE,NB,NZ)
           ELSE
             !standing dead
@@ -826,7 +921,7 @@ implicit none
       IF(iHarvstType_pft(NZ).NE.iharvtyp_grazing .AND. iHarvstType_pft(NZ).NE.iharvtyp_herbivo)THEN
         D6406: DO M=1,jsken
           DO NE=1,NumPlantChemElms
-            LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ) &
+            LitrfallElms_pvr(NE,M,k_fine_comp,LShootLitr,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,LShootLitr,NZ) &
               +PlantElmAllocMat4Litr(NE,inonstruct,M,NZ)*StalkRsrvElms_brch(NE,NB,NZ)
           ENDDO    
         ENDDO D6406
