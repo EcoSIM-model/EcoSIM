@@ -93,6 +93,7 @@ module PlantBranchMod
   real(r8) :: CNLFB
   real(r8) :: CPLFB  
   real(r8) :: CNSHB,CPSHB,arr(12)
+  real(r8) :: GrowthAxis(NumPlantChemElms) !sink-driven seedling axis C,N,P growth, [g d-2 h-1]
   real(r8) :: RCCE(NumPlantChemElms)
   character(len=32)::header
 ! begin_execution
@@ -154,7 +155,7 @@ module PlantBranchMod
     !
     call UpdatePhotosynthates(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX &
       ,CNLFX,CPLFX,ShootStructE_brch(ielmn),TFN5,WaterStress4Groth,Stomata_Stress,TurgEff4CanopyResp &
-      ,CH2O3,CH2O4,CNPG,RMxess_brch,RNonstC4Groth_brch)
+      ,CH2O3,CH2O4,CNPG,RMxess_brch,RNonstC4Groth_brch,DMSHB,CNSHB,CPSHB,GrowthAxis)
     !
     !   TRANSFER OF C4 FIXATION PRODUCTS FROM NON-STRUCTURAL POOLS
     !   IN MESOPHYLL TO THOSE IN BUNDLE SHEATH, DECARBOXYLATION
@@ -168,6 +169,7 @@ module PlantBranchMod
     ENDIF
     !
     canopy_growth_pft(NZ) = canopy_growth_pft(NZ)+RNonstC4Groth_brch
+    IF(GrowthAxis(ielmc).GT.0.0_r8)canopy_growth_pft(NZ)=canopy_growth_pft(NZ)+GrowthAxis(ielmc)/DMSHB
     !
     call BranchBiomAllocate(I,J,NB,NZ,PART,RNonstC4Groth_brch,&
       DMLFB,DMSHB,CNLFB,CPLFB,CNSHB,CPSHB,ZPLFD,CNPG,Growth_brch,EtiolationCoeff)
@@ -176,13 +178,13 @@ module PlantBranchMod
     !
     !     DISTRIBUTE SHEATH OR PetolSheth GROWTH AMONG CURRENTLY GROWING NODES
     !
-    !     Before the hypocotyl clears the seed depth, the main-branch
-    !     petiole/sheath share is the elongating basal axis (hypocotyl or
-    !     mesocotyl): it is stored at node 0 and adds no petiole length.
+    !     Before the hypocotyl clears the seed depth, the main branch grows no
+    !     sheath (CalcPartitionCoeff); its basal axis (hypocotyl or mesocotyl)
+    !     grows from its own sink-driven C draw (SeedlingAxisGrowth), stored at
+    !     node 0 with no petiole length. A resprout is outside this gate.
     !
-    IF(NB.EQ.MainBranchNum_pft(NZ) .AND. iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).EQ.0 &
-      .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ))THEN
-      call GrowHypocotylAxis(NZ,NB,Growth_brch(:,ibrch_petole))
+    IF(SeedlingAxisActive(NZ,NB))THEN
+      call GrowHypocotylAxis(NZ,NB,GrowthAxis)
     ELSE
       CALL GrowPetolShethOnBranch(yearIJ,NZ,NB,LeafFirst,LeafLast,Growth_brch(:,ibrch_petole),EtiolationCoeff,TurgEff4LeafPetolExpansion,ALLOCL)
     ENDIF
@@ -672,6 +674,12 @@ module PlantBranchMod
   IF(iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).EQ.0)THEN
     PART(ibrch_leaf)   = PART1
     PART(ibrch_petole) = PART2
+    ! While the seedling axis draws its own C (SeedlingAxisGrowth), the main
+    ! branch grows no sheath: its petiole/sheath share goes to the folded leaves.
+    IF(SeedlingAxisActive(NZ,NB))THEN
+      PART(ibrch_leaf)   = PART1+PART2
+      PART(ibrch_petole) = 0._r8
+    ENDIF
     !
     !     IF BEFORE ANTHESIS
     !
@@ -894,7 +902,7 @@ module PlantBranchMod
 !----------------------------------------------------------------------------------------------------
   subroutine UpdatePhotosynthates(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX,CNLFX,CPLFX,&
     ShootStructN_brch,TFN5,WaterStress4Groth,Stomata_Stress,TurgEff4CanopyResp,CH2O3,CH2O4,CNPG,&
-    RMxess_brch,RNonstC4Groth_brch)
+    RMxess_brch,RNonstC4Groth_brch,DMSHB,CNSHB,CPSHB,GrowthAxis)
   implicit none
   integer, intent(in) :: I,J,NB,NZ
   real(r8), intent(in) :: TFN6_vr(JZ1)
@@ -911,6 +919,9 @@ module PlantBranchMod
   REAL(R8), INTENT(OUT) :: CNPG
   real(r8), intent(out) :: RMxess_brch                 !excess maintenance respiration, drives remobilization & senescence
   real(r8), intent(out) :: RNonstC4Groth_brch          !nonstructural C for growth, [gC d-2 h-1]
+  real(r8), intent(in) :: DMSHB                        !axis structural C per non-structural C consumed before emergence, [gC gC-1]
+  real(r8), intent(in) :: CNSHB,CPSHB                  !axis N:C and P:C before emergence, [g g-1]
+  real(r8), intent(out) :: GrowthAxis(NumPlantChemElms) !sink-driven seedling axis C,N,P growth, [g d-2 h-1]
 
   character(len=*), parameter :: subname='UpdatePhotosynthates'
   real(r8) :: CH2O,CO2F        !CO2 fixation due to photosynthesis
@@ -930,6 +941,7 @@ module PlantBranchMod
 ! FDBK=N,P feedback inhibition on C3 CO2 fixation
 !
 
+  GrowthAxis=0._r8
   IF(iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).NE.0)THEN
     !  
     call ComputeGPP(I,J,NB,NZ,WaterStress4Groth,Stomata_Stress,CH2O3,CH2O4,CH2O,CO2F,CH2OClmt,CH2OLlmt)
@@ -949,8 +961,9 @@ module PlantBranchMod
     CH2O  = 0._r8
     CH2O3 = 0._r8
     CH2O4 = 0._r8    
-    call ComputRAutoB4Emergence(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX,CNLFX,CPLFX,ShootStructN_brch,&
-      WaterStress4Groth,TurgEff4CanopyResp,CanopyNonstElm4Gros,CNPG,RMxess_brch,RNonstC4Groth_brch)
+    call ComputeRAutoB4Emergence(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX,CNLFX,CPLFX,ShootStructN_brch,&
+      WaterStress4Groth,TurgEff4CanopyResp,CanopyNonstElm4Gros,CNPG,RMxess_brch,RNonstC4Groth_brch,&
+      DMSHB,CNSHB,CPSHB,GrowthAxis)
   ENDIF
 
   !   REMOVE C,N,P USED IN MAINTENANCE + GROWTH REPIRATION AND GROWTH
@@ -3391,12 +3404,19 @@ module PlantBranchMod
   end subroutine ComputRAutoAfEmergence
 
 !----------------------------------------------------------------------------------------------------
-  subroutine ComputRAutoB4Emergence(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX,&
+  subroutine ComputeRAutoB4Emergence(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX,&
     CNLFX,CPLFX,ShootStructN_brch,WaterStress4Groth,TurgEff4CanopyResp,CanopyNonstElm4Gros,CNPG,&
-    RMxess_brch,RNonstC4Groth_brch)
+    RMxess_brch,RNonstC4Groth_brch,DMSHB,CNSHB,CPSHB,GrowthAxis)
   ! Description:
   ! Fund pre-emergence branch maintenance from potential carbon mobilization,
   ! retaining oxygen limitation and applying nutrient constraints only to growth.
+  ! For a buried seedling axis (SeedlingAxisActive), reserve oxidation is free
+  ! of canopy water stress and pays maintenance first; the axis then draws the
+  ! C its seed-zone thermal and hydrothermal elongation needs
+  ! (SeedlingAxisGrowth), and the other organs grow from the water-stressed
+  ! oxidation left after both. The axis is computed without and with O2
+  ! limitation for the potential and realized respiration. Outside that gate, including a resprout, the routine
+  ! is unchanged and GrowthAxis is zero.
   implicit none
   integer, intent(in) :: I,J,NB,NZ
   real(r8),intent(in) :: TFN6_vr(JZ1)
@@ -3409,14 +3429,23 @@ module PlantBranchMod
   real(r8), INTENT(OUT) :: CNPG
   real(r8), intent(out) :: RMxess_brch
   real(r8), intent(out) :: RNonstC4Groth_brch    !nonstrucal C to drive structural biomass growth
+  real(r8), intent(in) :: DMSHB                   !axis structural C per non-structural C consumed, [gC gC-1]
+  real(r8), intent(in) :: CNSHB,CPSHB             !axis N:C and P:C, [g g-1]
+  real(r8), intent(out) :: GrowthAxis(NumPlantChemElms) !sink-driven seedling axis C,N,P growth, [g d-2 h-1]
+  character(len=*), parameter :: subname='ComputeRAutoB4Emergence'  
+  real(r8) :: RgroAxis                            !seedling axis growth respiration, [gC d-2 h-1]
+  real(r8) :: RgroAxisPot                         !seedling axis growth respiration unlimited by O2, [gC d-2 h-1]
+  real(r8) :: GrowthAxisPot(NumPlantChemElms)     !seedling axis C,N,P growth unlimited by O2, [g d-2 h-1]
+  real(r8) :: RCO2Mob4Maint_ulm,RCO2Mob4Maint_ltd !reserve oxidation funding maintenance unltd,ltd by O2, [gC d-2 h-1]
+  real(r8) :: PSISeed                             !seed-layer soil water potential without elevation, [MPa]
+  integer  :: LSeed                               !soil layer of the seed, [-]
   real(r8) :: RCO2NonstC_brch  
   real(r8) :: RCO2Maint_brch  
   real(r8) :: RCO2NonstC4Nassim_brch
-
-  character(len=*), parameter :: subname='ComputRAutoB4Emergence'
+  
   real(r8) :: ZPOOLB,ZADDBM,CGROSM
   real(r8) :: RCO2NonstC4NassimOUltd                !O2 unlimited respiration for N assimilation
-  real(r8) :: FNP,RFN1,RFP1
+  real(r8) :: FNP,FNPPot,RFN1,RFP1
   real(r8) :: PPOOLB
   real(r8) :: RCO2X_O2ld,RCO2Y
   real(r8) :: RgroCO2_ltd   !oxygen & nutrient-limited growth respiration
@@ -3440,8 +3469,15 @@ module PlantBranchMod
     RootCO2Autor_pvr          => plt_rbgc%RootCO2Autor_pvr           ,& !input  :root respiration constrained by O2, [g d-2 h-1]
     ZERO                      => plt_site%ZERO                       ,& !input  :threshold zero for numerical stability, [-]
     NGTopRootLayer_pft        => plt_morph%NGTopRootLayer_pft        ,& !input  :soil layer at planting depth, [-]
+    TKS_vr                    => plt_ew%TKS_vr                       ,& !input  :soil temperature by layer, [K]
+    ElvAdjstedSoilH2OPSIMPa_vr => plt_ew%ElvAdjstedSoilH2OPSIMPa_vr  ,& !input  :elevation-adjusted soil water potential by layer, [MPa]
+    ALT                       => plt_site%ALT                        ,& !input  :altitude of the grid cell, [m]
+    HypocotElongTT_pft        => plt_morph%HypocotElongTT_pft        ,& !input  :seedling axis elongation per seed-zone degree-day, [m (oC d)-1]
+    HypocotTBase_pft          => plt_morph%HypocotTBase_pft          ,& !input  :base seed-zone temperature for axis elongation, [oC]
+    HypocotLen2Mass_pft       => plt_morph%HypocotLen2Mass_pft       ,& !input  :hypocotyl length per axis C per plant, [m gC-1]
+    PlantPopuLive_pft         => plt_site%PlantPopuLive_pft          ,& !input  :plant population, [d-2]
     GrainFillDowreg_brch      => plt_photo%GrainFillDowreg_brch       & !input  :down-regulation of C4 photosynthesis, [-]
-  )  
+  )
   !
   ! N,P CONSTRAINT ON GROWTH FROM NON-STRUCTURAL C:N:P
   !
@@ -3501,12 +3537,56 @@ module PlantBranchMod
   ! TurgEff4CanopyResp=expansion,extension function of canopy water potential
   ! RMxess_Ulm,RMxess_brch=excess maintenance respiration unltd,ltd by O2
   !
-  RCO2X_O2ulm = RCO2NonstC_O2ulm-RCO2Maint_brch
-  RCO2X_O2ld  = RCO2NonstC_brch-RCO2Maint_brch
-  RCO2YM      = AZMAX1(RCO2X_O2ulm)*TurgEff4CanopyResp*CNPG
-  RCO2Y       = AZMAX1(RCO2X_O2ld)*TurgEff4CanopyResp*CNPG
+  ! SINK-DRIVEN SEEDLING AXIS: a buried seedling oxidizes its reserves without
+  ! the canopy water stress (seed-zone water acts in the axis demand). One
+  ! maintenance-first budget: maintenance is paid from that oxidation, the axis
+  ! takes the growth respiration its elongation needs from what is left, and
+  ! the other organs grow from the water-stressed oxidation left after both.
+  ! The axis is evaluated without (potential) and with (realized) O2 limitation.
+  !
+  ! RCO2Mob4Maint_ulm,RCO2Mob4Maint_ltd=reserve oxidation funding maintenance unltd,ltd by O2
+  ! RgroAxisPot,GrowthAxisPot=axis growth respiration, growth unltd by O2
+  ! RgroAxis,GrowthAxis=axis growth respiration, growth ltd by O2
+  !
+  RCO2Mob4Maint_ulm = RCO2NonstC_O2ulm
+  RCO2Mob4Maint_ltd = RCO2NonstC_brch
+  RgroAxisPot       = 0._r8
+  RgroAxis          = 0._r8
+  GrowthAxisPot     = 0._r8
+  GrowthAxis        = 0._r8
+  IF(SeedlingAxisActive(NZ,NB))THEN
+    !compute respiration for axial growth
+    LSeed             = NGTopRootLayer_pft(NZ)
+    RCO2Mob4Maint_ulm = AZMAX1(CanopyNonstElms_brch(ielmc,NB,NZ))*MIN(1._r8,AZMAX1(VMXC*fTgrowRootP_vr(LSeed,NZ))) &
+      *GrainFillDowreg_brch(NB,NZ)
+    RCO2Mob4Maint_ltd = RCO2Mob4Maint_ulm*RAutoRootO2Limter_rpvr(ipltroot,LSeed,NZ)
+    !remove elevation dependence, as for root water uptake
+    PSISeed = ElvAdjstedSoilH2OPSIMPa_vr(LSeed)-mGravAccelerat*ALT
+
+    RCO2X_O2ulm = RCO2Mob4Maint_ulm-RCO2Maint_brch
+    RCO2X_O2ld  = RCO2Mob4Maint_ltd-RCO2Maint_brch
+
+    call SeedlingAxisGrowth(TKS_vr(LSeed)-TC2K,PSISeed,HypocotElongTT_pft(NZ), &
+      HypocotTBase_pft(NZ),PlantPopuLive_pft(NZ),HypocotLen2Mass_pft(NZ),DMSHB,CNSHB,CPSHB, &
+      AZMAX1(RCO2X_O2ulm),CanopyNonstElms_brch(ielmn,NB,NZ),CanopyNonstElms_brch(ielmp,NB,NZ), &
+      RgroAxisPot,GrowthAxisPot)
+
+    call SeedlingAxisGrowth(TKS_vr(LSeed)-TC2K,PSISeed,HypocotElongTT_pft(NZ), &
+      HypocotTBase_pft(NZ),PlantPopuLive_pft(NZ),HypocotLen2Mass_pft(NZ),DMSHB,CNSHB,CPSHB, &
+      AZMAX1(RCO2X_O2ld),CanopyNonstElms_brch(ielmn,NB,NZ),CanopyNonstElms_brch(ielmp,NB,NZ), &
+      RgroAxis,GrowthAxis)
+  ELSE
+    !
+    ! RCO2X_O2ulm,RCO2X_O2ld=reserve oxidation funding maintenance minus maintenance, unltd,ltd by O2
+    !
+    RCO2X_O2ulm = RCO2Mob4Maint_ulm-RCO2Maint_brch
+    RCO2X_O2ld  = RCO2Mob4Maint_ltd-RCO2Maint_brch
+
+  ENDIF
   RMxess_Ulm  = AZMAX1(-RCO2X_O2ulm)
   RMxess_brch = AZMAX1(-RCO2X_O2ld)
+  RCO2YM      = AZMAX1(RCO2NonstC_O2ulm-RCO2Maint_brch-RgroAxisPot)*TurgEff4CanopyResp*CNPG
+  RCO2Y       = AZMAX1(RCO2NonstC_brch-RCO2Maint_brch-RgroAxis)*TurgEff4CanopyResp*CNPG
 
   !
   ! GROWTH RESPIRATION MAY BE LIMITED BY NON-STRUCTURAL N,P
@@ -3524,15 +3604,22 @@ module PlantBranchMod
   ! RgroCO2_ulm,RgroCO2_ltd=growth respiration unltd,ltd by O2 and limited by N,P
   ! RAutoRootO2Limter_rpvr=constraint by O2 consumption on all root processes
   !
+  ! FNPPot,FNP=FNP after the N,P taken by the axis unltd,ltd by O2
+  !
   FNP=1._r8
   IF(CNSHX.GT.0.0_r8.OR.CNLFX.GT.0.0_r8)THEN
-    ZPOOLB = AZMAX1(CanopyNonstElms_brch(ielmn,NB,NZ))
-    PPOOLB = AZMAX1(CanopyNonstElms_brch(ielmp,NB,NZ))
+    ZPOOLB = AZMAX1(CanopyNonstElms_brch(ielmn,NB,NZ)-GrowthAxisPot(ielmn))
+    PPOOLB = AZMAX1(CanopyNonstElms_brch(ielmp,NB,NZ)-GrowthAxisPot(ielmp))
+    RFN1   = ZPOOLB*YCO2Gro_brch/(CNSHX+CNLFM+CNLFX*CNPG)
+    RFP1   = PPOOLB*YCO2Gro_brch/(CPSHX+CPLFM+CPLFX*CNPG)
+    FNPPot = AMIN1(RFN1,RFP1)
+    ZPOOLB = AZMAX1(CanopyNonstElms_brch(ielmn,NB,NZ)-GrowthAxis(ielmn))
+    PPOOLB = AZMAX1(CanopyNonstElms_brch(ielmp,NB,NZ)-GrowthAxis(ielmp))
     RFN1   = ZPOOLB*YCO2Gro_brch/(CNSHX+CNLFM+CNLFX*CNPG)
     RFP1   = PPOOLB*YCO2Gro_brch/(CPSHX+CPLFM+CPLFX*CNPG)
     FNP    = AMIN1(RFN1,RFP1)
     IF(RCO2YM.GT.0.0_r8)THEN
-      RgroCO2_ulm=AMIN1(RCO2YM,FNP)
+      RgroCO2_ulm=AMIN1(RCO2YM,FNPPot)
     ELSE
       RgroCO2_ulm=0._r8
     ENDIF
@@ -3568,9 +3655,13 @@ module PlantBranchMod
 
   CanopyNonstElm4Gros(ielmn) = AZMAX1(RNonstC4Groth_brch*(CNSHX+CNLFM+CNLFX*CNPG))
   CanopyNonstElm4Gros(ielmp) = AZMAX1(RNonstC4Groth_brch*(CPSHX+CPLFM+CPLFX*CNPG))
+  ! axis N,P leave the pool with the axis; their assimilation is respired below
+  ZADDBM                     = ZADDBM+GrowthAxisPot(ielmn)
+  CanopyNonstElm4Gros(ielmn) = CanopyNonstElm4Gros(ielmn)+GrowthAxis(ielmn)
+  CanopyNonstElm4Gros(ielmp) = CanopyNonstElm4Gros(ielmp)+GrowthAxis(ielmp)
   RCO2NonstC4NassimOUltd     = AZMAX1(1.70_r8*ZADDBM)
   RCO2NonstC4Nassim_brch     = AZMAX1(1.70_r8*CanopyNonstElm4Gros(ielmn))
-  CanopyNonstElm4Gros(ielmc) = AMIN1(RCO2Maint_brch,RCO2NonstC_brch)+RNonstC4Groth_brch+RCO2NonstC4Nassim_brch
+  CanopyNonstElm4Gros(ielmc) = AMIN1(RCO2Maint_brch,RCO2Mob4Maint_ltd)+RNonstC4Groth_brch+RCO2NonstC4Nassim_brch
   !
   ! TOTAL ABOVE-GROUND AUTOTROPHIC RESPIRATION BY BRANCH
   ! ACCUMULATE GPP, SHOOT AUTOTROPHIC RESPIRATION, NET C EXCHANGE
@@ -3583,8 +3674,10 @@ module PlantBranchMod
   ! RootCO2Autor_pvr=total root respiration
   ! RootRespPotent_pvr,RootCO2EmisPot_pvr=RootCO2Autor_pvr unltd by O2,nonstructural C
   !
-  RCO2TM     = AMIN1(RCO2Maint_brch,RCO2NonstC_O2ulm)+RgroCO2_ulm+RCO2NonstC4NassimOUltd
-  Rauto_brch = AMIN1(RCO2Maint_brch,RCO2NonstC_brch)+RgroCO2_ltd+RCO2NonstC4Nassim_brch
+  ! axis structural C plus its growth respiration leave the pool
+  RCO2TM                     = AMIN1(RCO2Maint_brch,RCO2Mob4Maint_ulm)+RgroCO2_ulm+RCO2NonstC4NassimOUltd+RgroAxisPot
+  Rauto_brch                 = AMIN1(RCO2Maint_brch,RCO2Mob4Maint_ltd)+RgroCO2_ltd+RCO2NonstC4Nassim_brch+RgroAxis
+  CanopyNonstElm4Gros(ielmc) = CanopyNonstElm4Gros(ielmc)+GrowthAxis(ielmc)+RgroAxis
 
   RootRespPotent_pvr(ipltroot,NGTopRootLayer_pft(NZ),NZ) = RootRespPotent_pvr(ipltroot,NGTopRootLayer_pft(NZ),NZ)+RCO2TM
   RootCO2EmisPot_pvr(ipltroot,NGTopRootLayer_pft(NZ),NZ) = RootCO2EmisPot_pvr(ipltroot,NGTopRootLayer_pft(NZ),NZ)+Rauto_brch
@@ -3592,7 +3685,82 @@ module PlantBranchMod
 
   end associate
   call PrintInfo('end '//subname)
-  end subroutine ComputRAutoB4Emergence
+  end subroutine ComputeRAutoB4Emergence
+
+!----------------------------------------------------------------------------------------------------
+  logical function SeedlingAxisActive(NZ,NB)
+  ! Description:
+  ! True while the main branch of an unemerged plant has its hypocotyl at or
+  ! below the seed depth, i.e. a buried seedling axis that grows from its own
+  ! sink-driven C draw. A perennial resprouting after all branches died keeps
+  ! its established hypocotyl height above the seed depth and is outside the
+  ! gate, so its pre-emergence growth follows the supply-driven rule.
+  implicit none
+  integer, intent(in) :: NZ !PFT index, [-]
+  integer, intent(in) :: NB !branch index, [-]
+  character(len=*), parameter :: subname='SeedlingAxisActive'
+
+  call PrintInfo('beg '//subname)
+  associate(                                                  &
+    MainBranchNum_pft   => plt_morph%MainBranchNum_pft       ,& !input  :number of main branch,[-]
+    iPlantCalendar_brch => plt_pheno%iPlantCalendar_brch     ,& !input  :plant growth stage, [-]
+    HypocotHeight_pft   => plt_morph%HypocotHeight_pft       ,& !input  :hypocotyl height above the seed, [m]
+    SeedDepth_pft       => plt_morph%SeedDepth_pft            & !input  :seeding depth, [m]
+  )
+  SeedlingAxisActive = NB.EQ.MainBranchNum_pft(NZ) .AND. iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).EQ.0 &
+    .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ)
+  end associate
+  call PrintInfo('end '//subname)
+  end function SeedlingAxisActive
+
+!----------------------------------------------------------------------------------------------------
+  subroutine SeedlingAxisGrowth(TSeedC,PSISeed,ElongTT,TBase,PlantPop,Len2Mass,AxisYield,rNCAxis,rPCAxis, &
+    RespAvail,NonstN,NonstP,RgroAxis,GrowthAxis)
+  ! Description:
+  ! Sink-driven growth of a buried seedling axis (hypocotyl or mesocotyl) for
+  ! one hour. Potential elongation follows seed-zone degree-days above TBase,
+  ! flat above SeedlingTempPlateau, reduced linearly to zero at the base soil
+  ! water potential SeedlingPSIBase. Its C cost is the structural C
+  ! PlantPop*dH/Len2Mass plus growth respiration at yield AxisYield. Growth
+  ! respiration cannot exceed RespAvail (reserve oxidation left after
+  ! maintenance), and the axis N,P cannot exceed the branch non-structural N,P.
+  implicit none
+  real(r8), intent(in) :: TSeedC                  !seed-layer soil temperature, [oC]
+  real(r8), intent(in) :: PSISeed                 !seed-layer soil water potential, [MPa]
+  real(r8), intent(in) :: ElongTT                 !axis elongation per degree-day above TBase, [m (oC d)-1]
+  real(r8), intent(in) :: TBase                   !base temperature for axis elongation, [oC]
+  real(r8), intent(in) :: PlantPop                !live plant population, [d-2]
+  real(r8), intent(in) :: Len2Mass                !axis length per axis C per plant, [m gC-1]
+  real(r8), intent(in) :: AxisYield               !axis structural C per non-structural C consumed, [gC gC-1]
+  real(r8), intent(in) :: rNCAxis,rPCAxis         !axis N:C and P:C, [g g-1]
+  real(r8), intent(in) :: RespAvail               !reserve oxidation available for axis growth respiration, [gC d-2 h-1]
+  real(r8), intent(in) :: NonstN,NonstP           !branch non-structural N and P, [g d-2]
+  real(r8), intent(out) :: RgroAxis               !axis growth respiration, [gC d-2 h-1]
+  real(r8), intent(out) :: GrowthAxis(NumPlantChemElms) !axis structural C,N,P growth, [g d-2 h-1]
+  character(len=*), parameter :: subname='SeedlingAxisGrowth'
+  real(r8) :: DegDays     !seed-zone degree-days in this hour, [oC d]
+  real(r8) :: fPSI        !seed-zone water factor, [-]
+  real(r8) :: RespPerC    !growth respiration per structural C, [gC-CO2 gC-1]
+  real(r8) :: CStruct     !axis structural C growth, [gC d-2 h-1]
+
+  call PrintInfo('beg '//subname)
+  RgroAxis   = 0._r8
+  GrowthAxis = 0._r8
+  IF(PlantPop.GT.0._r8 .AND. Len2Mass.GT.0._r8 .AND. AxisYield.GT.0._r8 .AND. AxisYield.LT.1._r8)THEN
+    DegDays  = AZMAX1(AMIN1(TSeedC,SeedlingTempPlateau)-TBase)/24._r8
+    fPSI     = AMIN1(1._r8,AZMAX1((PSISeed-SeedlingPSIBase)/(-SeedlingPSIBase)))
+    RespPerC = (1._r8-AxisYield)/AxisYield
+    CStruct  = AMIN1(ElongTT*DegDays*fPSI*PlantPop/Len2Mass,RespAvail/RespPerC)
+    IF(rNCAxis.GT.0._r8)CStruct=AMIN1(CStruct,AZMAX1(NonstN)/rNCAxis)
+    IF(rPCAxis.GT.0._r8)CStruct=AMIN1(CStruct,AZMAX1(NonstP)/rPCAxis)
+    GrowthAxis(ielmc) = CStruct
+    GrowthAxis(ielmn) = CStruct*rNCAxis
+    GrowthAxis(ielmp) = CStruct*rPCAxis
+    RgroAxis          = CStruct*RespPerC
+  ENDIF
+  call PrintInfo('end '//subname)
+  end subroutine SeedlingAxisGrowth
+
 
 !----------------------------------------------------------------------------------------------------
   subroutine GrowLeavesOnBranch(I,J,NZ,NB,FirstGrowthNode,LastGrowthNode,GrowthLeaf,EtiolationCoeff,TurgEff4LeafPetolExpansion,ALLOCL)
@@ -3715,11 +3883,11 @@ module PlantBranchMod
 !----------------------------------------------------------------------------------------------------
   subroutine GrowHypocotylAxis(NZ,NB,GrowthAxis)
   ! Description:
-  ! Store pre-emergence petiole/sheath growth of the main branch as basal-axis
-  ! (hypocotyl or mesocotyl) tissue at node 0. The branch petiole/sheath total
-  ! already includes this growth (BranchBiomAllocate), so the axis enters shoot
-  ! mass, maintenance and turnover once. It adds no petiole length: its length
-  ! is the hypocotyl height set in ElongateHypocotyl.
+  ! Store the sink-driven growth of a buried seedling axis (SeedlingAxisGrowth)
+  ! as basal-axis (hypocotyl or mesocotyl) tissue at node 0 and in the branch
+  ! petiole/sheath total, so the axis enters shoot mass, maintenance and
+  ! turnover once. It adds no petiole length: its length is the hypocotyl
+  ! height set in ElongateHypocotyl.
   implicit none
   integer, intent(in) :: NZ,NB
   real(r8), intent(in) :: GrowthAxis(NumPlantChemElms) !axis C,N,P growth, [g d-2 h-1]
@@ -3731,11 +3899,13 @@ module PlantBranchMod
     rProteinC2LeafN_pft       => plt_allom%rProteinC2LeafN_pft     ,& !input  :Plant leaf protein C to N ratio [g protein C (g leaf N)-1]
     rProteinC2LeafP_pft       => plt_allom%rProteinC2LeafP_pft     ,& !input  :Plant leaf protein C to P ratio [g protein C (g leaf P)-1]
     PetolShethElmntNode_brch  => plt_biom%PetolShethElmntNode_brch ,& !inoput :sheath chemical element, [g d-2]
+    PetolShethStrutElms_brch  => plt_biom%PetolShethStrutElms_brch ,& !inoput :branch sheath structural element, [g d-2]
     PetoleProteinC_node       => plt_biom%PetoleProteinC_node       & !inoput :layer sheath protein C, [g d-2]
   )
   IF(GrowthAxis(ielmc).GT.0.0_r8)THEN
     DO NE=1,NumPlantChemElms
       PetolShethElmntNode_brch(NE,0,NB,NZ)=PetolShethElmntNode_brch(NE,0,NB,NZ)+GrowthAxis(NE)
+      PetolShethStrutElms_brch(NE,NB,NZ)=PetolShethStrutElms_brch(NE,NB,NZ)+GrowthAxis(NE)
     ENDDO
     PetoleProteinC_node(0,NB,NZ)=PetoleProteinC_node(0,NB,NZ)+&
       AMIN1(GrowthAxis(ielmn)*rProteinC2LeafN_pft(NZ),GrowthAxis(ielmp)*rProteinC2LeafP_pft(NZ))
@@ -3748,10 +3918,10 @@ module PlantBranchMod
   subroutine ElongateHypocotyl(NZ)
   ! Description:
   ! Elongate the hypocotyl of an unemerged seedling to the length supported by
-  ! its basal-axis C, H = HYP_SLM*C_axis/PP. Temperature, O2 and N,P limits act
-  ! through the funded axis growth and are not applied again. Emergence time
-  ! thus follows seeding depth and the seed reserve: a seed too deep for the
-  ! reserve cannot emerge. HYP_MAX > 0 caps the length. The height never
+  ! its basal-axis C, H = HYP_SLM*C_axis/PP. The axis C follows the sink-driven
+  ! draw of SeedlingAxisGrowth (seed-zone degree-days and water, capped by the
+  ! reserve, O2 and N,P), so emergence follows seed-zone thermal time and
+  ! seeding depth, and a seed too deep for its reserve cannot emerge. HYP_MAX > 0 caps the length. The height never
   ! decreases when axis C is withdrawn. A resprouting perennial keeps its
   ! established height and does not elongate.
   implicit none
@@ -3774,8 +3944,8 @@ module PlantBranchMod
   NB=MainBranchNum_pft(NZ)
   IF(iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).EQ.0 .AND. HypocotHeight_pft(NZ).LE.SeedDepth_pft(NZ) &
     .AND. PlantPopuLive_pft(NZ).GT.0.0_r8)THEN
-    HeightSupported=HypocotLen2Mass_pft(NZ)*AZMAX1(PetolShethElmntNode_brch(ielmc,0,NB,NZ))/PlantPopuLive_pft(NZ)
-    HypocotHeight_pft(NZ)=AMAX1(HypocotHeight_pft(NZ),HeightSupported)
+    HeightSupported       = HypocotLen2Mass_pft(NZ)*AZMAX1(PetolShethElmntNode_brch(ielmc,0,NB,NZ))/PlantPopuLive_pft(NZ)
+    HypocotHeight_pft(NZ) = AMAX1(HypocotHeight_pft(NZ),HeightSupported)
     IF(HypocotLenMax_pft(NZ).GT.0.0_r8)HypocotHeight_pft(NZ)=AMIN1(HypocotHeight_pft(NZ),HypocotLenMax_pft(NZ))
   ENDIF
   end associate
@@ -3891,7 +4061,7 @@ module PlantBranchMod
     SineBranchAngle_pft        => plt_morph%SineBranchAngle_pft        ,& !input  :branching angle, [degree from horizontal]
     StalkStrutElms_brch        => plt_biom%StalkStrutElms_brch         ,& !input  :branch stalk structural element mass, [g d-2]
     PlantPopuLive_pft          => plt_site%PlantPopuLive_pft           ,& !input  :plant population, [d-2]
-    HighestRetainedNode_brch     => plt_pheno%KHiestGroLeafNode_brch     ,& !input :retained tissue frontier, [-], (branch,PFT)
+    HighestRetainedNode_brch   => plt_pheno%KHiestGroLeafNode_brch     ,& !input :retained tissue frontier, [-], (branch,PFT)
     StalkNodeVertLength_brch   => plt_morph%StalkNodeVertLength_brch   ,& !inoput :internode height, [m]
     StalkNodeHeight_brch       => plt_morph%StalkNodeHeight_brch       ,& !inoput :internode height, [m]
     StructInternodeElms_brch   => plt_biom%StructInternodeElms_brch     & !inoput :internode chemical elelment, [g d-2]

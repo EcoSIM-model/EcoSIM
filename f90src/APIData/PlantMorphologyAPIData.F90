@@ -90,6 +90,8 @@ module PlantMorphologyAPIData
   real(r8), pointer :: SLAMax_pft(:)                   => null() !maximum specific area of leaf growth; <=0 disables the cap,                 [m2 gC-1]
   real(r8), pointer :: HypocotLenMax_pft(:)            => null() !maximum hypocotyl elongation length; <=0 no cap,                             [m]
   real(r8), pointer :: HypocotLen2Mass_pft(:)          => null() !hypocotyl length per axis C per plant,                                     [m gC-1]
+  real(r8), pointer :: HypocotElongTT_pft(:)           => null() !seedling axis elongation per seed-zone degree-day,                         [m (oC d)-1]
+  real(r8), pointer :: HypocotTBase_pft(:)             => null() !base seed-zone temperature for seedling axis elongation,                   [oC]
   real(r8), pointer :: CanopyLeafAareZ_col(:)          => null() !total leaf area,                                                            [m2 d-2]
   real(r8), pointer :: LeafStalkAreaAct_pft(:)         => null() !radiation-active plant leaf+stem/stalk area,                                                 [m2 d-2]
   real(r8), pointer :: StandDeadSurfAreaAct_pft(:)     => null() !radiation-active standing dead surface area, [m2 d-2]
@@ -345,6 +347,8 @@ contains
   allocate(this%SLAMax_pft(JP1));this%SLAMax_pft=-1._r8
   allocate(this%HypocotLenMax_pft(JP1));this%HypocotLenMax_pft=-1._r8
   allocate(this%HypocotLen2Mass_pft(JP1));this%HypocotLen2Mass_pft=8._r8
+  allocate(this%HypocotElongTT_pft(JP1));this%HypocotElongTT_pft=3.1e-4_r8
+  allocate(this%HypocotTBase_pft(JP1));this%HypocotTBase_pft=0._r8
   allocate(this%CanopyLeafAareZ_col(NumCanopyLayers1));this%CanopyLeafAareZ_col=spval
   allocate(this%LeafStalkAreaAct_pft(JP1));this%LeafStalkAreaAct_pft=spval
   allocate(this%StandDeadSurfAreaAct_pft(JP1)); this%StandDeadSurfAreaAct_pft=spval
@@ -479,6 +483,8 @@ contains
   if(associated(this%SLAMax_pft))deallocate(this%SLAMax_pft);nullify(this%SLAMax_pft)
   if(associated(this%HypocotLenMax_pft))deallocate(this%HypocotLenMax_pft);nullify(this%HypocotLenMax_pft)
   if(associated(this%HypocotLen2Mass_pft))deallocate(this%HypocotLen2Mass_pft);nullify(this%HypocotLen2Mass_pft)
+  if(associated(this%HypocotElongTT_pft))deallocate(this%HypocotElongTT_pft);nullify(this%HypocotElongTT_pft)
+  if(associated(this%HypocotTBase_pft))deallocate(this%HypocotTBase_pft);nullify(this%HypocotTBase_pft)
   if(associated(this%CanopyLeafAareZ_col))deallocate(this%CanopyLeafAareZ_col);nullify(this%CanopyLeafAareZ_col)
   if(associated(this%LeafStalkAreaAct_pft))deallocate(this%LeafStalkAreaAct_pft);nullify(this%LeafStalkAreaAct_pft)
   if(associated(this%StandDeadSurfAreaAct_pft))deallocate(this%StandDeadSurfAreaAct_pft);nullify(this%StandDeadSurfAreaAct_pft)

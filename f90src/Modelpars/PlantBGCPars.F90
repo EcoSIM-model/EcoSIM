@@ -73,6 +73,8 @@ module PlantBGCPars
   real(r8) :: SETC                                !Km for nonstructural C concn on seed set, [g g-1]
   real(r8) :: SETN                                !Km for nonstructural N concn on seed set, [g g-1]
   real(r8) :: SETP                                !Km for nonstructural P concn on seed set, [g g-1]
+  real(r8), parameter :: SeedlingTempPlateau = 30.0_r8 !seed-zone temperature above which seedling axis elongation per hour stops rising, [oC]
+  real(r8), parameter :: SeedlingPSIBase = -1.5_r8  !seed-zone soil water potential at which seedling axis elongation stops, [MPa]
   real(r8), parameter :: OrganMassRef = 1.0_r8    !reference organ C mass per plant that normalizes the SLA2, SSL2 and SNL2 power laws, [gC plant-1]
   real(r8) :: SLA2                                !mass exponent of specific leaf area growth, applied to organ mass/OrganMassRef, [-]
   real(r8) :: SSL2                                !mass exponent of specific PetolSheth length growth, applied to organ mass/OrganMassRef, [-]

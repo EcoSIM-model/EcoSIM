@@ -37,6 +37,11 @@ implicit none
   ! Hypocotyl length per unit basal-axis C per plant used when HYP_SLM is absent or <=0
   ! in the PFT file; matches soybean emergence at US-Ne2 (4 cm sowing depth), [m gC-1]
   real(r8),private, parameter :: HypocotLen2MassDefault = 8._r8
+  ! Seedling axis elongation per seed-zone degree-day above HYP_TB, used when HYP_RTT is absent
+  ! or <=0: 5 cm in about 160 oC d above 0 oC, [m (oC d)-1]; crops set their own HYP_RTT, HYP_TB
+  real(r8),private, parameter :: HypocotElongTTDefault = 3.1e-4_r8
+  ! Base seed-zone temperature for seedling axis elongation when HYP_TB is absent, [oC]
+  real(r8),private, parameter :: HypocotTBaseDefault = 0._r8
 
   public :: ReadPlantInfo
   public :: ReadPlantTraitTable
@@ -779,6 +784,10 @@ implicit none
   ! Hypocotyl length per unit axis C per plant; absent or <=0 uses the default.
   call ReadFloralTrait('HYP_SLM',HypocotLen2Mass_pft(NZ:NZ,NY,NX),loc,HypocotLen2MassDefault,-1._r8,1.e4_r8)
   if(HypocotLen2Mass_pft(NZ,NY,NX)<=0._r8)HypocotLen2Mass_pft(NZ,NY,NX)=HypocotLen2MassDefault
+  ! Seedling axis elongation per seed-zone degree-day and its base temperature; absent uses the defaults.
+  call ReadFloralTrait('HYP_RTT',HypocotElongTT_pft(NZ:NZ,NY,NX),loc,HypocotElongTTDefault,-1._r8,1._r8)
+  if(HypocotElongTT_pft(NZ,NY,NX)<=0._r8)HypocotElongTT_pft(NZ,NY,NX)=HypocotElongTTDefault
+  call ReadFloralTrait('HYP_TB',HypocotTBase_pft(NZ:NZ,NY,NX),loc,HypocotTBaseDefault,-20._r8,30._r8)
   call ncd_getvar(pft_nfid, 'SSL1', loc,PetolShethLen2Mass_pft(NZ,NY,NX))
   call ncd_getvar(pft_nfid, 'SNL1', loc,NodeLenPergC_pft(NZ,NY,NX))
 
@@ -968,6 +977,8 @@ implicit none
   SLAMax_pft(NZ,NY,NX)       = SLAMax_tab(loc)
   HypocotLenMax_pft(NZ,NY,NX)    = HypocotLenMax_tab(loc)
   HypocotLen2Mass_pft(NZ,NY,NX)  = HypocotLen2Mass_tab(loc)
+  HypocotElongTT_pft(NZ,NY,NX)   = HypocotElongTT_tab(loc)
+  HypocotTBase_pft(NZ,NY,NX)     = HypocotTBase_tab(loc)
   PetolShethLen2Mass_pft(NZ,NY,NX) = PetolShethLen2Mass_tab(loc)
   NodeLenPergC_pft(NZ,NY,NX) = NodeLenPergC_tab(loc)
 
@@ -1363,7 +1374,7 @@ implicit none
   subroutine ReadFloralTrait(varname,values,first_pft,default_value,min_value,max_value)
   ! Description:
   ! Read an optional trait on the WDLF PFT axis and validate its bounds (floral
-  ! traits FL_POPT/FL_PSENS, leaf-growth cap SLA_MAX, hypocotyl traits HYP_SLM/HYP_MAX).
+  ! traits FL_POPT/FL_PSENS, leaf-growth cap SLA_MAX, hypocotyl traits HYP_SLM/HYP_MAX/HYP_RTT/HYP_TB).
   ! Defaults are explicit; FL_PSENS=0 gives no photoperiod delay; SLA_MAX, HYP_MAX<=0 disable.
   implicit none
   character(len=*), intent(in) :: varname !NetCDF floral trait name, [-]
@@ -1611,6 +1622,10 @@ implicit none
   call writefixl(nu_plt,id,'HYP_MAX','Maximum hypocotyl elongation length; <=0 no cap [m]',HypocotLenMax_pft(NZ,NY,NX),100)
   id=addone(id)
   call writefixl(nu_plt,id,'HYP_SLM','Hypocotyl length per axis C per plant [m gC-1]',HypocotLen2Mass_pft(NZ,NY,NX),100)
+  id=addone(id)
+  call writefixl(nu_plt,id,'HYP_RTT','Seedling axis elongation per seed-zone degree-day above HYP_TB [m (oC d)-1]',HypocotElongTT_pft(NZ,NY,NX),100)
+  id=addone(id)
+  call writefixl(nu_plt,id,'HYP_TB','Base seed-zone temperature for seedling axis elongation [oC]',HypocotTBase_pft(NZ,NY,NX),100)
   id=addone(id)
   call writefixl(nu_plt,id,'CFI','Initial clumping factor seedling [-]',ClumpFactorInit_pft(NZ,NY,NX),100)
   id=addone(id)
@@ -2279,6 +2294,9 @@ implicit none
   call ReadFloralTrait('HYP_MAX',HypocotLenMax_tab,1,-1._r8,-1._r8,1._r8)
   call ReadFloralTrait('HYP_SLM',HypocotLen2Mass_tab,1,HypocotLen2MassDefault,-1._r8,1.e4_r8)
   where(HypocotLen2Mass_tab<=0._r8)HypocotLen2Mass_tab=HypocotLen2MassDefault
+  call ReadFloralTrait('HYP_RTT',HypocotElongTT_tab,1,HypocotElongTTDefault,-1._r8,1._r8)
+  where(HypocotElongTT_tab<=0._r8)HypocotElongTT_tab=HypocotElongTTDefault
+  call ReadFloralTrait('HYP_TB',HypocotTBase_tab,1,HypocotTBaseDefault,-20._r8,30._r8)
   call ncd_getvar(pft_nfid, 'SSL1', PetolShethLen2Mass_tab)
   call ncd_getvar(pft_nfid, 'SNL1', NodeLenPergC_tab)
   call ncd_getvar(pft_nfid, 'CLASS', LeafAngleClass_tab)

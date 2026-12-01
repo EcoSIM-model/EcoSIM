@@ -487,9 +487,22 @@ variables:
 	float HYP_SLM(npfts) ;
 		HYP_SLM:units = "m gC-1" ;
 		HYP_SLM:long_name = "Hypocotyl length per unit basal-axis C per plant" ;
-		HYP_SLM:comment = "Before emergence the hypocotyl height is HYP_SLM x basal-axis C per plant (the pre-emergence petiole/sheath share stored at node 0), never decreasing; emergence when it clears the seeding depth. Temperature, O2 and N,P act through the funded axis growth. Model default 8 (matches soybean emergence at US-Ne2, 4 cm sowing depth), used for all PFTs here. Added 2026-11-29; replaces HYP_RATE, which the model no longer reads." ;
+		HYP_SLM:comment = "Before emergence the hypocotyl height is HYP_SLM x basal-axis C per plant at node 0, never decreasing; emergence when it clears the seeding depth. The axis C follows a sink-driven draw at the rate set by HYP_RTT and HYP_TB (seed-zone degree-days and water), capped by the seed reserve, so HYP_SLM sets the C cost per length and the deepest emergence the reserve can fund. Model default 8, used for all PFTs here. Added 2026-11-29; replaces HYP_RATE." ;
 		HYP_SLM:valid_range = 0.f, 10000.f ;
 		HYP_SLM:default_value = 8.f ;
+	float HYP_RTT(npfts) ;
+		HYP_RTT:units = "m (oC d)-1" ;
+		HYP_RTT:long_name = "Seedling axis elongation per seed-zone degree-day above HYP_TB" ;
+		HYP_RTT:comment = "Before emergence the hypocotyl/mesocotyl elongates at HYP_RTT x (min(T_seed,30 oC) - HYP_TB)/24 per hour, reduced linearly to zero at a seed-zone soil water potential of -1.5 MPa, and draws the C this costs (length/HYP_SLM per plant plus growth respiration) from the seed reserve after maintenance. Degree-days to emerge = sowing depth / HYP_RTT. Maize 8.3e-4 (5 cm in 60 oC d above 10 oC, 100-120 oF GDD rule), soybean 6.1e-4 (4 cm in 66 oC d); other PFTs use the model default 3.1e-4 (5 cm in about 160 oC d above 0 oC). Added 2026-11-30." ;
+		HYP_RTT:valid_range = 0.f, 1.f ;
+		HYP_RTT:default_value = 0.000310000003f ;
+	float HYP_TB(npfts) ;
+		HYP_TB:units = "oC" ;
+		HYP_TB:long_name = "Base seed-zone temperature for seedling axis elongation" ;
+		HYP_TB:comment = "Base temperature of the HYP_RTT degree-day sum. Maize and soybean 10 oC; other PFTs use the model default 0 oC. Added 2026-11-30." ;
+		HYP_TB:valid_range = -20.f, 30.f ;
+		HYP_TB:default_value = 0.f ;
+
 
 // global attributes:
 		:description = "plant trait parameterization for ecosim created on 2024/03/14/10:02:16" ;
@@ -2727,4 +2740,31 @@ data:
     8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
     8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
     8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 ;
+
+ HYP_RTT = 0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000829999975, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000609999988,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000829999975, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000609999988, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003, 0.000310000003,
+    0.000310000003, 0.000829999975, 0.000609999988, 0.000310000003,
+    0.000310000003, 0.000310000003, 0.000310000003 ;
+
+ HYP_TB = 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 10, 10, 0, 0, 0, 0 ;
 }
