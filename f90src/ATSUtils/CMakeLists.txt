@@ -31,6 +31,7 @@ target_include_directories(ATSUtils_mods  PRIVATE
    ${CMAKE_BINARY_DIR}/f90src/HydroTherm/SnowPhys/
    ${CMAKE_BINARY_DIR}/f90src/HydroTherm/CanopyPhys/
    ${CMAKE_BINARY_DIR}/f90src/APIData/
+   ${CMAKE_BINARY_DIR}/f90src/ModelDiags/
    ${CMAKE_BINARY_DIR}/f90src/Ecosim_mods/
    ${CMAKE_BINARY_DIR}/f90src/Plant_bgc/
    ${CMAKE_BINARY_DIR}/f90src/Microbial_bgc/Box_Micmodel
