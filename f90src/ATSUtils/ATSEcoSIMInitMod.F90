@@ -13,8 +13,9 @@ module ATSEcoSIMInitMod
   use CanopyDataType, only: RadSWGrnd_col
   use ClimForcDataType, only : LWRadSky_col, TairK_col, &
       VPA_col, WindSpeedAtm_col, RainH, VPK_col, &
-      CO2E_col, CO2EI_col, CH4E_col, OXYE_col, Z2GE_col, Z2OE_col, ZNH3E_col, H2GE_col
+      CO2E_col, CO2EI_col, CH4E_col, OXYE_col, Z2GE_col, Z2OE_col, ZNH3E_col, H2GE_col, ATCAI_col
   use SoilPropertyDataType
+  use SoilBGCDataType, only : AEC_vr, CEC_vr
   use SurfLitterDataType
   use SurfSoilDataType, only: VLWatHeldCapSurf_col
   use EcoSIMConfig
@@ -46,6 +47,7 @@ implicit none
   use PlantBGCPars
   use PlantInfoMod
   use StartsMod, only : startsim, set_ecosim_solver, InitControlParms
+  use NitroPars, only : initNitroPars
   implicit none
   integer :: NY,NX,L,NHW,NHE,NVN,NVS
   integer, intent(in) :: NYS
@@ -55,6 +57,7 @@ implicit none
   real(r8) :: VOLISO,VOLPT,VOLTT
   real(r8) :: TFLWT
   real(r8) :: dzLayer,SoilMassPerArea   !layer thickness [m] and soil mass per horizontal area [Mg m-2]
+  real(r8) :: corrector                 !texture conversion of the standalone's reader
   real(r8) :: VPS(JY,JX)
 
   NHW=1;NHE=1;NVN=1;NVS=NYS
@@ -134,6 +137,15 @@ implicit none
     ZNH3E_col(NY,NX) = atm_nh3 * 1.0e6_r8
     H2GE_col(NY,NX)  = atm_H2  * 1.0e6_r8
     TairK_col(NY,NX)=tairc(NY) !it's already in K??
+    ! Mean annual air (and, with it, soil) temperature [oC]: it sets the shift of the microbial Arrhenius curve
+    ! (TempOffset_col = f_microbe_TOffset(ATCS_col), StartsMod) and was never set when coupled (0 oC, an offset of +4.2 K,
+    ! against -4.2 K for the standalone of a 25 oC soil). The standalone reads it from the grid file (ATCAG); here it is the PK
+    ! parameter "mean annual soil temperature [K]", else the initial temperature of the top soil layer.
+    if (mean_annual_soil_T > 0._r8) then
+      ATCAI_col(NY,NX) = mean_annual_soil_T - 273.15_r8
+    else
+      ATCAI_col(NY,NX) = a_TEMP(a_NU(NY),NY) - 273.15_r8
+    endif
     !convert VPA from ATS units (Pa) to EcoSIM (MPa)
     VPK_col(NY,NX)          = vpair(NY)/1.0e3 !vapor pressure in kPa
     VPA_col(NY,NX)              = VPK_col(NY,NX)*2.173E-03_r8/TairK_col(NY,NX)
@@ -150,6 +162,11 @@ implicit none
     DO L=NU_col(NY,NX),NL_col(NY,NX)
       TKSoil1_vr(L,NY,NX) = a_TEMP(L,NY)
       POROS_vr(L,NY,NX)=a_PORO(L,NY)
+      ! soil water limits of the layer from the ATS retention curve [m3 m-3] (see the PK): they replace the pedotransfer
+      ! estimate of the standalone, which the coupled start-up never ran (the values were zero)
+      FieldCapacity_vr(L,NY,NX)=a_FIELDCAP(L,NY)
+      WiltPoint_vr(L,NY,NX)=a_WILTPT(L,NY)
+      SoilWatAirDry_vr(L,NY,NX)=a_AIRDRY(L,NY)
       ! The coupler never fills a_BKDSI (it stays zero); as ATSEcoSIMAdvanceMod does every step, the bulk
       ! density is the ATS rock density times the solid fraction [Mg m-3], and the micropore fraction and
       ! with it the soil mass of the layer (VLSoilMicPMass_vr, made in startsim) follow the same definitions.
@@ -157,7 +174,7 @@ implicit none
       SoiBulkDensityt0_vr(L,NY,NX)=a_RDENS(L,NY)*(1.0_r8-a_PORO(L,NY))/1.0e3_r8
       SoilBulkDensity_vr(L,NY,NX)=a_RDENS(L,NY)*(1.0_r8-a_PORO(L,NY))/1.0e3_r8
       SoilFracAsMicP_vr(L,NY,NX) = 1.0
-      FracSoiAsMicP_vr(L,NY,NX)  = POROS_vr(L,NY,NX)*SoilFracAsMicP_vr(L,NY,NX)
+      FracSoiAsMicP_vr(L,NY,NX)  = SoilFracAsMicP_vr(L,NY,NX)   ! the micropore fraction of the soil volume, not the porosity (see ATSEcoSIMAdvanceMod)
 
       if (a_CORGC(L,NY) .LT. 1.0e-6_r8) then
         ! default profile 20 exp(-0.3 L) kg C Mg-1; a_CORGC, a_CORGN, a_CORGP are in g Mg-1 (the unit of
@@ -165,6 +182,22 @@ implicit none
         a_CORGC(L,NY) = 1.0e3_r8 * 20.0_r8 * exp(-0.3_r8 * real(L,r8))
         a_CORGN(L,NY) = a_CORGC(L,NY) / 12.0_r8
         a_CORGP(L,NY) = a_CORGC(L,NY) / 150.0_r8
+      endif
+      ! Exchange capacities and texture, in the units of the standalone's grid file and converted as its reader does (readimod:
+      ! meq/100g to cmol/kg x10; texture g/kg to a mass fraction of the mineral part, x1e-3 x (1 - organic volume)).
+      ! The anion exchange capacity (SharedDataMod) sets the sorption of dissolved organic matter: at 0 the equilibrium sorbed
+      ! pool is zero and all of it is released to solution within hours.
+      AEC_vr(L,NY,NX)   = 10.0_r8*soil_aec
+      corrector         = 1.0E-03_r8*AZMAX1(1.0_r8-a_CORGC(L,NY)/orgcden)
+      CSAND_vr(L,NY,NX) = soil_sand*corrector
+      CSILT_vr(L,NY,NX) = soil_silt*corrector
+      CCLAY_vr(L,NY,NX) = AZMAX1(1.0E+03_r8-(soil_sand+soil_silt))*corrector
+      ! the cation exchange capacity: given, or (negative) estimated from the organic carbon and texture as readimod does
+      if (soil_cec >= 0._r8) then
+        CEC_vr(L,NY,NX) = 10.0_r8*soil_cec
+      else
+        CEC_vr(L,NY,NX) = 10.0_r8*(200.0_r8*2.0_r8*a_CORGC(L,NY)/1.0E+06_r8 &
+          +80.0_r8*CCLAY_vr(L,NY,NX)+20.0_r8*CSILT_vr(L,NY,NX)+5.0_r8*CSAND_vr(L,NY,NX))
       endif
       CSoilOrgM_vr(ielmc,L,NY,NX)=a_CORGC(L,NY)
       CSoilOrgM_vr(ielmn,L,NY,NX)=a_CORGN(L,NY)
@@ -178,6 +211,10 @@ implicit none
   
   ! Coupled startup also needs native litter densities and numerical constants.
   ! Without this, the litter-free volume calculation divides zero by zero.
+  ! The microbe parameters (NitroPars, including SPOSC_in) must exist before InitControlParms copies them into micpar
+  ! (MicBGCPars::SetPars); the standalone runs InitModules -> initNitro first. Left to initNitro1Layer, below, SPOSC was zero
+  ! and the hydrolysis of solid organic matter to dissolved organic matter never happened.
+  if (microbial_model) call initNitroPars()
   call InitControlParms
 
   ! Seed litter complexes with a fraction of bulk SOM so that
@@ -227,6 +264,8 @@ implicit none
     write(*,*) '=== MICROBE INIT DIAGNOSTICS ==='
     do NY=1,NYS
       do L=a_NU(NY),a_NL(NY)
+        write(*,'(A,2I4,4E14.6)') ' L,NY, POROS, FieldCapacity, WiltPoint, SoilWatAirDry:', &
+          L, NY, POROS_vr(L,NY,1), FieldCapacity_vr(L,NY,1), WiltPoint_vr(L,NY,1), SoilWatAirDry_vr(L,NY,1)
         write(*,'(A,2I4,4E12.4)') ' L,NY, CSoilOrgM_C, biomH_C, biomA_C, SolidOM_C:', &
           L, NY, CSoilOrgM_vr(ielmc,L,NY,1), &
           SUM(mBiomeHeter_vr(ielmc,:,:,L,NY,1)), &

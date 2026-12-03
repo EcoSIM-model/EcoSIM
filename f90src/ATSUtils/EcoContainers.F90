@@ -140,6 +140,9 @@ module EcoContainers_module
      real (c_double) :: wind_speed_ref_height
      real (c_double) :: soil_surface_roughness
      logical(c_bool) :: ponded_aware
+     real (c_double) :: sand_content
+     real (c_double) :: silt_content
+     real (c_double) :: mean_annual_soil_temperature
      type (c_ptr) :: pft_file
   end type EcoConfig
 
@@ -154,6 +157,9 @@ module EcoContainers_module
      type (EcoMatrixDouble) :: ice_density
      type (EcoMatrixDouble) :: rock_density
      type (EcoMatrixDouble) :: porosity
+     type (EcoMatrixDouble) :: field_capacity
+     type (EcoMatrixDouble) :: wilting_point
+     type (EcoMatrixDouble) :: air_dry_content
      type (EcoMatrixDouble) :: water_content
      type (EcoMatrixDouble) :: matric_pressure
      type (EcoMatrixDouble) :: temperature

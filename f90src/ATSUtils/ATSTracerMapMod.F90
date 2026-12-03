@@ -33,6 +33,7 @@ module ATSTracerMapMod
   public :: UnpackMoleFracToEcoSIM
   public :: PackSourceFromEcoSIM
   public :: SetPHFromATS
+  public :: SetGasPhaseFromDissolved
 
 contains
 
@@ -144,8 +145,7 @@ contains
                     * a_LDENS(L,NY) * species_map(k)%mol_weight
           
           if (species_map(k)%phase == PHASE_GAS) then
-            trcg_gascl_vr(eid, L, NY, NX) = conc_g_m3
-            trcg_gasml_vr(eid, L, NY, NX) = conc_g_m3 * VGeomLayer_vr(L,NY,NX)
+            ! the gas phase follows from the dissolved concentration (SetGasPhaseFromDissolved, once the solubility is known)
             ! ATS passes dissolved concentrations; populate solml so GetChemicalConcsInSoil
             ! can compute trc_solcl_vr correctly (gas mass alone is zeroed in saturated soil)
             trcs_solml_vr(eid, L, NY, NX) = conc_g_m3 * VLWatMicP_vr(L, NY, NX)
@@ -161,6 +161,41 @@ contains
       enddo
     enddo
   end subroutine UnpackMoleFracToEcoSIM
+
+
+  subroutine SetGasPhaseFromDissolved(NY)
+  !
+  ! The gas phase of the soil layers, in equilibrium with the dissolved gas ATS transports. ATS carries gases only dissolved
+  ! (there is no gas phase in its transport), so the gas concentration is the dissolved concentration over the solubility
+  ! (aqueous/gas, as EcoSIM's GasSolbility_vr) and the gas mass is that over the air-filled pore volume, which is zero in a
+  ! saturated layer, as in the standalone. It was the dissolved concentration itself as a gas concentration, with the mass taken
+  ! over the layer volume.
+  !
+    use SharedDataMod,        only : a_NU, a_NL
+    use SoilBGCDataType,      only : trcg_gascl_vr, trcg_gasml_vr, trc_solcl_vr
+    use SoilWaterDataType,    only : VLsoiAirP_vr
+    use ChemTranspDataType,   only : GasSolbility_vr
+    use SoilPropertyDataType, only : VGeomLayer_vr
+    use EcoSimConst,          only : AirFillPore_Min
+    implicit none
+    integer, intent(in) :: NY
+
+    integer  :: L, k, eid
+    real(r8) :: cgas
+
+    do L = a_NU(NY), a_NL(NY)
+      do k = 1, n_mapped_species
+        if (species_map(k)%phase /= PHASE_GAS) cycle
+        eid = species_map(k)%ecosim_index
+        cgas = 0._r8
+        if (GasSolbility_vr(eid,L,NY,1) > 1.0E-12_r8 .and. VLsoiAirP_vr(L,NY,1) > AirFillPore_Min*VGeomLayer_vr(L,NY,1)) then
+          cgas = trc_solcl_vr(eid,L,NY,1)/GasSolbility_vr(eid,L,NY,1)
+        endif
+        trcg_gascl_vr(eid,L,NY,1) = cgas
+        trcg_gasml_vr(eid,L,NY,1) = cgas*VLsoiAirP_vr(L,NY,1)
+      enddo
+    enddo
+  end subroutine SetGasPhaseFromDissolved
 
 
   subroutine SetPHFromATS(NYS)

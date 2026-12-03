@@ -326,7 +326,13 @@ module StartsMod
 !     TORGM=TORGL used to calculate allocation (g m-2)
 !     HCX=shape parameter for depth effect on allocation
 !
-  TORGM=AMAX1(2.0E+03_r8,AMIN1(5.0E+03_r8,0.25_r8*TORGL(MaxNumRootLays_col(NY,NX))))
+  ! the humus down to the last rooting layer (NJ of the grid file); coupled to ATS the rooting depth is one layer, which is not
+  ! the soil profile the standalone's grid describes, so the whole column is used (the pairs give NJ = all layers)
+  if(ats_cpl_mode)then
+    TORGM=AMAX1(2.0E+03_r8,AMIN1(5.0E+03_r8,0.25_r8*TORGL(NL_col(NY,NX))))
+  else
+    TORGM=AMAX1(2.0E+03_r8,AMIN1(5.0E+03_r8,0.25_r8*TORGL(MaxNumRootLays_col(NY,NX))))
+  endif
   IF(TORGM.GT.ZERO)THEN
     HCX=LOG(0.5_r8)/TORGM
   ELSE

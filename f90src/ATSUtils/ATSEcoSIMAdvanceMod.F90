@@ -43,14 +43,15 @@ module ATSEcoSIMAdvanceMod
   !use PlantAPIData
   use EcoSIMConfig,       only: iFlagRaiseZ0GbyVeg
   use ElmIDMod,           only: itrue, ielmc, ielmn, ielmp, ipltroot
-  use RedistMod,          only: UpdateCanopyAirDerivatives
+  use RedistMod,          only: UpdateCanopyAirDerivatives, SumMicBGCFluxes
+  use MicrobialDiagMod,   only: sumORGMLayL
   use SurfSoilDataType,   only: HeatSensAir2Surf_col, HeatEvapAir2Surf_col
   use EcoSIMCtrlMod,      only: ldo_sp_mode, microbial_model
   use EcoSiMParDataMod,   only: micpar
   use EcosimBGCFluxType,  only: Eco_NetRad_col, Eco_Heat_Latent_col, &
     Eco_Heat_Sens_col, Eco_Heat_GrndSurf_col
   use MicBGCAPI,          only : MicrobeModel
-  use ATSTracerMapMod,    only : UnpackMoleFracToEcoSIM, PackSourceFromEcoSIM, SetPHFromATS
+  use ATSTracerMapMod,    only : UnpackMoleFracToEcoSIM, PackSourceFromEcoSIM, SetPHFromATS, SetGasPhaseFromDissolved
   use SoilBGCDataType,    only : trcs_RMicbUptake_vr, RNut_MicbRelease_vr, trc_solcl_vr, PH_vr
   use ChemTranspDataType, only : GasSolbility_vr
   use TracerIDMod
@@ -269,6 +270,8 @@ implicit none
       VLiceMicP1_vr(L,NY,NX)       = 0.0
       TKSoil1_vr(L,NY,NX)          = a_TEMP(L,NY)
       TKS_vr(L,NY,NX)              = a_TEMP(L,NY)
+      ! the Celsius layer temperature (gas solubility, viscosity) follows ATS too; it stayed at the mean annual temperature
+      TCS_vr(L,NY,NX)              = a_TEMP(L,NY)-273.15_r8
       !VHeatCapacity1_vr(L,NY,NX)   = heat_capacity  ! constant scalar from plist [MJ mol-1 K-1], mismatched units
       ! Volumetric heat capacity [MJ m-3 K-1]: liquid + rock contributions
       ! cv_liq  = 7.53e-5 MJ mol-1 K-1 (water); cv_rock = 8.0e-4 MJ kg-1 K-1 (mineral soil)
@@ -292,7 +295,9 @@ implicit none
       !Hydraulic conductivity is hard-coded for now this will be fixed pending a decision on how best to
       ! get it out of the ATS WRM model
       HYCDMicP4RootUptake_vr(L,NY,NX) = 0.000571
-      THETW_vr(L,NY,NX) = a_LSAT(L,NY) !relative Saturation of soil micropores in layerL
+      ! volumetric water content of the soil, as the standalone (HydrologyDiagMod: VLWatMicP/VLSoilMicP, at most POROS): the
+      ! microbial moisture factor compares it with the volumetric field capacity and porosity. It was the saturation here.
+      THETW_vr(L,NY,NX) = AZMAX1(AMIN1(POROS_vr(L,NY,NX),a_LSAT(L,NY)*POROS_vr(L,NY,NX)))
       do M=1,NPH
         TortMicPM_vr(M,L,NY,NX) = TortMicporew(THETW_vr(L,NY,NX)) * (1.0_r8 - SoilFracAsMacP_vr(L,NY,NX))
         VLWatMicPM_vr(M,L,NY,NX) = VLWatMicP_vr(L,NY,NX)
@@ -303,15 +308,34 @@ implicit none
 
       !Parameters needed for water balance after phenology is added:
       !Do I need to compute VGeom or is it already there
-      FracSoiAsMicP_vr(L,NY,NX)  = POROS_vr(L,NY,NX)*SoilFracAsMicP_vr(L,NY,NX)
+      ! micropore fraction of the soil volume, as the standalone (readimod: (1-ROCK)*(1-macropore fraction), 1 here); it is
+      ! not the porosity: the pore volume is POROS_vr*VLSoilPoreMicP_vr below, and the soil mass is the bulk density times
+      ! the soil volume. With the porosity here the soil mass (and so SOC, litter and microbes) and the pore volume were
+      ! one factor of the porosity too small.
+      FracSoiAsMicP_vr(L,NY,NX)  = SoilFracAsMicP_vr(L,NY,NX)
       VGeomLayer_vr(L,NY,NX)     = AREA_3D(3,L,NY,NX)*DLYR_3D(3,L,NY,NX)
       VLSoilPoreMicP_vr(L,NY,NX) = VGeomLayer_vr(L,NY,NX)*FracSoiAsMicP_vr(L,NY,NX)
       VLSoilMicP_vr(L,NY,NX)=VLSoilPoreMicP_vr(L,NY,NX)
       VLMicP_vr(L,NY,NX)    = POROS_vr(L,NY,NX)*VLSoilPoreMicP_vr(L,NY,NX)
       VLSoilMicPMass_vr(L,NY,NX) = SoilBulkDensity_vr(L,NY,NX)*VLSoilPoreMicP_vr(L,NY,NX)
+      ! air-filled pore volume, as the standalone (Hour1Mod): the pore volume less the water (and ice). It was never set in the
+      ! coupled path, so it kept its start-up value (the pore volume of a layer with no water yet: 0.13 m3 m-2 in a saturated
+      ! 0.2 m layer), and the microbial model saw a gas phase where there is none: gas concentrations from the dissolved mass over
+      ! that volume (CH4 and CO2 reported 1.5 times the dissolved concentration), gas-phase methanotrophy and gas-aqueous exchange.
+      VLsoiAirP_vr(L,NY,NX) = AZMAX1(VLMicP_vr(L,NY,NX)-VLWatMicP_vr(L,NY,NX)-VLiceMicP_vr(L,NY,NX))
+      do M=1,NPH
+        VLsoiAirPM_vr(M,L,NY,NX) = VLsoiAirP_vr(L,NY,NX)
+      enddo
 
-      WiltPoint_vr(L,NY,NX) = 0.25_r8
-      FieldCapacity_vr(L,NY,NX) = 0.5_r8
+      ! the humus transfer fraction of microbial litterfall (EHUM) and the POC fraction of decomposed lignin (EPOC) are set in the
+      ! standalone with the soil properties each hour (Hour1Mod: SetSoilPropertyAftDisturb); the coupled path never ran that
+      ! and both stayed 0, so no microbial necromass reached the humus complex.
+      EHUM_vr(L,NY,NX) = 0.200_r8+0.333_r8*AMIN1(0.5_r8,CCLAY_vr(L,NY,NX))
+      EPOC_vr(L,NY,NX) = 1.0_r8
+      ! soil water limits [m3 m-3] of the layer from the ATS retention curve (see the PK; 0.5 and 0.25 were fixed here before)
+      FieldCapacity_vr(L,NY,NX) = a_FIELDCAP(L,NY)
+      WiltPoint_vr(L,NY,NX)     = a_WILTPT(L,NY)
+      SoilWatAirDry_vr(L,NY,NX) = a_AIRDRY(L,NY)
       LOGFldCapacity_vr(L,NY,NX) = LOG(FieldCapacity_vr(L,NY,NX))
       LOGWiltPoint_vr(L,NY,NX)   = LOG(WiltPoint_vr(L,NY,NX))
       LOGPOROS_vr(L,NY,NX)=LOG(POROS_vr(L,NY,NX))
@@ -674,10 +698,23 @@ implicit none
       call GetSoluteConcentrations(NY,NX)
       call Prep4PlantMicrobeUptake(NY,NX)
       call CalGasSolubility(NY,NX)
+      call SetGasPhaseFromDissolved(NY)
       !call DiagActiveLayerDepth(NY,NX)
       !if(do_instequil)call ForceGasAquaEquil(NY,NX)
     enddo
     call MicrobeModel(I,J,NHW,NHE,NVN,NVS)
+    ! The ecosystem totals of what the guilds demand this hour (O2, NH4, NO3, phosphate, DOC and acetate by complex, ...) are
+    ! summed in REDIST in the standalone (UpdateChemInSoilLays -> SumMicBGCFluxes), which the coupled path does not run;
+    ! Prep4PlantMicrobeUptake copies them into the 'Prev' demands that set the guilds' shares of a limiting substrate in
+    ! the next hour. Without this sum they stayed zero and the guilds shared by biomass.
+    do NY=1,NYS
+      do L=NU_col(NY,NX),NL_col(NY,NX)
+        call SumMicBGCFluxes(L,NY,NX)
+        ! the organic matter of the layer (litter, residue, POM and humus, DOM, without the living biomass) that the microbial model reads
+        ! as the soil organic carbon, refreshed as the standalone does at the end of every hour (RedistMod); it kept its start-up value
+        call sumORGMLayL(L,NY,NX,SoilOrgM_vr(1:NumPlantChemElms,L,NY,NX),info='ats')
+      enddo
+    enddo
     call PackSourceFromEcoSIM(NYS)
 
     write(*,*) '=== MICROBE ADVANCE DIAGNOSTICS ==='

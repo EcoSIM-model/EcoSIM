@@ -65,6 +65,9 @@ contains
   microbe_bool = config%microbe_bool
   wind_speed_ref_height = config%wind_speed_ref_height
   soil_surface_roughness = config%soil_surface_roughness
+  soil_sand = config%sand_content
+  soil_silt = config%silt_content
+  mean_annual_soil_T = config%mean_annual_soil_temperature
 
   end subroutine CopyConfigFromATS
 !------------------------------------------------------------------------------------------
@@ -141,6 +144,18 @@ contains
   data_ptr = env%porosity%data
   call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
   a_PORO = data2D(:,:)
+
+  data_ptr = env%field_capacity%data
+  call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
+  a_FIELDCAP = data2D(:,:)
+
+  data_ptr = env%wilting_point%data
+  call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
+  a_WILTPT = data2D(:,:)
+
+  data_ptr = env%air_dry_content%data
+  call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
+  a_AIRDRY = data2D(:,:)
 
   data_ptr = env%liquid_saturation%data
   call c_f_pointer(data_ptr, data2D, [size_col, num_cols])

@@ -171,7 +171,9 @@ implicit none
     CCLAY_vr(L,NY,NX)             = CCLAY_vr(L-1,NY,NX)
     SoilFracAsMacP_vr(L,NY,NX)    = SoilFracAsMacP_vr(L-1,NY,NX)
     ROCK_vr(L,NY,NX)              = ROCK_vr(L-1,NY,NX)
-    PH_vr(L,NY,NX)                = PH_vr(L-1,NY,NX)
+    ! the pH of the layers ATS gives is set from ATS before the start-up (SetPHFromATS)
+    if(.not.(ats_cpl_mode .and. L.LE.NL_col(NY,NX))) &
+      PH_vr(L,NY,NX)              = PH_vr(L-1,NY,NX)
     CEC_vr(L,NY,NX)               = CEC_vr(L-1,NY,NX)
     AEC_vr(L,NY,NX)               = AEC_vr(L-1,NY,NX)
 
@@ -218,15 +220,19 @@ implicit none
     THW_vr(L,NY,NX)           = THW_vr(L-1,NY,NX)
     THI_vr(L,NY,NX)           = THI_vr(L-1,NY,NX)
     ISOIL_vr(1:4,L,NY,NX)        = ISOIL_vr(1:4,L-1,NY,NX)
-    RSC_vr(k_fine_comp,L,NY,NX)  = 0.0_r8
-    RSN_vr(k_fine_comp,L,NY,NX)  = 0.0_r8
-    RSP_vr(k_fine_comp,L,NY,NX)  = 0.0_r8
-    RSC_vr(k_woody_comp,L,NY,NX) = 0.0_r8
-    RSN_vr(k_woody_comp,L,NY,NX) = 0.0_r8
-    RSP_vr(k_woody_comp,L,NY,NX) = 0.0_r8
-    RSC_vr(k_manure,L,NY,NX)     = 0.0_r8
-    RSN_vr(k_manure,L,NY,NX)     = 0.0_r8
-    RSP_vr(k_manure,L,NY,NX)     = 0.0_r8
+    ! the litter seeds below the input layers are zero in the standalone; the coupled path seeds every layer ATS gives
+    ! (ATSEcoSIMInitMod), and NM there is MaxNumRootLays+1, not the number of layers: do not zero them
+    if(.not.(ats_cpl_mode .and. L.LE.NL_col(NY,NX)))then
+      RSC_vr(k_fine_comp,L,NY,NX)  = 0.0_r8
+      RSN_vr(k_fine_comp,L,NY,NX)  = 0.0_r8
+      RSP_vr(k_fine_comp,L,NY,NX)  = 0.0_r8
+      RSC_vr(k_woody_comp,L,NY,NX) = 0.0_r8
+      RSN_vr(k_woody_comp,L,NY,NX) = 0.0_r8
+      RSP_vr(k_woody_comp,L,NY,NX) = 0.0_r8
+      RSC_vr(k_manure,L,NY,NX)     = 0.0_r8
+      RSN_vr(k_manure,L,NY,NX)     = 0.0_r8
+      RSP_vr(k_manure,L,NY,NX)     = 0.0_r8
+    endif
   ENDDO
   END associate
   end subroutine SetDeepSoil

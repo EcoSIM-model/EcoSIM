@@ -37,6 +37,9 @@ Module SharedDataMod
   real(r8), allocatable :: a_CORGN(:,:)   !organic nitrogen content, g N Mg-1 soil
   real(r8), allocatable :: a_CORGP(:,:)   !organic phosphorus content, g P Mg-1 soil
   real(r8), allocatable :: a_PORO(:,:)    !Porosity
+  ! volumetric water contents [m3 m-3] at the field capacity, wilting point and air-dry potentials, per layer: porosity times the
+  ! liquid saturation of the ATS retention curve (a_FC and a_WP are other, older arrays)
+  real(r8), allocatable :: a_FIELDCAP(:,:), a_WILTPT(:,:), a_AIRDRY(:,:)
   real(r8), allocatable :: a_MATP(:,:)    !Matric Pressure
   
 !  real(r8), allocatable ::a_CORGR(:,:)   !organic nitrogen  content
@@ -100,6 +103,14 @@ Module SharedDataMod
   integer :: current_hour = 0              !hour of the day [0-23] starting at the call (from ATS)
   real(r8) :: site_latitude = 40._r8       !site latitude [degrees] (from ATS)
   real(r8) :: site_solar_noon = 12._r8     !hour of solar noon [h] (from ATS)
+  ! exchange capacities of the soil, the same in every layer, in the units of EcoSIM's grid file (readimod converts them);
+  ! fixed here, not PK parameters
+  real(r8), parameter :: soil_aec = 2.5_r8  !anion exchange capacity [meq 100g-1]: sets the sorption of dissolved organic matter
+  real(r8), parameter :: soil_cec = -1._r8  !cation exchange capacity [meq 100g-1]; <0: estimated from the organic carbon and texture, as readimod
+  ! soil properties that ATS does not carry (PK parameters), in the units of EcoSIM's grid file (readimod converts them)
+  real(r8) :: soil_sand = 400._r8           !sand of the mineral soil [g kg-1]
+  real(r8) :: soil_silt = 400._r8           !silt of the mineral soil [g kg-1]
+  real(r8) :: mean_annual_soil_T = -1._r8   !mean annual soil temperature [K]; <=0: the initial temperature of the top soil layer
   integer :: num_pfts, num_components
   logical :: p_bool, a_bool, pheno_bool, microbe_bool
   character(len=512), public :: ecosim_pft_file_path = ""
@@ -256,6 +267,9 @@ Module SharedDataMod
   call destroy(a_CORGN)
   call destroy(a_CORGP)
   call destroy(a_PORO)
+  call destroy(a_FIELDCAP)
+  call destroy(a_WILTPT)
+  call destroy(a_AIRDRY)
   call destroy(a_AREA3)
   call destroy(a_ASP)
   call destroy(a_SLOPE)
