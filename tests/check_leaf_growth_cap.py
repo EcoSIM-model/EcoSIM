@@ -26,10 +26,14 @@ def fixture(branch, math, phenology):
              'GrowPetolShethOnBranch', 'GrowStalkOnBranch', 'AllocateLeaf2CanopyLayers']
     routines = '\n'.join(procedure(branch, name) for name in names)
     routines += '\n' + procedure(phenology, 'Emerged_plant_Phenology')
+    routines += '\n' + '\n'.join(procedure(phenology, name) for name in
+                                 ['UpdateBranchNodeNumber', 'CheckBranchNodeState',
+                                  'InitiateBranchFloral', 'BranchStemElongation'])
     files = dict(plt_pheno='PlantPhenologyAPIData', plt_morph='PlantMorphologyAPIData',
                  plt_biom='PlantBiomassAPIData', plt_allom='PlantAllometryAPIData',
                  plt_site='PlantSiteAPIData', plt_rad='PlantRadiationAPIData',
-                 plt_ew='PlantEnergyWaterAPIData')
+                 plt_ew='PlantEnergyWaterAPIData', plt_rbgc='PlantRootBGCAPIData',
+                 plt_distb='PlantDisturbanceAPIData')
     types = []
     # Derive the fixture's field types and bounds from the production API allocation.
     for instance in sorted(set(re.findall(r'(plt_\w+)%', routines))):
@@ -46,7 +50,8 @@ def fixture(branch, math, phenology):
     mini = (ROOT / 'f90src/Minimath/MiniMathMod.F90').read_text()
     helpers = '\n'.join(procedure(mini, name) for name in ['pMOD', 'AZMAX1_s', 'AZMAX1_d', 'isclose'])
     helpers += '\n' + '\n'.join(procedure(math, name) for name in
-                               ['LeafDevelopmentNode', 'LeafNodeGrowthRanges', 'is_plant_woody_vascular'])
+                               ['LeafDevelopmentNode', 'LeafNodeGrowthRanges',
+                                'is_plant_woody_vascular', 'is_cold_deciduos'])
     ids = '\n'.join(re.findall(r'^  integer, parameter :: ibrch_.*$', branch, re.M))
     return '''module fixture
 use iso_fortran_env, only: r8 => real64
@@ -56,8 +61,11 @@ integer, parameter :: JP1=1, MaxNumBranches=1, MaxNodesPerBranch1=25, NumGrowthS
 integer, parameter :: NumCanopyLayers1=5, NumLeafInclinationClasses1=3, NumOfPlantMorphUnits=7
 real(r8), parameter :: ppmc=1.e-6_r8, tiny_val=1.e-12_r8, PICON=3.141592653589793_r8
 real(r8), parameter :: SLA2=-.33_r8, SSL2=-.5_r8, SNL2=-.67_r8
+real(r8), parameter :: OrganMassRef=1._r8
 real(r8), parameter :: PSIMin4LeafOff(0:4)=[-200._r8,-2._r8,-2._r8,-2._r8,-2._r8]
 real(r8), parameter :: FSTK=.05_r8, ZSTX=.001_r8
+real(r8), parameter :: GrothStageNorm4VegetaPheno=2._r8, GrothStageNorm4ReprodPheno=.667_r8
+logical :: advance_clocks=.false.
 ! The production procedure accepts this unused calendar argument.
 type yearIJ_type
   integer :: I=1, J=1
@@ -82,6 +90,14 @@ end subroutine
 subroutine live_branch_phenology(I,J,NB,NZ,TFNP,WFNG,OFNG)
   integer, intent(in) :: I,J,NB,NZ
   real(r8), intent(in) :: TFNP,WFNG,OFNG
+  if(advance_clocks)then
+    call UpdateBranchNodeNumber(I,J,NB,NZ,TFNP,WFNG,OFNG)
+    if(plt_pheno%iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ)==0) &
+      call InitiateBranchFloral(I,J,NB,NZ,.false.)
+    if(plt_pheno%iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ)/=0.and. &
+      plt_pheno%iPlantCalendar_brch(ipltcal_Elongation,NB,NZ)==0) &
+      call BranchStemElongation(I,J,NB,NZ,.false.)
+  endif
 end subroutine
 subroutine branch_specific_phenology(I,J,NB,NZ)
   integer, intent(in) :: I,J,NB,NZ
@@ -92,16 +108,17 @@ end subroutine
 DRIVER = '''program check_leaf_growth_cap
 use fixture
 implicit none
-integer :: lf,ll,sf,sl,k,hi,nco,lower,expected_leaf,expected_stalk
+integer :: lf,ll,sf,sl,k,hi,nco,lower,expected_leaf,expected_stalk,rate_case,habit,h,old_hi,cap_stage
 real(r8) :: part(7), original(7), before(3), after(3), upper(3,2)
-real(r8) :: growth(3), alloc, stalk_tip
+real(r8) :: growth(3), alloc, stalk_tip,raw_leaf,raw_node,cap
+real(r8),parameter :: leaf_rates(4)=[.005_r8,.025_r8,.0375_r8,.05_r8]
 real(r8) :: layer_before(3,5,0:25,1,1), area_layers_before(5,0:25,1,1)
 type(yearIJ_type) :: date
 ! Exhaustively compare ordinary, non-retreating windows with the previous code.
 do hi=1,80
   do nco=1,25
     do lower=0,1
-      call LeafNodeGrowthRanges(real(hi-1,r8)+.2_r8,0._r8,hi,nco,25,lower,lower,lf,ll,sf,sl)
+      call LeafNodeGrowthRanges(real(hi-1,r8)+.2_r8,0._r8,hi,nco,25,lower,lower,lf,ll,sf,sl,1000._r8)
       expected_leaf=max(lower,hi-nco+1)
       expected_stalk=max(min(lower,max(lower,hi-nco)),hi-23)
       if(lf/=expected_leaf.or.ll/=hi.or.sf/=expected_stalk.or.sl/=hi)error stop 'ordinary window changed'
@@ -109,21 +126,21 @@ do hi=1,80
   enddo
 enddo
 ! The final allowed index retains ECOSYS's INT(...)+1 convention.
-if(LeafDevelopmentNode(12.4_r8,10.8_r8)/=11)error stop 'cap convention'
-if(LeafDevelopmentNode(12.4_r8,0._r8)/=13)error stop 'unset cap'
-if(LeafDevelopmentNode(12.4_r8,1.e-6_r8)/=13)error stop 'threshold'
-if(LeafDevelopmentNode(12.4_r8,10._r8)/=11)error stop 'integer cap'
-call LeafNodeGrowthRanges(12.4_r8,10.8_r8,13,3,25,1,1,lf,ll,sf,sl)
+if(LeafDevelopmentNode(12.4_r8,10.8_r8,1000._r8)/=11)error stop 'cap convention'
+if(LeafDevelopmentNode(12.4_r8,0._r8,1000._r8)/=13)error stop 'unset cap'
+if(LeafDevelopmentNode(12.4_r8,1.e-6_r8,1000._r8)/=13)error stop 'threshold'
+if(LeafDevelopmentNode(12.4_r8,10._r8,1000._r8)/=11)error stop 'integer cap'
+call LeafNodeGrowthRanges(12.4_r8,10.8_r8,13,3,25,1,1,lf,ll,sf,sl,1000._r8)
 if(lf/=11.or.ll/=11.or.sl/=11)error stop 'cap intersection'
 ! A smaller cap cannot move the growth window back onto already completed leaves.
-call LeafNodeGrowthRanges(12.4_r8,9.8_r8,13,3,25,1,1,lf,ll,sf,sl)
+call LeafNodeGrowthRanges(12.4_r8,9.8_r8,13,3,25,1,1,lf,ll,sf,sl,1000._r8)
 if(ll>=lf)error stop 'old leaves reopened'
 original=[.3_r8,.2_r8,.2_r8,.1_r8,.05_r8,.05_r8,.1_r8]
 part=original
 call LimitNodeGrowthAllocation(part,lf,ll,sf,sl)
 if(any(part(1:2)/=0._r8).or.abs(part(4)-.6_r8)>1.e-14_r8)error stop 'empty leaf sink'
 if(abs(sum(part)-sum(original))>1.e-14_r8)error stop 'substrate allocation lost'
-call LeafNodeGrowthRanges(35.4_r8,9.8_r8,36,3,25,1,1,lf,ll,sf,sl)
+call LeafNodeGrowthRanges(35.4_r8,9.8_r8,36,3,25,1,1,lf,ll,sf,sl,1000._r8)
 if(ll>=lf.or.sl>=sf)error stop 'circular slot owner violated'
 part=original
 call LimitNodeGrowthAllocation(part,lf,ll,sf,sl)
@@ -173,6 +190,7 @@ area_layers_before=plt_morph%CanopyLeafArea_lnode
 ! Exercise the actual phenology assignment, stubbing only unrelated stage rates.
 plt_morph%NumOfBranches_pft=1
 plt_morph%NumOfLeaves_brch=12.4_r8
+plt_morph%ShootNodeNum_brch=20._r8
 plt_pheno%LeafNumberAtFloralInit_brch=10.8_r8
 plt_pheno%isPlantBranchAlive_brch=itrue
 plt_pheno%iEmbryophyteType_pft=4
@@ -182,7 +200,7 @@ if(plt_pheno%KHiestGroLeafNode_brch(1,1)/=13)error stop 'retained frontier retre
 if(plt_morph%NumOfLeaves_brch(1,1)/=12.4_r8)error stop 'developmental clock changed'
 if(plt_pheno%doRemobilization_brch(1,1)/=ifalse)error stop 'cap triggered node turnover'
 ! Applying the cap by itself cannot remove any tissue or its canopy projection.
-call LeafNodeGrowthRanges(12.4_r8,10.8_r8,13,3,25,1,1,lf,ll,sf,sl)
+call LeafNodeGrowthRanges(12.4_r8,10.8_r8,13,3,25,1,1,lf,ll,sf,sl,1000._r8)
 plt_biom%LeafLayerElms_node=0._r8
 plt_biom%CanopyLeafCLyr_pft=0._r8
 plt_morph%CanopyLeafArea_lnode=0._r8
@@ -219,10 +237,60 @@ if(plt_morph%StalkNodeHeight_brch(13,1,1)<=stalk_tip)error stop 'upper geometry 
 if(abs(plt_morph%StalkNodeHeight_brch(13,1,1)-plt_morph%StalkNodeHeight_brch(11,1,1)-.02_r8)>1.e-14_r8) &
   error stop 'upper internode lengths changed'
 ! A new eligible empty node must still receive its first biomass.
-call LeafNodeGrowthRanges(13.2_r8,0._r8,14,3,25,1,1,lf,ll,sf,sl)
+call LeafNodeGrowthRanges(13.2_r8,0._r8,14,3,25,1,1,lf,ll,sf,sl,1000._r8)
 call GrowLeavesOnBranch(1,1,1,1,lf,ll,growth,1._r8,1._r8,alloc)
 if(plt_biom%LeafElmntNode_brch(1,14,1,1)<=0._r8)error stop 'empty eligible node trapped'
-print *, 'PASS: 4000 ordinary windows; cap boundaries, no reopening, allocation, circular slots, canopy CNP/area and organ growth'
+! Drive the actual clock, floral/elongation cap setters and retained-frontier
+! update together. Fast XRLA formerly let H overshoot the future terminal cap.
+! Include slower XRLA and both annual habits; no phenological clock is clamped.
+advance_clocks=.true.
+do habit=0,1
+  do rate_case=1,size(leaf_rates)
+    plt_pheno%iPlantCalendar_brch=0
+    plt_pheno%iPlantCalendar_brch(ipltcal_Emerge,1,1)=1
+    plt_pheno%iPlantDevelopPattern_pft=habit
+    plt_pheno%iPlantPhenolType_pft=iphenotyp_evgreen
+    plt_pheno%iPlantPhotoperiodType_pft=iphotop_neutral
+    plt_pheno%FloralDevNodes_brch=0._r8
+    plt_pheno%MatureGroup_brch=6.5_r8
+    plt_pheno%MatureGroup_pft=6.5_r8
+    plt_pheno%RefNodeInitRate_pft=.0125_r8
+    plt_pheno%RateRefLeafAppearance_pft=leaf_rates(rate_case)
+    plt_pheno%TotalNodeNumNormByMatgrp_brch=0._r8
+    plt_pheno%TotReproNodeNumNormByMatrgrp_brch=0._r8
+    plt_pheno%LeafNumberAtFloralInit_brch=0._r8
+    plt_pheno%KHiestGroLeafNode_brch=1
+    plt_morph%NumOfLeaves_brch=0._r8
+    plt_morph%ShootNodeNum_brch=5._r8
+    plt_morph%ShootNodeNumAtInitFloral_brch=5._r8
+    raw_leaf=0._r8
+    raw_node=5._r8
+    do h=1,4000
+      old_hi=plt_pheno%KHiestGroLeafNode_brch(1,1)
+      raw_leaf=raw_leaf+leaf_rates(rate_case)
+      raw_node=raw_node+.0125_r8
+      call Emerged_plant_Phenology(1+(h-1)/24,1+mod(h-1,24),1)
+      if(plt_morph%NumOfLeaves_brch(1,1)/=raw_leaf)error stop 'raw leaf clock changed'
+      if(plt_morph%ShootNodeNum_brch(1,1)/=raw_node)error stop 'raw node clock changed'
+      cap=plt_pheno%LeafNumberAtFloralInit_brch(1,1)
+      hi=plt_pheno%KHiestGroLeafNode_brch(1,1)
+      if(hi<old_hi.or.hi>int(raw_node)+1)error stop 'unsupported frontier'
+      if(cap>ppmc.and.hi>int(cap)+1)error stop 'frontier overshot terminal cap'
+      call LeafNodeGrowthRanges(raw_leaf,cap,hi,3,25,1,1,lf,ll,sf,sl,raw_node)
+      if(ll<lf.or.sl<sf)error stop 'clock created empty growth window'
+      if(CheckBranchNodeState(ipltcal_Anthesis,1,1,1,1).neqv. &
+        (raw_leaf>plt_morph%ShootNodeNumAtInitFloral_brch(1,1)))error stop 'anthesis clock changed'
+      ! While appearance lags initiation the organ index is unchanged.
+      if(raw_leaf<=raw_node.and.(cap<=ppmc.or.raw_leaf<=cap))then
+        if(hi/=int(raw_leaf)+1)error stop 'ordinary appearance changed'
+      endif
+    enddo
+    cap_stage=ipltcal_Elongation
+    if(habit==ideterminate)cap_stage=ipltcal_InitFloral
+    if(plt_pheno%iPlantCalendar_brch(cap_stage,1,1)==0.or.cap<=ppmc)error stop 'cap not tested'
+  enddo
+enddo
+print *, 'PASS: 4000 ordinary windows; cap boundaries, tissue CNP/area, organ growth; 32000 clock/cap hours'
 end program
 '''
 

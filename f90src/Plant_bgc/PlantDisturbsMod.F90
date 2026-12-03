@@ -1644,9 +1644,9 @@ module PlantDisturbsMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine HarvestCanopy(yearIJ,NZ,HarvestedLeafC,LeafLayerC_brch)
-  !
-  !Canopy harvest
-  !from layer to branch and to leaf node
+  ! Description:
+  ! Harvest canopy layers and retain a conservative mapping of leaf-node pools,
+  ! including basal tissue outside the current radiative canopy window.
 
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
@@ -1674,6 +1674,8 @@ module PlantDisturbsMod
     FracLeafShethElmAlloc2Litr  => plt_allom%FracLeafShethElmAlloc2Litr   ,& !input  :leaf element allocation,[-]
     iHarvstType_pft             => plt_distb%iHarvstType_pft              ,& !input  :type of harvest,[-]
     LeafLayerElms_node          => plt_biom%LeafLayerElms_node            ,& !inoput :layer leaf element, [g d-2]
+    LeafElmntNode_brch          => plt_biom%LeafElmntNode_brch            ,& !input :retained leaf-node C/N/P, [g element d-2], (element,node,branch,PFT)
+    StalkNodeHeight_brch        => plt_morph%StalkNodeHeight_brch         ,& !input :height of each retained node, [m], (node,branch,PFT)
     CanopyStalkSurfArea_lbrch   => plt_morph%CanopyStalkSurfArea_lbrch    ,& !inoput :plant canopy layer branch stem area, [m2 d-2]
     CanopyLeafArea_lnode        => plt_morph%CanopyLeafArea_lnode         ,& !inoput :layer/node/branch leaf area, [m2 d-2]
     LeafAreaZsec_brch           => plt_morph%LeafAreaZsec_brch            ,& !inoput :layer/node/branch leaf area by inclination class, used by shortwave radiation, [m2 d-2]
@@ -1683,6 +1685,25 @@ module PlantDisturbsMod
     CanopyLeafCLyr_pft          => plt_biom%CanopyLeafCLyr_pft             & !output :canopy layer leaf C, [g d-2]
   )
   call PrintInfo('beg '//subname)
+  ! A retained basal leaf (node 0) can leave the circular canopy window while
+  ! its biomass remains in LeafElmntNode_brch. CutBranchLeaves subsequently
+  ! rebuilds node stocks from the layer stocks, so an unrepresented node would
+  ! disappear without harvest/litter accounting. Map its mass, without adding
+  ! exposed leaf area, to its node-height layer before applying the usual
+  ! disturbance fractions. Include every element even when its C is depleted.
+  DO NB=1,NumOfBranches_pft(NZ)
+    DO K=0,MaxNodesPerBranch1
+      IF(ANY(LeafElmntNode_brch(:,K,NB,NZ).NE.0._r8) .AND. &
+        ALL(LeafLayerElms_node(:,:,K,NB,NZ).EQ.0._r8))THEN
+        L=1
+        DO WHILE(L.LT.NumCanopyLayers1)
+          IF(StalkNodeHeight_brch(K,NB,NZ).LE.CanopyHeightZ_col(L))EXIT
+          L=L+1
+        ENDDO
+        LeafLayerElms_node(:,L,K,NB,NZ)=LeafElmntNode_brch(:,K,NB,NZ)
+      ENDIF
+    ENDDO
+  ENDDO
   !
   !     iHarvstType_pft=harvest type:0=none,1=grain,2=all above-ground
   !                       ,3=pruning,4=grazing,5=fire,6=herbivory

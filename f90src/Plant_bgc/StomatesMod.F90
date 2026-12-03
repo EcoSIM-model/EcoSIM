@@ -1,4 +1,6 @@
   module stomatesMod
+! Description:
+! Compute stomatal exchange, photosynthetic capacities and matching canopy diagnostics.
   use data_kind_mod, only: r8 => DAT_KIND_R8, yearIJ_type
   use DebugToolMod,  only: PrintInfo
   use EcosimConst
@@ -20,6 +22,11 @@
   character(len=*), parameter :: mod_filename = &
   __FILE__
 
+  ! Protein C associated with light harvesting per chlorophyll C, [gC protein/gC chlorophyll].
+  ! Use the same conversion in canopy diagnostics and node photosynthesis.
+  real(r8), parameter :: ProteinCPerChlC_C3 = 2.15_r8
+  real(r8), parameter :: ProteinCPerChlC_C4Mesophyll = 2.15_r8
+  real(r8), parameter :: ProteinCPerChlC_C4BundleSheath = 2.23_r8
 
   real(r8), parameter :: Hours2KillAnuals(0:5)=real((/336.0,672.0,672.0,672.0,672.0,672.0/),r8)  !number of hours with no grain fill to terminate annuals
 
@@ -61,7 +68,7 @@
     LeafRubisco2Protein_pft         => plt_photo%LeafRubisco2Protein_pft      ,& !input  :leaf rubisco content, [gC gC-1]    
     SpecLeafChlAct_pft              => plt_photo%SpecLeafChlAct_pft           ,& !input  :cholorophyll activity at 25 oC, [umol g-1 h-1]    
     LeafArea_node                   => plt_morph%LeafArea_node                ,& !input  :node leaf area, [m2 d-2]    
-    LeafProteinC_node               => plt_biom%LeafProteinC_node             ,& !input  :node leaf protein N, [g d-2]    
+    LeafProteinC_node               => plt_biom%LeafProteinC_node             ,& !input  :node leaf protein C, [gC d-2]
     VcMaxPEPCarboxyRef_brch         => plt_photo%VcMaxPEPCarboxyRef_brch      ,& !output :reference maximum dark C4 carboxylation rate under saturating CO2, [umol m-2 s-1]          
     VoMaxRubiscoRef_brch            => plt_photo%VoMaxRubiscoRef_brch         ,& !output :maximum rubisco oxygenation rate at reference temperature, [umol g-1 h-1]
     VcMaxRubiscoRef_brch            => plt_photo%VcMaxRubiscoRef_brch         ,& !output :maximum rubisco carboxylation rate at reference temperature, [umol g-1 h-1]
@@ -126,9 +133,9 @@
           IF(ProteinCperm2LeafArea_node(K,NB,NZ).GT.ZERO)THEN
             IF(iPlantPhotosynsType_pft(NZ).EQ.ic4_photo)THEN        
               BundlSheathRubiscoC = LeafProteinC_node(K,NB,NZ)*LeafRubisco2Protein_pft(NZ)
-              BundlSheathChlC     = LeafProteinC_node(K,NB,NZ)*LeafProtein2Chl_pft(NZ)*(1._r8-fMesophyllChlProtein_pft(NZ))/5.5_r8        !1 gC chl for 5.5 gC protein
+              BundlSheathChlC     = LeafProteinC_node(K,NB,NZ)*LeafProtein2Chl_pft(NZ)*(1._r8-fMesophyllChlProtein_pft(NZ))/ProteinCPerChlC_C4BundleSheath
               MesophyllPEPC       = LeafProteinC_node(K,NB,NZ)*LeafPEP2Protein_pft(NZ)
-              MesophyllChlC       = LeafProteinC_node(K,NB,NZ)*LeafProtein2Chl_pft(NZ)*fMesophyllChlProtein_pft(NZ)/3.7_r8                !1 gC chl for 3.7 gC protein
+              MesophyllChlC       = LeafProteinC_node(K,NB,NZ)*LeafProtein2Chl_pft(NZ)*fMesophyllChlProtein_pft(NZ)/ProteinCPerChlC_C4Mesophyll
 
               VcMaxPEPCarboxyRef_brch(NB,NZ) = VcMaxPEPCarboxyRef_brch(NB,NZ) +VmaxPEPCarboxyRef_pft(NZ)*MesophyllPEPC
               VcMaxRubiscoRef_brch(NB,NZ)    = VcMaxRubiscoRef_brch(NB,NZ)+VmaxSpecRubCarboxyRef_pft(NZ)*BundlSheathRubiscoC
@@ -142,7 +149,7 @@
               LeafC3ChlC_brch(NB,NZ)   = LeafC3ChlC_brch(NB,NZ)+BundlSheathChlC
 
             ELSE IF(iPlantPhotosynsType_pft(NZ).EQ.ic3_photo)then    
-              MesophyllChlC     = LeafProteinC_node(K,NB,NZ)*LeafProtein2Chl_pft(NZ)/3.5_r8        ! 1 gC chl for 3.5 gC protein
+              MesophyllChlC     = LeafProteinC_node(K,NB,NZ)*LeafProtein2Chl_pft(NZ)/ProteinCPerChlC_C3
               MesophyllRubiscoC = LeafProteinC_node(K,NB,NZ)*LeafRubisco2Protein_pft(NZ)
               
               VcMaxRubiscoRef_brch(NB,NZ) = VcMaxRubiscoRef_brch(NB,NZ)+VmaxSpecRubCarboxyRef_pft(NZ)*MesophyllRubiscoC
@@ -429,7 +436,7 @@
 !     ProteinCLeafAreaDensity=leaf protein surficial density, [g protein (m2 LA)-1]
 !
   MesophyllRubiscoSurfDensity = LeafRubisco2Protein_pft(NZ)*ProteinCLeafAreaDensity
-  MesophyllChlDensity         = LeafProtein2Chl_pft(NZ)*ProteinCLeafAreaDensity/3.5_r8          !1gC chl for 3.5 gC protein
+  MesophyllChlDensity         = LeafProtein2Chl_pft(NZ)*ProteinCLeafAreaDensity/ProteinCPerChlC_C3
 
 
 !
@@ -570,7 +577,7 @@
 !     ProteinCLeafAreaDensity=leaf protein surficial density, gC/m2 leaf
 !
   MesophyllPEPSurfDensity = ProteinCLeafAreaDensity*LeafPEP2Protein_pft(NZ)
-  MesophyllChlDensity     = ProteinCLeafAreaDensity*LeafProtein2Chl_pft(NZ)*fMesophyllChlProtein_pft(NZ)/3.7_r8   !1gC chl for 3.7 gC protein in mesophyll 
+  MesophyllChlDensity     = ProteinCLeafAreaDensity*LeafProtein2Chl_pft(NZ)*fMesophyllChlProtein_pft(NZ)/ProteinCPerChlC_C4Mesophyll
 
 !
 !     CO2-LIMITED C4 CARBOXYLATION RATES
@@ -626,7 +633,7 @@
 !     ProteinCLeafAreaDensity=leaf protein surficial density
 !
   BundlSheathRubiscoSurfDensity = ProteinCLeafAreaDensity*LeafRubisco2Protein_pft(NZ)
-  BundlSheathChlDensity         = ProteinCLeafAreaDensity*LeafProtein2Chl_pft(NZ)*(1._r8-fMesophyllChlProtein_pft(NZ))/5.5_r8  !1gC chl for 5.5 gC protein
+  BundlSheathChlDensity         = ProteinCLeafAreaDensity*LeafProtein2Chl_pft(NZ)*(1._r8-fMesophyllChlProtein_pft(NZ))/ProteinCPerChlC_C4BundleSheath
 
 !
 !     CO2-LIMITED C3 CARBOXYLATION RATES

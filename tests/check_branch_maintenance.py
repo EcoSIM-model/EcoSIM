@@ -30,12 +30,15 @@ def main():
     args = parser.parse_args()
     source = (ROOT / 'f90src/Plant_bgc/PlantBranchMod.F90').read_text()
     routines = '\n'.join(procedure(source, n) for n in
-                         ['ComputRAutoAfEmergence', 'ComputRAutoB4Emergence'])
+                         ['ComputRAutoAfEmergence', 'ComputeRAutoB4Emergence',
+                          'SeedlingAxisGrowth', 'UpdateSeedlingStarvation'])
     math = procedure((ROOT / 'f90src/Minimath/MiniMathMod.F90').read_text(), 'AZMAX1_s')
     bryophyte = procedure((ROOT / 'f90src/Plant_bgc/PlantMathFuncMod.F90').read_text(), 'is_root_bryophyte')
     pars = (ROOT / 'f90src/Modelpars/PlantBGCPars.F90').read_text()
     assignments = '\n'.join(re.search(r'^\s*' + n + r'\s*=.*$', pars, re.M)[0]
                             for n in ['VMXC', 'CNKI4Physiol', 'CPKI4Physiol', 'RmSpecPlant'])
+    axis_constants = '\n'.join(line for line in pars.splitlines()
+                               if re.search(r':: (SeedlingTempPlateau|SeedlingPSIBase|SeedlingStarveFrac) =', line))
     fixture = r'''
 module branch_fixture
   ! Description:
@@ -44,15 +47,17 @@ module branch_fixture
   use ElmIDMod
   implicit none
   integer,parameter :: JZ1=1
-  real(r8),parameter :: tiny_val=1.e-50_r8
+  real(r8),parameter :: tiny_val=1.e-50_r8,TC2K=273.15_r8,mGravAccelerat=9.80665e-6_r8
+AXIS_CONSTANTS
   real(r8) :: VMXC,CNKI4Physiol,CPKI4Physiol,RmSpecPlant
   type biomass_state
     real(r8) :: CanopyNonstElms_brch(3,1,1),LeafPetoNonstElmConc_brch(3,1,1)
   end type
   type site_state
-    real(r8) :: ZERO=1.e-12_r8
+    real(r8) :: ZERO=1.e-12_r8,ALT=0._r8,PlantPopuLive_pft(1)=1._r8
   end type
   type phenology_state
+    real(r8) :: HoursSeedlingStarved_pft(1)=0._r8
     integer :: iPlantRootProfile_pft(1)=1,iPlantPhenolType_pft(1)=0
     real(r8) :: fTCanopyGroth_pft(1)=1._r8,fTgrowRootP_vr(1,1)=1._r8
   end type
@@ -61,6 +66,10 @@ module branch_fixture
   end type
   type morphology_state
     integer :: NGTopRootLayer_pft(1)=1
+    real(r8) :: HypocotElongTT_pft(1)=0._r8,HypocotTBase_pft(1)=10._r8,HypocotLen2Mass_pft(1)=1._r8
+  end type
+  type energy_state
+    real(r8) :: TKS_vr(1)=293.15_r8,ElvAdjstedSoilH2OPSIMPa_vr(1)=0._r8
   end type
   type root_state
     real(r8) :: RootRespPotent_pvr(2,1,1)=0,RootCO2EmisPot_pvr(2,1,1)=0,RootCO2Autor_pvr(2,1,1)=0
@@ -70,8 +79,9 @@ module branch_fixture
     real(r8) :: CO2NetFix_pft(1)=0,CanopyGrosRCO2_pft(1)=0,CanopyResp_brch(1,1)=0
     real(r8) :: Eco_AutoR_CumYr_col=0,ECO_ER_col=0,GrossCO2Fix_pft(1)=0
     real(r8) :: RCanMaintDef_CO2_pft(1)=0,CanopyRespC_CumYr_pft(1)=0
-    real(r8) :: CanopyNLimFactor_brch(1,1)=0,CanopyPLimFactor_brch(1,1)=0
+    real(r8) :: CanopyNonstNLimFactor_brch(1,1)=0,CanopyNonstPLimFactor_brch(1,1)=0
   end type
+  type(energy_state) :: plt_ew
   type(biomass_state) :: plt_biom
   type(site_state) :: plt_site
   type(phenology_state) :: plt_pheno
@@ -83,6 +93,12 @@ module branch_fixture
     module procedure AZMAX1_s
   end interface
 contains
+  logical function SeedlingAxisActive(NZ,NB)
+    ! Description:
+    ! Isolate ordinary branch maintenance; the dedicated axis test covers buried seedlings.
+    integer,intent(in) :: NZ,NB
+    SeedlingAxisActive=.false.
+  end function SeedlingAxisActive
   subroutine PrintInfo(message)
     ! Description:
     ! Suppress model logging in the isolated test.
@@ -96,7 +112,7 @@ program test
   use branch_fixture
   implicit none
   integer :: mode,cases=0
-  real(r8) :: growth,deficit,cnpg,used(3),water,turg,structN,cns,cps
+  real(r8) :: growth,deficit,cnpg,used(3),water,turg,structN,cns,cps,axis_growth(3)
   real(r8) :: yield=.5_r8,tfn(1),autoresp,expected
 ''' + assignments + r'''
   do mode=1,2
@@ -205,8 +221,8 @@ contains
         0._r8,0._r8,1._r8,water,turg,structN,used,cnpg,deficit,growth)
       autoresp=-plt_bgcr%CanopyResp_brch(1,1)
     else
-      call ComputRAutoB4Emergence(1,1,1,1,tfn,yield,.02_r8,.002_r8,cns,cps,.01_r8,.001_r8, &
-        structN,water,turg,used,cnpg,deficit,growth)
+      call ComputeRAutoB4Emergence(1,1,1,1,tfn,yield,.02_r8,.002_r8,cns,cps,.01_r8,.001_r8, &
+        structN,water,turg,used,cnpg,deficit,growth,1._r8-yield,cns,cps,axis_growth)
       autoresp=-plt_rbgc%RootCO2Autor_pvr(ipltroot,1,1)
     endif
     call near(used(ielmc),autoresp+growth*(1._r8-yield),'C withdrawal = respiration + structural growth')
@@ -226,6 +242,7 @@ contains
   end subroutine near
 end program test
 '''
+    fixture = fixture.replace('AXIS_CONSTANTS', axis_constants)
     with tempfile.TemporaryDirectory(prefix='ecosim_branch_maint_') as tmp:
         path = Path(tmp)
         f = path / 'test.F90'

@@ -32,32 +32,37 @@ implicit none
 contains
 
 !------------------------------------------------------------------------------------------
-  integer function LeafDevelopmentNode(LeavesAppeared,LeafNumberCap) result(NodeIndex)
+  integer function LeafDevelopmentNode(LeavesAppeared,LeafNumberCap,NodesInitiated) result(NodeIndex)
     ! Description:
-    ! Return ECOSYS's current developmental node, independently of retained tissue.
-    real(r8), intent(in) :: LeavesAppeared ! cumulative appeared leaves, [-]
+    ! Map the leaf clock to an organ index supported by initiated shoot nodes.
+    ! Keep the raw clock unchanged for phenological thresholds. The terminal cap
+    ! is assigned from the same node clock, so setting it cannot pull a newly
+    ! computed frontier backwards. Preserve the existing INT(...)+1 convention.
+    real(r8), intent(in) :: LeavesAppeared ! cumulative leaf-appearance clock, [-]
     real(r8), intent(in) :: LeafNumberCap ! final leaf-number cap; <= ppmc means unset, [-]
+    real(r8), intent(in) :: NodesInitiated ! shoot-node initiation/development clock, [-]
     character(len=*), parameter :: subname='LeafDevelopmentNode'
 
     call PrintInfo('beg '//subname)
     if(LeafNumberCap.LE.ppmc)then
-      NodeIndex=INT(LeavesAppeared)+1
+      NodeIndex=INT(MIN(LeavesAppeared,NodesInitiated))+1
     else
-      NodeIndex=INT(MIN(LeavesAppeared,LeafNumberCap))+1
+      NodeIndex=INT(MIN(LeavesAppeared,NodesInitiated,LeafNumberCap))+1
     endif
     call PrintInfo('end '//subname)
   end function LeafDevelopmentNode
 
 !------------------------------------------------------------------------------------------
   subroutine LeafNodeGrowthRanges(LeavesAppeared,LeafNumberCap,HighestRetainedNode, &
-    NumCoGrowing,MaxStoredNodes,MinLeafNode,MinStalkNode,LeafFirst,LeafLast,StalkFirst,StalkLast)
+    NumCoGrowing,MaxStoredNodes,MinLeafNode,MinStalkNode,LeafFirst,LeafLast,StalkFirst,StalkLast,NodesInitiated)
     ! Description:
     ! Intersect the existing growth windows with the developmental cap. Keep their
     ! lower bounds anchored to the retained frontier so a retreat cannot reopen
     ! old leaves or address a circular-storage slot belonging to a younger node.
     ! An empty interval (last < first) means that organ cannot receive growth.
-    real(r8), intent(in) :: LeavesAppeared ! cumulative appeared leaves, [-]
+    real(r8), intent(in) :: LeavesAppeared ! cumulative leaf-appearance clock, [-]
     real(r8), intent(in) :: LeafNumberCap ! final leaf-number cap; <= ppmc means unset, [-]
+    real(r8), intent(in) :: NodesInitiated ! shoot-node initiation/development clock, [-]
     integer, intent(in) :: HighestRetainedNode ! absolute tissue frontier in this cycle, [-]
     integer, intent(in) :: NumCoGrowing ! number of concurrently expanding leaf nodes, [-]
     integer, intent(in) :: MaxStoredNodes ! number of reused positive node slots, [-]
@@ -69,11 +74,11 @@ contains
     integer :: DevelopmentNode
 
     call PrintInfo('beg '//subname)
-    DevelopmentNode=LeafDevelopmentNode(LeavesAppeared,LeafNumberCap)
-    LeafFirst=MAX(MinLeafNode,HighestRetainedNode-NumCoGrowing+1, &
+    DevelopmentNode = LeafDevelopmentNode(LeavesAppeared,LeafNumberCap,NodesInitiated)
+    LeafFirst       = MAX(MinLeafNode,HighestRetainedNode-NumCoGrowing+1, &
       HighestRetainedNode-MaxStoredNodes+1)
-    LeafLast=MIN(HighestRetainedNode,DevelopmentNode)
-    StalkFirst=MAX(MIN(MinStalkNode,MAX(MinStalkNode,HighestRetainedNode-NumCoGrowing)), &
+    LeafLast   = MIN(HighestRetainedNode,DevelopmentNode)
+    StalkFirst = MAX(MIN(MinStalkNode,MAX(MinStalkNode,HighestRetainedNode-NumCoGrowing)), &
       HighestRetainedNode-MaxStoredNodes+2)
     StalkLast=MIN(HighestRetainedNode,DevelopmentNode)
     call PrintInfo('end '//subname)

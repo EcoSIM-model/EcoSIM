@@ -29,8 +29,8 @@ submodule (HistDataType) HistUpdatePlant
     ShootRootXferElm_pft, SurfLitrfalStrutElms_CumYr_pft, VmaxNH4Root_pvr, VmaxNO3Root_pvr
   use ClimForcDataType, only: RadPARSolarBeam_col
   use CanopyDataType, only: C4PhotoShootNonstC_brch, C4PEPFix_pft, C4CalvinFix_pft, C4BundleSheathLeak_pft, canopy_growth_pft, CanopyEvapTransLHeat_pft, CanopyGasCO2_pft, CanopyLeafAreaZ_pft, &
-    CanopyMinStomaResistH2O_pft, CanopyNLimFactor_brch, CanopyNonstElmConc_pft, CanopyNonstOMConc_pft, CanopyNonstElms_pft, &
-    CanopyPLimFactor_brch, CanopyVcMaxPEP25C_pft, CanopyVcMaxRubisco25C_pft, CanopyVoMaxRubisco25C_pft, &
+    CanopyMinStomaResistH2O_pft, CanopyNonstNLimFactor_brch, CanopyNonstElmConc_pft, CanopyNonstOMConc_pft, CanopyNonstElms_pft, &
+    CanopyNonstPLimFactor_brch, CanopyVcMaxPEP25C_pft, CanopyVcMaxRubisco25C_pft, CanopyVoMaxRubisco25C_pft, &
     CanPStomaResistH2O_pft, CdH2ORootxSoil_pft, CH2OSunlit_pft, CH2OSunsha_pft, CO2FixCL_pft, CO2FixLL_pft, &
     CO2NetFix_pft, DynCi2CaRatio_pft, EarStrutElms_pft, ElectronTransptJmax25C_pft, fNCLFW_pft, fPCLFW_pft, &
     FracPARads2Canopy_pft, fSnowCanopy_pft, GrainStrutElms_pft, HeatStorCanopy_pft, HeatXAir2PCan_pft, &
@@ -337,8 +337,8 @@ contains
             if(RubiscoActivity_brch(NB,NZ,NY,NX)>0._r8)then
               NB1=NB1+1
               this%h1D_RUB_ACTVN_ptc(nptc)   = this%h1D_RUB_ACTVN_ptc(nptc)+ RubiscoActivity_brch(NB,NZ,NY,NX)
-              this%h1D_CanopyNLim_ptc(nptc)  = this%h1D_CanopyNLim_ptc(nptc)+ CanopyNLimFactor_brch(NB,NZ,NY,NX)
-              this%h1D_CanopyPLim_ptc(nptc)  = this%h1D_CanopyPLim_ptc(nptc)+ CanopyPLimFactor_brch(NB,NZ,NY,NX)
+              this%h1D_CanopyNLim_ptc(nptc)  = this%h1D_CanopyNLim_ptc(nptc)+ CanopyNonstNLimFactor_brch(NB,NZ,NY,NX)
+              this%h1D_CanopyPLim_ptc(nptc)  = this%h1D_CanopyPLim_ptc(nptc)+ CanopyNonstPLimFactor_brch(NB,NZ,NY,NX)
             endif
             this%h3D_PARTS_ptc(nptc,1:NumOfPlantMorphUnits,NB) = PARTS_brch(1:NumOfPlantMorphUnits,NB,NZ,NY,NX)
           ENDDO

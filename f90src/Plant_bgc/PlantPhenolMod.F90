@@ -122,7 +122,8 @@ module PlantPhenolMod
   subroutine Emerged_plant_Phenology(I,J,NZ)
   ! Description:
   ! Advance branch development while retaining the tissue frontier independently
-  ! of a reproductive cap. Growth routines apply the capped developmental index.
+  ! of a reproductive cap. Frontier advancement and organ growth use the same
+  ! initiation-limited leaf index; legacy tissue above that index is retained.
   implicit none
   integer, intent(in) :: I,J,NZ
   character(len=*), parameter :: subname='Emerged_plant_Phenology'
@@ -135,6 +136,7 @@ module PlantPhenolMod
     LeafNumberAtFloralInit_brch => plt_pheno%LeafNumberAtFloralInit_brch  ,& !input  :leaf number at floral initiation, [-]
     PSICanopy_pft               => plt_ew%PSICanopy_pft                   ,& !input  :canopy total water potential, [Mpa]
     NumOfLeaves_brch            => plt_morph%NumOfLeaves_brch             ,& !input  :leaf number, [-]
+    ShootNodeNum_brch           => plt_morph%ShootNodeNum_brch            ,& !input: initiated shoot-node clock, [-], (branch,PFT)
     NumOfBranches_pft           => plt_morph%NumOfBranches_pft            ,& !input  :number of branches,[-]
     iEmbryophyteType_pft        => plt_pheno%iEmbryophyteType_pft         ,& !input  :plant embrophyte
     iPlantRootProfile_pft       => plt_pheno%iPlantRootProfile_pft        ,& !input  :plant growth type (vascular, non-vascular),[-]
@@ -156,7 +158,8 @@ module PlantPhenolMod
     ! Its historical name is kept for API and restart compatibility (KVSTG).
     !
     LeafNumberGrowing=KHiestGroLeafNode_brch(NB,NZ)
-    NextLeafNumberGrowing=LeafDevelopmentNode(NumOfLeaves_brch(NB,NZ),LeafNumberAtFloralInit_brch(NB,NZ))
+    NextLeafNumberGrowing=LeafDevelopmentNode(NumOfLeaves_brch(NB,NZ), &
+      LeafNumberAtFloralInit_brch(NB,NZ),ShootNodeNum_brch(NB,NZ))
     ! Retain existing tissue for canopy, turnover and harvest bookkeeping.
     ! This maximum is NOT the growth limit: LeafNodeGrowthRanges applies the
     ! cap separately. Explicit initialization/seasonal resets start a new cycle.
@@ -682,11 +685,13 @@ module PlantPhenolMod
 
         IF(Hours4Leafout_brch(NB,NZ).GE.HourReq4LeafOut_brch(NB,NZ))THEN
           Hours4LeafOff_brch(NB,NZ)=0.0_r8
-          IF(iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
         ENDIF
       ENDIF
 
-      IF(iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
+      ! Rearm only during the growing phase. The leaf-out reset arms the next
+      ! leaf-off; rearming during dormancy would repeat the completed reset.
+      IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. &
+        iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
       !
       !     CALCULATE DROUGHT DECIDUOUS PHENOLOGY BY ACCUMULATINGTopRootLayer_pftHOURS
       !     BELOW SPECIFIED WATER POTENTIAL DURINGTopRootLayer_pftGROWINGTopRootLayer_pftSEASON
@@ -731,17 +736,16 @@ module PlantPhenolMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine ColdDroughtDeciduPhenology(I,J,NB,NZ)
-  ! 
-  !     CALCULATE WINTER AND DROUGHT DECIDUOUS PHENOLOGY BY ACCUMULATING
-  !     HOURS ABOVE SPECIFIED TEMPERATURE OR WATER POTENTIAL DURING
-  !     LENGTHENINGTopRootLayer_pftPHOTOPERIODS
-  !
+  ! Description:
+  ! Advance combined cold/drought leaf-out and leaf-off within seasonal windows.
+  ! Count leaf-off only after leaf-out completes; cold requires floral initiation,
+  ! while drought can count before floral initiation within the same window.
   implicit none
   integer, intent(in) :: I   !day
   integer, intent(in) :: J   !hour
   integer, intent(in) :: NB  !branch id
   integer, intent(in) :: NZ  !pft id
-  logical :: daylight_check
+  logical :: DayLenChk,LeafFlagChk
   character(len=*), parameter :: subname='ColdDroughtDeciduPhenology'
   associate(                                                           &
     DayLenthCurrent           => plt_site%DayLenthCurrent             ,& !input  :current daylength of the grid, [h]
@@ -764,8 +768,8 @@ module PlantPhenolMod
     Hours4Leafout_brch        => plt_pheno%Hours4Leafout_brch          & !inoput :heat requirement for spring leafout/dehardening, [h]
   )
   call PrintInfo('beg '//subname)
-  daylight_check=(DayLenthCurrent.GE.DayLenthPrev .OR. DayLenthCurrent.GE.DayLenthMax_col-2.0_r8)
-  IF( daylight_check .AND. EnablePlantLeafOut_brch(NB,NZ).EQ.iTrue)THEN
+  DayLenChk=(DayLenthCurrent.GE.DayLenthPrev .OR. DayLenthCurrent.GE.DayLenthMax_col-2.0_r8)
+  IF( DayLenChk .AND. EnablePlantLeafOut_brch(NB,NZ).EQ.iTrue)THEN
     !
     IF(TCGroth_pft(NZ).GE.TC4LeafOut_pft(NZ) .AND. PSICanopyTurg_pft(NZ).GT.PSIMin4LeafExpansion)THEN !temeprature and moisture condition
       Hours4Leafout_brch(NB,NZ)=Hours4Leafout_brch(NB,NZ)+1.0_r8
@@ -780,11 +784,12 @@ module PlantPhenolMod
 
     IF(Hours4Leafout_brch(NB,NZ).GE.HourReq4LeafOut_brch(NB,NZ))THEN
       Hours4LeafOff_brch(NB,NZ)=0.0_r8
-      IF(iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
     ENDIF
   ENDIF
 
-  IF(iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
+  ! Keep a completed leaf-off disarmed until the next leaf-out reset.
+  IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. &
+    iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
   !
   !     CALCULATE WINTER AND DROUGHT DECIDUOUS PHENOLOGY BY ACCUMULATING
   !     HOURS BELOW SPECIFIED TEMPERATURE OR WATER POTENTIAL DURING
@@ -799,15 +804,20 @@ module PlantPhenolMod
   !     ALAT=latitude
   !     iPlantCalendar_brch(ipltcal_InitFloral,=date of floral initiation
   !
-  IF((DayLenthCurrent.LT.DayLenthPrev .OR. DayLenthCurrent.LT.24.0_r8-DayLenthMax_col+2.0_r8) &
-    .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue)THEN
-    IF(TCGroth_pft(NZ).LE.TC4LeafOff_pft(NZ) .OR. &
-      PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ)))THEN
+  ! Prevent winter leaf-out from immediately counting cool hours as leaf-off.
+  ! Keep pre-floral drought and unfinished autumn leaf-off in the existing window.
+  DayLenChk   = (DayLenthCurrent.LT.DayLenthPrev .OR. DayLenthCurrent.LT.24.0_r8-DayLenthMax_col+2.0_r8)
+  LeafFlagChk = EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue
+  IF(DayLenChk .AND. LeafFlagChk)THEN
+    !
+    IF((iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0 .AND. TCGroth_pft(NZ).LE.TC4LeafOff_pft(NZ)) &
+      .OR. PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ)))THEN
       Hours4LeafOff_brch(NB,NZ)=Hours4LeafOff_brch(NB,NZ)+1.0_r8
     ENDIF
+
     IF(Hours4LeafOff_brch(NB,NZ).GE.HourReq4LeafOff_brch(NB,NZ) &
       .AND. EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse)THEN
-      Hours4Leafout_brch(NB,NZ)  = 0.0_r8
+      Hours4Leafout_brch(NB,NZ)      = 0.0_r8
       EnablePlantLeafOut_brch(NB,NZ) = iTrue
     ENDIF
   ENDIF
@@ -924,8 +934,10 @@ module PlantPhenolMod
     ENDIF
   ENDIF
 
-  IF(iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0 .OR. &
-    (DayLenthCurrent.LT.DayLenthPrev .AND. DayLenthCurrent.LT.12.0_r8))THEN
+  ! Both the floral and short-day triggers must leave dormancy disarmed.
+  IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. &
+    (iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0 .OR. &
+    (DayLenthCurrent.LT.DayLenthPrev .AND. DayLenthCurrent.LT.12.0_r8)))THEN
     !has flower or (day length is decreasing, and current daytime is short)
     doPlantLeaveOff_brch(NB,NZ)=iTrue
   ENDIF

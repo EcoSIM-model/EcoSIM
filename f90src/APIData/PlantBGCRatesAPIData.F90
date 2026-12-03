@@ -31,8 +31,8 @@ module PlantBGCRatesAPIData
   real(r8), pointer :: RootO2_TotSink_vr(:)                => null()  !all root O2 sink for autotrophic respiraiton, [gC d-2 h-1]
   real(r8), pointer :: RCanMaintDef_CO2_pft(:)             => null()  !canopy maintenance respiraiton deficit as CO2, [gC d-2 h-1]
   real(r8), pointer :: CanopyRespC_CumYr_pft(:)            => null()  !total autotrophic respiration,               [gC d-2 ]
-  real(r8), pointer :: CanopyNLimFactor_brch(:,:)          => null()  !Canopy N-limitation factor, [0->1] weaker limitation,[-]
-  real(r8), pointer :: CanopyPLimFactor_brch(:,:)          => null()  !Canopy P-limitation factor, [0->1] weaker limitation,[-]
+  real(r8), pointer :: CanopyNonstNLimFactor_brch(:,:)          => null()  !Canopy N-limitation factor, [0->1] weaker limitation,[-]
+  real(r8), pointer :: CanopyNonstPLimFactor_brch(:,:)          => null()  !Canopy P-limitation factor, [0->1] weaker limitation,[-]
   real(r8), pointer :: LitrfallElms_pvr(:,:,:,:,:)         => null()  !plant LitrFall element,                      [g d-2 h-1]
   real(r8), pointer :: SSXferElms_pft(:,:)                 => null()  !export flux from the seasonal storage, [g h-1 d-2]
   real(r8), pointer :: SSXfer2ShootElms_pft(:,:)           => null()  !flux export from seasonal storage to shoot, [g h-1 d-2]
@@ -139,8 +139,8 @@ contains
   allocate(this%RootO2_TotSink_pvr(jroots,JZ1,JP1)); this%RootO2_TotSink_pvr=0._r8
   allocate(this%RootO2_TotSink_vr(JZ1)); this%RootO2_TotSink_vr=0._r8
   allocate(this%CanopyRespC_CumYr_pft(JP1));this%CanopyRespC_CumYr_pft=spval
-  allocate(this%CanopyNLimFactor_brch(MaxNumBranches,JP1));this%CanopyNLimFactor_brch=1._r8
-  allocate(this%CanopyPLimFactor_brch(MaxNumBranches,JP1));this%CanopyPLimFactor_brch=1._r8
+  allocate(this%CanopyNonstNLimFactor_brch(MaxNumBranches,JP1));this%CanopyNonstNLimFactor_brch=1._r8
+  allocate(this%CanopyNonstPLimFactor_brch(MaxNumBranches,JP1));this%CanopyNonstPLimFactor_brch=1._r8
   allocate(this%REcoH1PO4DmndBand_vr(0:JZ1));this%REcoH1PO4DmndBand_vr=spval
   allocate(this%REcoNO3DmndSoil_vr(0:JZ1));this%REcoNO3DmndSoil_vr=spval
   allocate(this%REcoH2PO4DmndSoil_vr(0:JZ1));this%REcoH2PO4DmndSoil_vr=spval
@@ -188,8 +188,8 @@ contains
   if(associated(this%RootO2_TotSink_vr))deallocate(this%RootO2_TotSink_vr);nullify(this%RootO2_TotSink_vr)
   if(associated(this%RCanMaintDef_CO2_pft))deallocate(this%RCanMaintDef_CO2_pft);nullify(this%RCanMaintDef_CO2_pft)
   if(associated(this%CanopyRespC_CumYr_pft))deallocate(this%CanopyRespC_CumYr_pft);nullify(this%CanopyRespC_CumYr_pft)
-  if(associated(this%CanopyNLimFactor_brch))deallocate(this%CanopyNLimFactor_brch);nullify(this%CanopyNLimFactor_brch)
-  if(associated(this%CanopyPLimFactor_brch))deallocate(this%CanopyPLimFactor_brch);nullify(this%CanopyPLimFactor_brch)
+  if(associated(this%CanopyNonstNLimFactor_brch))deallocate(this%CanopyNonstNLimFactor_brch);nullify(this%CanopyNonstNLimFactor_brch)
+  if(associated(this%CanopyNonstPLimFactor_brch))deallocate(this%CanopyNonstPLimFactor_brch);nullify(this%CanopyNonstPLimFactor_brch)
   if(associated(this%LitrfallElms_pvr))deallocate(this%LitrfallElms_pvr);nullify(this%LitrfallElms_pvr)
   if(associated(this%SSXferElms_pft))deallocate(this%SSXferElms_pft);nullify(this%SSXferElms_pft)
   if(associated(this%SSXfer2ShootElms_pft))deallocate(this%SSXfer2ShootElms_pft);nullify(this%SSXfer2ShootElms_pft)

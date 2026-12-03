@@ -175,8 +175,8 @@ contains
 !      LeafChemElmRemob_brch(1:NumPlantChemElms,NB,NZ,NY,NX)    = plt_biom%LeafChemElmRemob_brch(1:NumPlantChemElms,NB,NZ)
       SenecStalkStrutElms_brch(1:NumPlantChemElms,NB,NZ,NY,NX) = plt_biom%SenecStalkStrutElms_brch(1:NumPlantChemElms,NB,NZ)
       SapwoodBiomassC_brch(NB,NZ,NY,NX)                        = plt_biom%SapwoodBiomassC_brch(NB,NZ)
-      CanopyNLimFactor_brch(NB,NZ,NY,NX)                       = plt_bgcr%CanopyNLimFactor_brch(NB,NZ)
-      CanopyPLimFactor_brch(NB,NZ,NY,NX)                       = plt_bgcr%CanopyPLimFactor_brch(NB,NZ)
+      CanopyNonstNLimFactor_brch(NB,NZ,NY,NX)                       = plt_bgcr%CanopyNonstNLimFactor_brch(NB,NZ)
+      CanopyNonstPLimFactor_brch(NB,NZ,NY,NX)                       = plt_bgcr%CanopyNonstPLimFactor_brch(NB,NZ)
 
       DO K=0,MaxNodesPerBranch
         LeafArea_node(K,NB,NZ,NY,NX)                           = plt_morph%LeafArea_node(K,NB,NZ)

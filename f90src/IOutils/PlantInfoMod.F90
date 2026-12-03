@@ -1586,8 +1586,10 @@ implicit none
   call writefixl(nu_plt,id,'XDL','Critical photoperiod for leaf and flora development (<= maximum daylength;<0=maximum) [h]',CriticPhotoPeriod_pft(NZ,NY,NX),100)
   id=addone(id)
   call writefixl(nu_plt,id,'XPPD','Critical difference between critical photoperiod and current day length [h]',PhotoPeriodSens_pft(NZ,NY,NX),100)
+  id=addone(id)
   call writefixl(nu_plt,id,'FL_POPT','Fully inductive floral photoperiod boundary (annual crop) [h]', &
     FloralPhotoOpt_pft(NZ,NY,NX),100)
+  id=addone(id)
   call writefixl(nu_plt,id,'FL_PSENS','Exponential floral photoperiod sensitivity; 0=no delay [h-1]', &
     FloralPhotoSens_pft(NZ,NY,NX),100)
 
@@ -1718,21 +1720,21 @@ implicit none
   id=0;id=addone(id)
   call writefixl(nu_plt,id,'UPMXZH','Maximum rate for root uptake of NH4 [gN m-2 absorption area h-1]',VMaxNH4Root_pft(ipltroot,NZ,NY,NX),100)
   id=addone(id)
-  call writefixl(nu_plt,id,'UPKMZH','Half saturation Km for root uptake of NH4 [uM]',KmNH4Root_pft(ipltroot,NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'UPKMZH','Half saturation Km for root uptake of NH4 [gN/m3]',KmNH4Root_pft(ipltroot,NZ,NY,NX),100)
   id=addone(id)
-  call writefixl(nu_plt,id,'UPMNZH','Minimum concentration required for root uptake of NH4 [uM]',CMinNH4Root_pft(ipltroot,NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'UPMNZH','Minimum concentration required for root uptake of NH4 [gN/m3]',CMinNH4Root_pft(ipltroot,NZ,NY,NX),100)
   id=addone(id)
   call writefixl(nu_plt,id,'UPMXZO','Maximum rate for root uptake of NO3 [gN m-2 absorption area h-1]',VMaxNO3Root_pft(ipltroot,NZ,NY,NX),100)
   id=addone(id)
-  call writefixl(nu_plt,id,'UPKMZO','Half saturation Km for root uptake of NO3 [uM]',KmNO3Root_pft(ipltroot,NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'UPKMZO','Half saturation Km for root uptake of NO3 [gN/m3]',KmNO3Root_pft(ipltroot,NZ,NY,NX),100)
   id=addone(id)
-  call writefixl(nu_plt,id,'UPMNZO','Minimum concentration for root uptake of NO3 [uM]',CMinNO3Root_pft(ipltroot,NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'UPMNZO','Minimum concentration for root uptake of NO3 [gN/m3]',CMinNO3Root_pft(ipltroot,NZ,NY,NX),100)
   id=addone(id)
   call writefixl(nu_plt,id,'UPMXPO','Maximum rate for root uptake of H2PO4 or H1PO4 [gP m-2 absorption area h-1]',VMaxPO4Root_pft(ipltroot,NZ,NY,NX),100)
   id=addone(id)
-  call writefixl(nu_plt,id,'UPKMPO','Half saturation Km for root uptake of H2PO4 or H1PO4 [uM]',KmPO4Root_pft(ipltroot,NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'UPKMPO','Half saturation Km for root uptake of H2PO4 or H1PO4 [gP/m3]',KmPO4Root_pft(ipltroot,NZ,NY,NX),100)
   id=addone(id)
-  call writefixl(nu_plt,id,'UPMNPO','Minimum concentration required for root uptake of H2PO4 or H1PO4 [uM]',CMinPO4Root_pft(ipltroot,NZ,NY,NX),100)
+  call writefixl(nu_plt,id,'UPMNPO','Minimum concentration required for root uptake of H2PO4 or H1PO4 [gP/m3]',CMinPO4Root_pft(ipltroot,NZ,NY,NX),100)
   end subroutine Root_nutrient_trait_disp
 
 !------------------------------------------------------------------------------------------

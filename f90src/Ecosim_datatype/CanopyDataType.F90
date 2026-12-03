@@ -180,8 +180,8 @@ module CanopyDataType
   real(r8),target,allocatable ::  PetoleProteinC_node(:,:,:,:,:)         !layer sheath protein C, [g d-2]
   real(r8),target,allocatable ::  CanopyNoduleNonstCConc_pft(:,:,:)            !nodule nonstructural C, [g d-2]
   real(r8),target,allocatable ::  SingleGrainMeanBiomC_brch(:,:,:,:)           !potential carbon mass per grain, [gC seed-1]
-  real(r8),target,allocatable ::  CanopyNLimFactor_brch(:,:,:,:)             !Canopy N-limitation factor, [0->1] weaker limitation,[-]
-  real(r8),target,allocatable ::  CanopyPLimFactor_brch(:,:,:,:)             !Canopy P-limitation factor, [0->1] weaker limitation,[-]
+  real(r8),target,allocatable ::  CanopyNonstNLimFactor_brch(:,:,:,:)             !Canopy N-limitation factor, [0->1] weaker limitation,[-]
+  real(r8),target,allocatable ::  CanopyNonstPLimFactor_brch(:,:,:,:)             !Canopy P-limitation factor, [0->1] weaker limitation,[-]
   real(r8),target,allocatable ::  StandDeadCompKElms_pft(:,:,:,:,:)          !standing dead chemical element fraction, [g d-2]
   real(r8),target,allocatable ::  StandDeadStrutElms_pft(:,:,:,:)            !standing dead chemical element, [g d-2]
   real(r8),target,allocatable ::  SeasonalNonstElms_pft(:,:,:,:)             !plant stored nonstructural chemical element, [g d-2]
@@ -240,8 +240,8 @@ module CanopyDataType
   allocate(CanopyVoMaxRubisco25C_pft(JP,JY,JX));CanopyVoMaxRubisco25C_pft=0._r8  
   allocate(CanopyVcMaxPEP25C_pft(JP,JY,JX)); CanopyVcMaxPEP25C_pft=0._r8
   allocate(ElectronTransptJmax25C_pft(JP,JY,JX));ElectronTransptJmax25C_pft=0._r8
-  allocate(CanopyNLimFactor_brch(MaxNumBranches,JP,JY,JX));CanopyNLimFactor_brch=1._r8
-  allocate(CanopyPLimFactor_brch(MaxNumBranches,JP,JY,JX));CanopyPLimFactor_brch=1._r8
+  allocate(CanopyNonstNLimFactor_brch(MaxNumBranches,JP,JY,JX));CanopyNonstNLimFactor_brch=1._r8
+  allocate(CanopyNonstPLimFactor_brch(MaxNumBranches,JP,JY,JX));CanopyNonstPLimFactor_brch=1._r8
   allocate(CanopyMassC_pft(JP,JY,jX)) ; CanopyMassC_pft=0._r8
   allocate(fNCLFW_pft(JP,JY,JX)); fNCLFW_pft=0._r8
   allocate(fPCLFW_pft(JP,JY,JX)); fPCLFW_pft=0._r8
@@ -459,8 +459,8 @@ module CanopyDataType
   call destroy(CanopyVcMaxRubisco25C_pft)
   call destroy(CanopyVoMaxRubisco25C_pft)
   call destroy(CanopyVcMaxPEP25C_pft)
-  call destroy(CanopyNLimFactor_brch)
-  call destroy(CanopyPLimFactor_brch)
+  call destroy(CanopyNonstNLimFactor_brch)
+  call destroy(CanopyNonstPLimFactor_brch)
   call destroy(CanopyMassC_pft)
   call destroy(CanopyWaterMassBeg_col)
   call destroy(CanopyWaterMassEnd_col)

@@ -28,12 +28,14 @@ def main():
     sla_line = re.search(r'^\s*SpecAreaLeafGrowth\s*=.*$', text, re.M)[0]
     pars = (ROOT / 'f90src/Modelpars/PlantBGCPars.F90').read_text()
     sla2 = re.search(r'^\s*SLA2\s*=\s*(.+)$', pars, re.M)[1].strip()
+    mass_ref = re.search(r'^\s*real\(r8\), parameter :: OrganMassRef = ([^!\n]+)', pars, re.M)[1].strip()
     fixture = r'''
 program leaf_area_floor_test
   ! Description:
   ! Check the specific area of leaf growth with and without the SLA_MAX leaf-mass floor.
   use iso_fortran_env, only: r8 => real64
   implicit none
+  real(r8), parameter :: OrganMassRef=''' + mass_ref + r'''
   integer, parameter :: ielmc=1
   integer :: K=1,NB=1,NZ=1
   real(r8) :: SLA1_pft(1),SLAMax_pft(1),PlantPopuLive_pft(1),LeafElmntNode_brch(3,1,1,1)

@@ -98,31 +98,32 @@ module PlantBranchMod
   character(len=32)::header
 ! begin_execution
   call PrintInfo('beg '//subname)
-  associate(                                                            &
-    LeafPetoNonstElmConc_brch  => plt_biom%LeafPetoNonstElmConc_brch   ,& !input  :branch nonstructural C concentration, [g d-2]
-    LeafStrutElms_brch         => plt_biom%LeafStrutElms_brch          ,& !input  :branch leaf structural element mass, [g d-2]
-    PetolShethStrutElms_brch   => plt_biom%PetolShethStrutElms_brch    ,& !input  :branch sheath structural element, [g d-2]
-    iPlantPhotosynsType_pft    => plt_photo%iPlantPhotosynsType_pft    ,& !input  :plant photosynthetic type (C3 or C4),[-]
-    iPlantRootProfile_pft      => plt_pheno%iPlantRootProfile_pft      ,& !input  :plant growth type (vascular, non-vascular),[-]
-    iPlantCalendar_brch        => plt_pheno%iPlantCalendar_brch        ,& !input  :plant growth stage, [-]
-    iPlantTurnoverPattern_pft  => plt_pheno%iPlantTurnoverPattern_pft  ,& !input  :phenologically-driven above-ground turnover: all, foliar only, none,[-]
-    iPlant2ndGrothPattern_pft  => plt_pheno%iPlant2ndGrothPattern_pft  ,& !input  :plant expression of secondary growth, [-]                
-    ZERO                       => plt_site%ZERO                        ,& !input  :threshold zero for numerical stability, [-]
-    MainBranchNum_pft          => plt_morph%MainBranchNum_pft          ,& !input  :number of main branch,[-]
-    isPlantBranchAlive_brch    => plt_pheno%isPlantBranchAlive_brch    ,& !inoput :flag to detect branch death, [-]
-    canopy_growth_pft          => plt_rbgc%canopy_growth_pft           ,& !inoput :canopy structural C growth rate, [gC d-2 h-1]
-    NumOfBranches_pft         => plt_morph%NumOfBranches_pft          ,& !input  :number of branches, [-]
-    NumOfLeaves_brch          => plt_morph%NumOfLeaves_brch           ,& !input :appeared leaves, [-], (branch,PFT)
-    NumCogrowthNode_pft       => plt_morph%NumCogrowthNode_pft        ,& !input :concurrently expanding leaf nodes, [-], (PFT)
-    HypocotHeight_pft         => plt_morph%HypocotHeight_pft          ,& !input :hypocotyl height, [m], (PFT)
-    SeedDepth_pft             => plt_morph%SeedDepth_pft              ,& !input :seed depth, [m], (PFT)
+  associate(                                                              &
+    LeafPetoNonstElmConc_brch   => plt_biom%LeafPetoNonstElmConc_brch    ,& !input  :branch nonstructural C concentration, [g d-2]
+    LeafStrutElms_brch          => plt_biom%LeafStrutElms_brch           ,& !input  :branch leaf structural element mass, [g d-2]
+    PetolShethStrutElms_brch    => plt_biom%PetolShethStrutElms_brch     ,& !input  :branch sheath structural element, [g d-2]
+    iPlantPhotosynsType_pft     => plt_photo%iPlantPhotosynsType_pft     ,& !input  :plant photosynthetic type (C3 or C4),[-]
+    iPlantRootProfile_pft       => plt_pheno%iPlantRootProfile_pft       ,& !input  :plant growth type (vascular, non-vascular),[-]
+    iPlantCalendar_brch         => plt_pheno%iPlantCalendar_brch         ,& !input  :plant growth stage, [-]
+    iPlantTurnoverPattern_pft   => plt_pheno%iPlantTurnoverPattern_pft   ,& !input  :phenologically-driven above-ground turnover: all, foliar only, none,[-]
+    iPlant2ndGrothPattern_pft   => plt_pheno%iPlant2ndGrothPattern_pft   ,& !input  :plant expression of secondary growth, [-]
+    ZERO                        => plt_site%ZERO                         ,& !input  :threshold zero for numerical stability, [-]
+    MainBranchNum_pft           => plt_morph%MainBranchNum_pft           ,& !input  :number of main branch,[-]
+    isPlantBranchAlive_brch     => plt_pheno%isPlantBranchAlive_brch     ,& !inoput :flag to detect branch death, [-]
+    canopy_growth_pft           => plt_rbgc%canopy_growth_pft            ,& !inoput :canopy structural C growth rate, [gC d-2 h-1]
+    NumOfBranches_pft           => plt_morph%NumOfBranches_pft           ,& !input  :number of branches, [-]
+    NumOfLeaves_brch            => plt_morph%NumOfLeaves_brch            ,& !input :appeared leaves, [-], (branch,PFT)
+    ShootNodeNum_brch           => plt_morph%ShootNodeNum_brch           ,& !input: initiated shoot-node clock, [-], (branch,PFT)
+    NumCogrowthNode_pft         => plt_morph%NumCogrowthNode_pft         ,& !input :concurrently expanding leaf nodes, [-], (PFT)
+    HypocotHeight_pft           => plt_morph%HypocotHeight_pft           ,& !input :hypocotyl height, [m], (PFT)
+    SeedDepth_pft               => plt_morph%SeedDepth_pft               ,& !input :seed depth, [m], (PFT)
     LeafNumberAtFloralInit_brch => plt_pheno%LeafNumberAtFloralInit_brch ,& !input :reproductive leaf cap, [-], (branch,PFT)
-    HighestRetainedNode_brch  => plt_pheno%KHiestGroLeafNode_brch      ,& !input :absolute retained tissue frontier, [-], (branch,PFT)
-    PARTS_brch               => plt_morph%PARTS_brch                  ,& !output :realized organ allocation fractions, [-], (organ,branch,PFT)
-    SapwoodBiomassC_brch       => plt_biom%SapwoodBiomassC_brch        ,& !input  :branch sapwood C, [gC d-2]
-    CanopySapwoodC_pft         => plt_biom%CanopySapwoodC_pft          ,& !output :canopy sapwood C, [gC d-2]
-    CanopyLeafSheathC_pft      => plt_biom%CanopyLeafSheathC_pft       ,& !output :canopy leaf + sheath C, [gC d-2]
-    CanopyLeafSheathC_brch     => plt_biom%CanopyLeafSheathC_brch       & !output :plant branch leaf + sheath C, [g d-2]
+    HighestRetainedNode_brch    => plt_pheno%KHiestGroLeafNode_brch      ,& !input :absolute retained tissue frontier, [-], (branch,PFT)
+    PARTS_brch                  => plt_morph%PARTS_brch                  ,& !output :realized organ allocation fractions, [-], (organ,branch,PFT)
+    SapwoodBiomassC_brch        => plt_biom%SapwoodBiomassC_brch         ,& !input  :branch sapwood C, [gC d-2]
+    CanopySapwoodC_pft          => plt_biom%CanopySapwoodC_pft           ,& !output :canopy sapwood C, [gC d-2]
+    CanopyLeafSheathC_pft       => plt_biom%CanopyLeafSheathC_pft        ,& !output :canopy leaf + sheath C, [gC d-2]
+    CanopyLeafSheathC_brch      => plt_biom%CanopyLeafSheathC_brch        & !output :plant branch leaf + sheath C, [g d-2]
   )
   stop_flag=.false.
   I=yearIJ%I;J=yearIJ%J
@@ -140,7 +141,7 @@ module PlantBranchMod
     IF(iPlantCalendar_brch(ipltcal_Emerge,NB,NZ).EQ.0)MinStalkNode=0
     call LeafNodeGrowthRanges(NumOfLeaves_brch(NB,NZ),LeafNumberAtFloralInit_brch(NB,NZ), &
       HighestRetainedNode_brch(NB,NZ),NumCogrowthNode_pft(NZ),MaxNodesPerBranch1, &
-      MinNodeID,MinStalkNode,LeafFirst,LeafLast,StalkFirst,StalkLast)
+      MinNodeID,MinStalkNode,LeafFirst,LeafLast,StalkFirst,StalkLast,ShootNodeNum_brch(NB,NZ))
 
     call CalcPartitionCoeff(I,J,NB,NZ,PART, &
       BegRemoblize=BegRemoblize,LRemob_brch=LRemob_brch,GrothPART2LeafPetole=GrothPART2LeafPetole)
@@ -153,7 +154,7 @@ module PlantBranchMod
     !
     !   GROSS PRIMARY PRODUCTIVITY
     !
-    call UpdatePhotosynthates(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX &
+    call CalcCanopyNons4Growth(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX &
       ,CNLFX,CPLFX,ShootStructE_brch(ielmn),TFN5,WaterStress4Groth,Stomata_Stress,TurgEff4CanopyResp &
       ,CH2O3,CH2O4,CNPG,RMxess_brch,RNonstC4Groth_brch,DMSHB,CNSHB,CPSHB,GrowthAxis)
     !
@@ -225,11 +226,10 @@ module PlantBranchMod
     RCCC = RCCZ(iPlantRootProfile_pft(NZ))+CCC*RCCY(iPlantRootProfile_pft(NZ))
     RCCN = CNC*RCCX(iPlantRootProfile_pft(NZ))
     RCCP = CPC*RCCQ(iPlantRootProfile_pft(NZ))
-
+    !
     RCCE(ielmc)=RCCC
     RCCE(ielmn)=(RCCN+(1.0_r8-RCCN)*RCCC)
     RCCE(ielmp)=(RCCP+(1.0_r8-RCCP)*RCCC)
-
     !
     !       WITHDRAW REMOBILIZABLE C,N,P FROM LOWEST NODE AFTER
     !       MAXIMUM NODE NUMBER OF 25 IS REACHED
@@ -284,7 +284,7 @@ module PlantBranchMod
 !----------------------------------------------------------------------------------------------------
   subroutine WithdrawNutBranchLeaves(I,J,NB,NZ,CNLFB,CPLFB)
   !
-  !Description:
+  ! Description:
   !withdraw excessive nutrients from leaves
   implicit none
   integer, intent(in) :: I,J,NB,NZ
@@ -432,12 +432,12 @@ module PlantBranchMod
   Growth_brch(ielmp,ibrch_grain)  = Growth_brch(ielmc,ibrch_grain) *rPCReserve_pft(NZ)
   
   DO NE=1,NumPlantChemElms
-    LeafStrutElms_brch(NE,NB,NZ)   = LeafStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_leaf)
+    LeafStrutElms_brch(NE,NB,NZ)       = LeafStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_leaf)
     PetolShethStrutElms_brch(NE,NB,NZ) = PetolShethStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_petole)
-    StalkStrutElms_brch(NE,NB,NZ)  = StalkStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_stalk)
-    StalkRsrvElms_brch(NE,NB,NZ)   = StalkRsrvElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_resrv)
-    HuskStrutElms_brch(NE,NB,NZ)   = HuskStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_husk)
-    EarStrutElms_brch(NE,NB,NZ)    = EarStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_ear)
+    StalkStrutElms_brch(NE,NB,NZ)      = StalkStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_stalk)
+    StalkRsrvElms_brch(NE,NB,NZ)       = StalkRsrvElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_resrv)
+    HuskStrutElms_brch(NE,NB,NZ)       = HuskStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_husk)
+    EarStrutElms_brch(NE,NB,NZ)        = EarStrutElms_brch(NE,NB,NZ)+Growth_brch(NE,ibrch_ear)
   ENDDO
 
   !
@@ -461,16 +461,18 @@ module PlantBranchMod
     CNSHX,CPSHX,CNLFX,CPLFX,DMLFB,DMSHB,CNLFB,CPLFB,CNSHB,CPSHB)
   implicit none
   integer, intent(in) :: I,J,NB,NZ
-  real(r8), intent(in) :: CNLFW,CPLFW   !leaf
-  real(r8), intent(in) :: CNSHW,CPSHW   !petole
-  real(r8), intent(in) :: CNRTW,CPRTW   !root/stalk
+  real(r8), intent(in) :: CNLFW,CPLFW   !leaf CN/CP mass ratio
+  real(r8), intent(in) :: CNSHW,CPSHW   !petole CN/CP mass ratio
+  real(r8), intent(in) :: CNRTW,CPRTW   !root/stalk CN/P mass ratio
   real(r8), intent(in) :: PART(pltpar%NumOfPlantMorphUnits)
   real(r8), intent(out) :: ShootStructE_brch(NumPlantChemElms)    
   real(r8), intent(out) :: YCO2Gro_brch     !respiraiton ratio of canopy growth, 1./YCO2Gro_brch, total biomass required to give 1 unit of CO2 respiration
   real(r8), intent(out) :: CNLFM,CPLFM
-  real(r8), intent(out) :: CNSHX,CPSHX
-  real(r8), intent(out) :: CNLFX,CPLFX
-  real(r8), intent(out) :: DMLFB,DMSHB,CNLFB,CPLFB,CNSHB,CPSHB
+  real(r8), intent(out) :: CNSHX,CPSHX   !integrated C N/P mass ratio of organs other than leave
+  real(r8), intent(out) :: CNLFX,CPLFX   !
+  real(r8), intent(out) :: DMLFB,DMSHB   !leaf/peitole C-mass yield
+  real(r8), intent(out) :: CNLFB,CPLFB   !leaf C N/P mass ratio
+  real(r8), intent(out) :: CNSHB,CPSHB   !petiole C N/P mass ratio
 
   character(len=*), parameter :: subname='UpdateBranchAllometry'
   real(r8)   :: DMSHT  !shoot C biomass yield, averaged across all canopy organs
@@ -519,10 +521,10 @@ module PlantBranchMod
   ELSE
     DMLFB = RootBiomGrosYld_pft(NZ)
     DMSHB = RootBiomGrosYld_pft(NZ)
-    CNLFB = CNRTW
-    CNSHB = CNRTW
-    CPLFB = CPRTW
-    CPSHB = CPRTW
+    CNLFB = CNLFW
+    CNSHB = CNSHW
+    CPLFB = CPLFW
+    CPSHB = CPSHW
   ENDIF
     !part 1(leaf), (2) PetolSheth, (3) stalk, (4) reserve, (5) husk, (6) ear, (7) grain
   DMSHT = PART(ibrch_leaf)*DMLFB+PART(ibrch_petole)*DMSHB+PART(ibrch_stalk)*StalkBiomGrowthYld_pft(NZ) &
@@ -532,8 +534,10 @@ module PlantBranchMod
   YCO2Gro_brch = 1.0_r8-DMSHT
   CNLFM = PART(ibrch_leaf)*DMLFB*ZPLFM*CNLFB
   CPLFM = PART(ibrch_leaf)*DMLFB*ZPLFM*CPLFB
+
   CNLFX = PART(ibrch_leaf)*DMLFB*ZPLFD*CNLFB
   CPLFX = PART(ibrch_leaf)*DMLFB*ZPLFD*CPLFB
+
   CNSHX = PART(ibrch_petole)*DMSHB*CNSHB                               &
     +PART(ibrch_stalk)*StalkBiomGrowthYld_pft(NZ)*rNCStalk_pft(NZ)     &
     +PART(ibrch_resrv)*ReserveBiomGrowthYld_pft(NZ)*rNCReserve_pft(NZ) &
@@ -900,9 +904,12 @@ module PlantBranchMod
   end subroutine CalcPartitionCoeff
 
 !----------------------------------------------------------------------------------------------------
-  subroutine UpdatePhotosynthates(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX,CNLFX,CPLFX,&
+  subroutine CalcCanopyNons4Growth(I,J,NB,NZ,TFN6_vr,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX,CNLFX,CPLFX,&
     ShootStructN_brch,TFN5,WaterStress4Groth,Stomata_Stress,TurgEff4CanopyResp,CH2O3,CH2O4,CNPG,&
     RMxess_brch,RNonstC4Groth_brch,DMSHB,CNSHB,CPSHB,GrowthAxis)
+  !
+  ! Description:
+  !Update canopy nonstructural growth flux
   implicit none
   integer, intent(in) :: I,J,NB,NZ
   real(r8), intent(in) :: TFN6_vr(JZ1)
@@ -923,7 +930,7 @@ module PlantBranchMod
   real(r8), intent(in) :: CNSHB,CPSHB                  !axis N:C and P:C before emergence, [g g-1]
   real(r8), intent(out) :: GrowthAxis(NumPlantChemElms) !sink-driven seedling axis C,N,P growth, [g d-2 h-1]
 
-  character(len=*), parameter :: subname='UpdatePhotosynthates'
+  character(len=*), parameter :: subname='CalcCanopyNons4Growth'
   real(r8) :: CH2O,CO2F        !CO2 fixation due to photosynthesis
   real(r8) :: CanopyNonstElm4Gros(NumPlantChemElms)      !nonstrucal C/N/P used for growth and respiraiton
   real(r8) :: CH2OClmt,CH2OLlmt
@@ -947,8 +954,9 @@ module PlantBranchMod
     call ComputeGPP(I,J,NB,NZ,WaterStress4Groth,Stomata_Stress,CH2O3,CH2O4,CH2O,CO2F,CH2OClmt,CH2OLlmt)
     
     GPP_brch(NB,NZ)  = GPP_brch(NB,NZ)+CO2F
-!   SHOOT AUTOTROPHIC RESPIRATION AFTER EMERGENCE
-!   
+    !
+    !   SHOOT AUTOTROPHIC RESPIRATION AFTER EMERGENCE
+    !
     call ComputRAutoAfEmergence(I,J,NB,NZ,YCO2Gro_brch,CNLFM,CPLFM,CNSHX,CPSHX,CNLFX,CPLFX,&
       CO2F,CH2O,TFN5,WaterStress4Groth,TurgEff4CanopyResp,ShootStructN_brch,CanopyNonstElm4Gros,CNPG,&
       RMxess_brch,RNonstC4Groth_brch)
@@ -981,7 +989,7 @@ module PlantBranchMod
 
   call PrintInfo('end '//subname)
   end associate
-  end subroutine UpdatePhotosynthates
+  end subroutine CalcCanopyNons4Growth
 
 !----------------------------------------------------------------------------------------------------
   subroutine C4PhotoProductTransfer(I,J,NZ,NB,CH2O3,CH2O4)
@@ -3211,10 +3219,10 @@ module PlantBranchMod
   ! then constrain the remaining growth flux by nutrients and grain filling.
   implicit none
   integer, intent(in) :: I,J,NB,NZ
-  real(r8), intent(in) :: YCO2Gro_brch
-  real(r8), intent(in) :: CNLFM,CPLFM
+  real(r8), intent(in) :: YCO2Gro_brch   !branch C respiration vs nonstructural C consumption
+  real(r8), intent(in) :: CNLFM,CPLFM    !min leaf N,P production vs nonstructural C consumption
   real(r8), intent(in) :: CNSHX,CPSHX
-  real(r8), intent(in) :: CNLFX,CPLFX
+  real(r8), intent(in) :: CNLFX,CPLFX    !diff between min and max leaf N/P prodn vs nonstruct C consumption
   real(r8), intent(in) :: ShootStructN_brch
   real(r8), intent(in) :: CO2F      !CO2 fixation rate, [gC h-1 d-2]
   real(r8), intent(in) :: CH2O      !total CH2O production
@@ -3233,28 +3241,29 @@ module PlantBranchMod
   real(r8) :: RCO2X,RCO2Y,RGFNP
   real(r8) :: RgroCO2_ltd  !Nutient limited growth respiration
   real(r8) :: Rauto_brch   !branch autotrophic respiraiton
-  real(r8) :: CNG,CPG,RFN1,RFP1
+  real(r8) :: CNG,CPG,RFN1,RFP1,f_shootCN,f_shootCP
   character(len=*), parameter :: subname='ComputRAutoAfEmergence'
-! begin_execution
+
+  ! begin_execution
   call PrintInfo('beg '//subname)
-  associate(                                                          &
-    CanopyNonstElms_brch      => plt_biom%CanopyNonstElms_brch       ,& !input  :branch nonstructural element, [g d-2]
-    LeafPetoNonstElmConc_brch => plt_biom%LeafPetoNonstElmConc_brch  ,& !input  :branch nonstructural C concentration, [g d-2]
-    ZERO                      => plt_site%ZERO                       ,& !input  :threshold zero for numerical stability, [-]
-    iPlantRootProfile_pft     => plt_pheno%iPlantRootProfile_pft     ,& !input  :plant growth type (vascular, non-vascular),[-]
-    fTCanopyGroth_pft         => plt_pheno%fTCanopyGroth_pft         ,& !input  :canopy temperature growth function, [-]
-    iPlantPhenolType_pft      => plt_pheno%iPlantPhenolType_pft      ,& !input  :climate signal for phenological progress: none, temperature, water stress,[-]
-    GrainFillDowreg_brch      => plt_photo%GrainFillDowreg_brch      ,& !input  :down-regulation of C4 photosynthesis, [-]
-    CO2NetFix_pft             => plt_bgcr%CO2NetFix_pft              ,& !inoput :canopy net CO2 exchange, [gC d-2 h-1]
-    CanopyGrosRCO2_pft        => plt_bgcr%CanopyGrosRCO2_pft         ,& !inoput :canopy plant+nodule autotrophic respiraiton, [gC d-2]
-    CanopyResp_brch           => plt_bgcr%CanopyResp_brch            ,& !inoput :canopy respiration for a branch, [gC d-2 h-1]
-    Eco_AutoR_CumYr_col       => plt_bgcr%Eco_AutoR_CumYr_col        ,& !inoput :ecosystem autotrophic respiration, [g d-2 h-1]
-    ECO_ER_col                => plt_bgcr%ECO_ER_col                 ,& !inoput :ecosystem respiration, [g d-2 h-1]
-    GrossCO2Fix_pft           => plt_bgcr%GrossCO2Fix_pft            ,& !inoput :total gross CO2 fixation, [gC d-2 ]
-    RCanMaintDef_CO2_pft      => plt_bgcr%RCanMaintDef_CO2_pft       ,& !inoput :canopy maintenance respiraiton deficit as CO2, [gC d-2 h-1]
-    CanopyRespC_CumYr_pft     => plt_bgcr%CanopyRespC_CumYr_pft      ,& !inoput :total autotrophic respiration, [gC d-2 ]
-    CanopyNLimFactor_brch     => plt_bgcr%CanopyNLimFactor_brch      ,& !output :Canopy N-limitation factor, [0->1] stronger limitation
-    CanopyPLimFactor_brch     => plt_bgcr%CanopyPLimFactor_brch       & !output :Canopy P-limitation factor, [0->1] stronger limitation    
+  associate(                                                                    &
+    CanopyNonstElms_brch           => plt_biom%CanopyNonstElms_brch            ,& !input  :branch nonstructural element, [g d-2]
+    LeafPetoNonstElmConc_brch      => plt_biom%LeafPetoNonstElmConc_brch       ,& !input  :branch nonstructural C concentration, [g d-2]
+    ZERO                           => plt_site%ZERO                            ,& !input  :threshold zero for numerical stability, [-]
+    iPlantRootProfile_pft          => plt_pheno%iPlantRootProfile_pft          ,& !input  :plant growth type (vascular, non-vascular),[-]
+    fTCanopyGroth_pft              => plt_pheno%fTCanopyGroth_pft              ,& !input  :canopy temperature growth function, [-]
+    iPlantPhenolType_pft           => plt_pheno%iPlantPhenolType_pft           ,& !input  :climate signal for phenological progress: none, temperature, water stress,[-]
+    GrainFillDowreg_brch           => plt_photo%GrainFillDowreg_brch           ,& !input  :down-regulation of C4 photosynthesis, [-]
+    CO2NetFix_pft                  => plt_bgcr%CO2NetFix_pft                   ,& !inoput :canopy net CO2 exchange, [gC d-2 h-1]
+    CanopyGrosRCO2_pft             => plt_bgcr%CanopyGrosRCO2_pft              ,& !inoput :canopy plant+nodule autotrophic respiraiton, [gC d-2]
+    CanopyResp_brch                => plt_bgcr%CanopyResp_brch                 ,& !inoput :canopy respiration for a branch, [gC d-2 h-1]
+    Eco_AutoR_CumYr_col            => plt_bgcr%Eco_AutoR_CumYr_col             ,& !inoput :ecosystem autotrophic respiration, [g d-2 h-1]
+    ECO_ER_col                     => plt_bgcr%ECO_ER_col                      ,& !inoput :ecosystem respiration, [g d-2 h-1]
+    GrossCO2Fix_pft                => plt_bgcr%GrossCO2Fix_pft                 ,& !inoput :total gross CO2 fixation, [gC d-2 ]
+    RCanMaintDef_CO2_pft           => plt_bgcr%RCanMaintDef_CO2_pft            ,& !inoput :canopy maintenance respiraiton deficit as CO2, [gC d-2 h-1]
+    CanopyRespC_CumYr_pft          => plt_bgcr%CanopyRespC_CumYr_pft           ,& !inoput :total autotrophic respiration, [gC d-2 ]
+    CanopyNonstNLimFactor_brch     => plt_bgcr%CanopyNonstNLimFactor_brch      ,& !output :Canopy N-limitation factor, [0->1] weaker limitation
+    CanopyNonstPLimFactor_brch     => plt_bgcr%CanopyNonstPLimFactor_brch       & !output :Canopy P-limitation factor, [0->1] weaker limitation
   )
 
   ! N,P CONSTRAINT ON GROWTH FROM NON-STRUCTURAL C:N:P
@@ -3270,12 +3279,12 @@ module PlantBranchMod
       +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI4Physiol)
     CNPG=AMIN1(CNG,CPG)
   ELSE
-    CNG=1._r8
-    CPG=1._r8
-    CNPG=1.0_r8
+    CNG  = 1._r8
+    CPG  = 1._r8
+    CNPG = 1.0_r8
   ENDIF
-  CanopyNLimFactor_brch(NB,NZ)=CNG
-  CanopyPLimFactor_brch(NB,NZ)=CPG
+  CanopyNonstNLimFactor_brch(NB,NZ)=CNG
+  CanopyNonstPLimFactor_brch(NB,NZ)=CPG
 
   !
   ! Potential branch C mobilization for maintenance and growth. Nutrient and
@@ -3307,88 +3316,88 @@ module PlantBranchMod
   !
   !maintenance respiraiton is computed based on whole branch
   RCO2Maint_brch=AZMAX1(RmSpecPlant*TFN5*ShootStructN_brch)     
+  !
   IF(is_root_bryophyte(iPlantRootProfile_pft(NZ)) .OR. &
     iPlantPhenolType_pft(NZ).EQ.iphenotyp_drouhtdecidu)THEN
     RCO2Maint_brch=RCO2Maint_brch*WaterStress4Groth
   ENDIF
   
-!
-! GROWTH RESPIRATION FROM TOTAL - MAINTENANCE
-! IF > 0 DRIVES GROWTH, IF < 0 DRIVES REMOBILIZATION
-!
-! RCO2X=difference between non-structural C respn and mntc respn
-! RCO2Y=growth respiration after nutrient constraint (grain-fill feedback limits supply above)
-! TurgEff4CanopyResp=expansion,extension function of canopy water potential
+  !
+  ! GROWTH RESPIRATION FROM TOTAL - MAINTENANCE
+  ! IF > 0 DRIVES GROWTH, IF < 0 DRIVES REMOBILIZATION
+  !
+  ! RCO2X=difference between non-structural C respn and mntc respn
+  ! RCO2Y=growth respiration after nutrient constraint (grain-fill feedback limits supply above)
+  ! TurgEff4CanopyResp=expansion,extension function of canopy water potential
 
-!
+  !
   RCO2X       = RCO2NonstC_brch-RCO2Maint_brch
   RCO2Y       = AZMAX1(RCO2X)*TurgEff4CanopyResp*CNPG
   RMxess_brch = AZMAX1(-RCO2X)
 
-!
-! GROWTH RESPIRATION MAY BE LIMITED BY NON-STRUCTURAL N,P
-! AVAILABLE FOR GROWTH
-!
-! RCO2Y,RgroCO2_ltd=growth respiration before,after the N/P substrate cap
-! CNLFX=diff between min and max leaf N prodn vs nonstruct C consumption
-! CNSHX=N production vs nonstructural C consumption in rest of shoot
-! ZPOOL,PPOOL=nonstructural N,P mass
-! YCO2Gro_brch=branch C respiration vs nonstructural C consumption
-! CNLFM,CPLFM=min leaf N,P production vs nonstructural C consumption
-! CNLFX,CPLFX=diff between min and max leaf N,P prodn vs nonstruct C consumption
-! CNPG=N,P constraint on growth respiration
-!
+  !
+  ! GROWTH RESPIRATION MAY BE LIMITED BY NON-STRUCTURAL N,P
+  ! AVAILABLE FOR GROWTH
+  !
+  ! RCO2Y,RgroCO2_ltd=growth respiration before,after the N/P substrate cap
+
+  ! CNSHX=N production vs nonstructural C consumption in rest of shoot
+  ! ZPOOL,PPOOL=nonstructural N,P mass
+  ! CNPG=N,P constraint on growth respiration
+  !
+  f_shootCN=CNSHX+CNLFM+CNLFX*CNPG
+  f_shootCP=CPSHX+CPLFM+CPLFX*CNPG
   IF(RCO2Y.GT.0.0_r8 .AND. (CNSHX.GT.0.0_r8 .OR. CNLFX.GT.0.0_r8))THEN
     ZPOOLB      = AZMAX1(CanopyNonstElms_brch(ielmn,NB,NZ))
     PPOOLB      = AZMAX1(CanopyNonstElms_brch(ielmp,NB,NZ))
-    RFN1        = ZPOOLB*YCO2Gro_brch/(CNSHX+CNLFM+CNLFX*CNPG)
-    RFP1        = PPOOLB*YCO2Gro_brch/(CPSHX+CPLFM+CPLFX*CNPG)
+    RFN1        = ZPOOLB*YCO2Gro_brch/f_shootCN
+    RFP1        = PPOOLB*YCO2Gro_brch/f_shootCP
     RGFNP       = AMIN1(RFN1,RFP1)
     RgroCO2_ltd = AMIN1(RCO2Y,RGFNP)
   ELSE
     RgroCO2_ltd=0._r8
   ENDIF
 
-!
-! TOTAL NON-STRUCTURAL C,N,P USED IN GROWTH
-! AND GROWTH RESPIRATION DEPENDS ON GROWTH YIELDS
-! ENTERED IN 'READQ'
-!
-! RNonstC4Groth_brch=total non-structural C used in growth and growth respiration
-! RgroCO2_ltd=growth respiration limited by N,P
-! YCO2Gro_brch=branch C respiration vs nonstructural C consumption, growth respiration quotient
-! CanopyNonstElm4Gros(ielmn),CanopyNonstElm4Gros(ielmp)=nonstructural N,P used in growth
-! ZPOOL,PPOOL=nonstructural N,P mass
-! CNSHX,CPSHX=N,P production vs nonstructural C consumption in rest of shoot
-! CNLFM,CPLFM=min leaf N,P production vs nonstructural C consumption
-! CNLFX,CPLFX=diff between min and max leaf N,P prodn vs nonstruct C consumption
-! CNPG=N,P constraint on growth respiration
-! RCO2NonstC4Nassim_brch=respiration for N assimilation
-! CH2O= 1/4 newly fixed C is used for N-assimilation (where is this number from?)
-!
+  !
+  ! TOTAL NON-STRUCTURAL C,N,P USED IN GROWTH
+  ! AND GROWTH RESPIRATION DEPENDS ON GROWTH YIELDS
+  ! ENTERED IN 'READQ'
+  !
+  ! RNonstC4Groth_brch=total non-structural C used in growth and growth respiration
+  ! RgroCO2_ltd=growth respiration limited by N,P
+  ! YCO2Gro_brch=branch C respiration vs nonstructural C consumption, growth respiration quotient
+  ! CanopyNonstElm4Gros(ielmn),CanopyNonstElm4Gros(ielmp)=nonstructural N,P used in growth
+  ! ZPOOL,PPOOL=nonstructural N,P mass
+  ! CNSHX,CPSHX=N,P production vs nonstructural C consumption in rest of shoot
+  ! CNLFM,CPLFM=min leaf N,P production vs nonstructural C consumption
+  ! CNLFX,CPLFX=diff between min and max leaf N,P prodn vs nonstruct C consumption
+  ! CNPG=N,P constraint on growth respiration
+  ! RCO2NonstC4Nassim_brch=respiration for N assimilation
+  ! CH2O= 1/4 newly fixed C is used for N-assimilation (where is this number from?)
+  !
   
   RNonstC4Groth_brch         = RgroCO2_ltd/YCO2Gro_brch
-  CanopyNonstElm4Gros(ielmn) = AZMAX1(AMIN1(CanopyNonstElms_brch(ielmn,NB,NZ),RNonstC4Groth_brch*(CNSHX+CNLFM+CNLFX*CNPG)))
-  CanopyNonstElm4Gros(ielmp) = AZMAX1(AMIN1(CanopyNonstElms_brch(ielmp,NB,NZ),RNonstC4Groth_brch*(CPSHX+CPLFM+CPLFX*CNPG)))
+  CanopyNonstElm4Gros(ielmn) = AZMAX1(AMIN1(CanopyNonstElms_brch(ielmn,NB,NZ),RNonstC4Groth_brch*f_shootCN))
+  CanopyNonstElm4Gros(ielmp) = AZMAX1(AMIN1(CanopyNonstElms_brch(ielmp,NB,NZ),RNonstC4Groth_brch*f_shootCP))
   RCO2NonstC4Nassim_brch     = AZMAX1(1.70_r8*CanopyNonstElm4Gros(ielmn)-0.025_r8*CH2O)
   CanopyNonstElm4Gros(ielmc) = AMIN1(RCO2Maint_brch,RCO2NonstC_brch)+RNonstC4Groth_brch+RCO2NonstC4Nassim_brch
-!
-! TOTAL ABOVE-GROUND AUTOTROPHIC RESPIRATION BY BRANCH
-! ACCUMULATE GPP, SHOOT AUTOTROPHIC RESPIRATION, NET C EXCHANGE
-!
-! Rauto_brch=total C respiration
-! RCO2Maint_brch=maintenance respiration
-! RCO2NonstC_brch=respiration from non-structural C
-! RgroCO2_ltd=growth respiration limited by N,P
-! RMxess_brch=excess maintenance respiration
-! RCO2NonstC4Nassim_brch=respiration for N assimilation
-! GrossCO2Fix_pft=total PFT CO2 fixation
-! CO2F=total CO2 fixation
-! CanopyGrosRCO2_pft,CanopyRespC_CumYr_pft=total,above-ground PFT respiration
-! CO2NetFix_pft=PFT net CO2 fixation
-! ECO_ER_col=ecosystem respiration
-! Eco_AutoR_CumYr_col=total autotrophic respiration
-!
+  !
+  ! TOTAL ABOVE-GROUND AUTOTROPHIC RESPIRATION BY BRANCH
+  ! ACCUMULATE GPP, SHOOT AUTOTROPHIC RESPIRATION, NET C EXCHANGE
+  !
+  ! Rauto_brch=total C respiration
+  ! RCO2Maint_brch=maintenance respiration
+  ! RCO2NonstC_brch=respiration from non-structural C
+  ! RgroCO2_ltd=growth respiration limited by N,P
+  ! RMxess_brch=excess maintenance respiration
+  ! RCO2NonstC4Nassim_brch=respiration for N assimilation
+  ! GrossCO2Fix_pft=total PFT CO2 fixation
+  ! CO2F=total CO2 fixation
+  ! CanopyGrosRCO2_pft,CanopyRespC_CumYr_pft=total,above-ground PFT respiration
+  ! CO2NetFix_pft=PFT net CO2 fixation
+  ! ECO_ER_col=ecosystem respiration
+  ! Eco_AutoR_CumYr_col=total autotrophic respiration
+  !
   Rauto_brch                = AMIN1(RCO2Maint_brch,RCO2NonstC_brch)+RgroCO2_ltd+RCO2NonstC4Nassim_brch
   GrossCO2Fix_pft(NZ)       = GrossCO2Fix_pft(NZ)+CO2F
   CanopyGrosRCO2_pft(NZ)    = CanopyGrosRCO2_pft(NZ)-Rauto_brch
@@ -3447,6 +3456,7 @@ module PlantBranchMod
   real(r8) :: ZPOOLB,ZADDBM,CGROSM
   real(r8) :: RCO2NonstC4NassimOUltd                !O2 unlimited respiration for N assimilation
   real(r8) :: FNP,FNPPot,RFN1,RFP1
+  real(r8) :: f_shootCN,f_shootCP                 !ordinary shoot N,P demand per unit nonstructural C consumed, [gN,P gC-1]
   real(r8) :: PPOOLB
   real(r8) :: RCO2X_O2ld,RCO2Y
   real(r8) :: RgroCO2_ltd   !oxygen & nutrient-limited growth respiration
@@ -3617,16 +3627,19 @@ module PlantBranchMod
   ! FNPPot,FNP=FNP after the N,P taken by the axis unltd,ltd by O2
   !
   FNP=1._r8
+  f_shootCN=CNSHX+CNLFM+CNLFX*CNPG
+  f_shootCP=CPSHX+CPLFM+CPLFX*CNPG
   IF(CNSHX.GT.0.0_r8.OR.CNLFX.GT.0.0_r8)THEN
     ZPOOLB = AZMAX1(CanopyNonstElms_brch(ielmn,NB,NZ)-GrowthAxisPot(ielmn))
     PPOOLB = AZMAX1(CanopyNonstElms_brch(ielmp,NB,NZ)-GrowthAxisPot(ielmp))
-    RFN1   = ZPOOLB*YCO2Gro_brch/(CNSHX+CNLFM+CNLFX*CNPG)
-    RFP1   = PPOOLB*YCO2Gro_brch/(CPSHX+CPLFM+CPLFX*CNPG)
+    RFN1   = ZPOOLB*YCO2Gro_brch/f_shootCN
+    RFP1   = PPOOLB*YCO2Gro_brch/f_shootCP
     FNPPot = AMIN1(RFN1,RFP1)
+
     ZPOOLB = AZMAX1(CanopyNonstElms_brch(ielmn,NB,NZ)-GrowthAxis(ielmn))
     PPOOLB = AZMAX1(CanopyNonstElms_brch(ielmp,NB,NZ)-GrowthAxis(ielmp))
-    RFN1   = ZPOOLB*YCO2Gro_brch/(CNSHX+CNLFM+CNLFX*CNPG)
-    RFP1   = PPOOLB*YCO2Gro_brch/(CPSHX+CPLFM+CPLFX*CNPG)
+    RFN1   = ZPOOLB*YCO2Gro_brch/f_shootCN
+    RFP1   = PPOOLB*YCO2Gro_brch/f_shootCP
     FNP    = AMIN1(RFN1,RFP1)
     IF(RCO2YM.GT.0.0_r8)THEN
       RgroCO2_ulm=AMIN1(RCO2YM,FNPPot)
@@ -3661,10 +3674,11 @@ module PlantBranchMod
   !
   CGROSM                     = RgroCO2_ulm/YCO2Gro_brch
   RNonstC4Groth_brch         = RgroCO2_ltd/YCO2Gro_brch
-  ZADDBM                     = AZMAX1(CGROSM*(CNSHX+CNLFM+CNLFX*CNPG))
+  ZADDBM                     = AZMAX1(CGROSM*f_shootCN)
 
-  CanopyNonstElm4Gros(ielmn) = AZMAX1(RNonstC4Groth_brch*(CNSHX+CNLFM+CNLFX*CNPG))
-  CanopyNonstElm4Gros(ielmp) = AZMAX1(RNonstC4Groth_brch*(CPSHX+CPLFM+CPLFX*CNPG))
+  CanopyNonstElm4Gros(ielmn) = AZMAX1(RNonstC4Groth_brch*f_shootCN)
+  CanopyNonstElm4Gros(ielmp) = AZMAX1(RNonstC4Groth_brch*f_shootCP)
+
   ! axis N,P leave the pool with the axis; their assimilation is respired below
   ZADDBM                     = ZADDBM+GrowthAxisPot(ielmn)
   CanopyNonstElm4Gros(ielmn) = CanopyNonstElm4Gros(ielmn)+GrowthAxis(ielmn)
@@ -3941,8 +3955,8 @@ module PlantBranchMod
   )
   IF(GrowthAxis(ielmc).GT.0.0_r8)THEN
     DO NE=1,NumPlantChemElms
-      PetolShethElmntNode_brch(NE,0,NB,NZ)=PetolShethElmntNode_brch(NE,0,NB,NZ)+GrowthAxis(NE)
-      PetolShethStrutElms_brch(NE,NB,NZ)=PetolShethStrutElms_brch(NE,NB,NZ)+GrowthAxis(NE)
+      PetolShethElmntNode_brch(NE,0,NB,NZ) = PetolShethElmntNode_brch(NE,0,NB,NZ)+GrowthAxis(NE)
+      PetolShethStrutElms_brch(NE,NB,NZ)   = PetolShethStrutElms_brch(NE,NB,NZ)+GrowthAxis(NE)
     ENDDO
     PetoleProteinC_node(0,NB,NZ)=PetoleProteinC_node(0,NB,NZ)+&
       AMIN1(GrowthAxis(ielmn)*rProteinC2LeafN_pft(NZ),GrowthAxis(ielmp)*rProteinC2LeafP_pft(NZ))

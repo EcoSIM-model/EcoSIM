@@ -48,6 +48,13 @@ module UptakePars
 
   EMMC          = 0.97_r8
   EMODW         = 50.0_r8
+  ! NOTE (2026-11-29, open issue): ZCKI is 20x below ecosys uptake.f (ZCKI=1.0, ZPKI=1.0,
+  ! PCKI=0.01, PZKI=0.01; ecosys also applies FZUP/FPUP only to perennials or when seasonal
+  ! storage C < 1e-3 root C). With ZCKI (0.05) below the growth constant CNKI4Physiol (0.1, PlantBGCPars),
+  ! root nonstructural N:C ~0.05 halves N uptake while still limiting growth, so plants stay
+  ! N-limited (shoot growth factor ~0.45) with ample soil N. US-Ne2 maize tests: ZCKI=1.0 fixes
+  ! the early-season deficit but exposes a mid/late-season LAI, GPP and grain overshoot.
+  ! Not changed yet; see the Mead report, section 4r.
   ZCKI          = 0.5E-01_r8
   PCKI          = 0.5E-02_r8
   ZPKI          = ZCKI/PCKI
