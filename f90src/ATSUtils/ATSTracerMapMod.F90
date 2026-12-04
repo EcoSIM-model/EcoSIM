@@ -153,14 +153,64 @@ contains
             trc_solcl_vr(eid, L, NY, NX)  = conc_g_m3
             trcs_solml_vr(eid, L, NY, NX) = conc_g_m3 * VLWatMicP_vr(L,NY,NX)
           else  ! PHASE_DOM: eid is an idom_* index, routes to separate DOM arrays
-            ! Only overwrite complexity class K=1 (labile pool); K=2:jcplx evolve internally.
-            CDOM_vr(eid, 1, L, NY, NX)     = conc_g_m3
-            DOM_MicP_vr(eid, 1, L, NY, NX) = conc_g_m3 * VLWatMicP_vr(L, NY, NX)
+            ! ATS carries one pool per element: the total over the complexity classes, as PackSourceFromEcoSIM sends the sum of
+            ! their net production. The classes are rescaled to that total.
+            call SetDOMFromATS(eid, L, NY, NX, conc_g_m3 * VLWatMicP_vr(L, NY, NX), VLWatMicP_vr(L, NY, NX))
           endif
         enddo
       enddo
     enddo
   end subroutine UnpackMoleFracToEcoSIM
+
+
+  subroutine SetDOMFromATS(eid, L, NY, NX, total_new, vol)
+  !
+  ! The dissolved organic pool `eid` (an idom_* index: DOC, DON, DOP, acetate) of layer L as ATS transports it is the total over the
+  ! complexity classes of EcoSIM (the standalone's DOC_vr is that total as well). Overwriting one class with the total (as was done
+  ! with class 1) while PackSourceFromEcoSIM returns the net production of all classes added the other classes' consumption to
+  ! class 1, drove it negative (the transport solver floors it at zero and creates the mass) and left the other classes untouched.
+  ! Here every class is scaled by the same factor so that their sum is the amount ATS holds, keeping the shares of the classes;
+  ! where EcoSIM holds none, the amount goes to the class with the most solid organic carbon, the class that will produce it.
+  !   total_new  amount ATS holds in the layer [g]; vol  water volume of the layer [m3]
+  !
+    use SOMDataType,   only : DOM_MicP_vr, CDOM_vr, SolidOM_vr
+    use ElmIDMod,      only : ielmc
+    implicit none
+    integer,  intent(in) :: eid, L, NY, NX
+    real(r8), intent(in) :: total_new, vol
+
+    integer  :: K, nK, Kbest
+    real(r8) :: tot_old, fac, best, som
+
+    nK      = size(DOM_MicP_vr, 2)
+    tot_old = 0._r8
+    do K = 1, nK
+      tot_old = tot_old + max(DOM_MicP_vr(eid, K, L, NY, NX), 0._r8)
+    enddo
+    if (tot_old > 1.0e-10_r8) then
+      fac = max(total_new, 0._r8) / tot_old
+      do K = 1, nK
+        DOM_MicP_vr(eid, K, L, NY, NX) = max(DOM_MicP_vr(eid, K, L, NY, NX), 0._r8) * fac
+      enddo
+    else
+      Kbest = 1
+      best  = -1._r8
+      do K = 1, nK
+        som = sum(SolidOM_vr(ielmc, :, K, L, NY, NX))
+        if (som > best) then
+          best  = som
+          Kbest = K
+        endif
+        DOM_MicP_vr(eid, K, L, NY, NX) = 0._r8
+      enddo
+      DOM_MicP_vr(eid, Kbest, L, NY, NX) = max(total_new, 0._r8)
+    endif
+    if (vol > 0._r8) then
+      do K = 1, nK
+        CDOM_vr(eid, K, L, NY, NX) = DOM_MicP_vr(eid, K, L, NY, NX) / vol
+      enddo
+    endif
+  end subroutine SetDOMFromATS
 
 
   subroutine SetGasPhaseFromDissolved(NY)

@@ -867,9 +867,9 @@ contains
   if(ats_cpl_mode)then
     !A coarse ATS top cell cannot resolve the dry surface crust that limits
     !bare-soil evaporation, so use a surface resistance from its liquid
-    !saturation (THETW_vr = a_LSAT): r = exp(8.206-4.255*s) [s m-1] (Sellers et
+    !saturation (THETW_vr/POROS_vr = a_LSAT; THETW_vr is volumetric): r = exp(8.206-4.255*s) [s m-1] (Sellers et
     !al., 1992, SiB2). It is about RZ when saturated and ~1500 s m-1 at s=0.2.
-    RSoilEvap = AMAX1(RZ, EXP(8.206_r8-4.255_r8*AMIN1(1._r8,AZMAX1(THETW_vr(NUM_col(NY,NX),NY,NX))))/3600._r8)
+    RSoilEvap = AMAX1(RZ, EXP(8.206_r8-4.255_r8*AMIN1(1._r8,AZMAX1(THETW_vr(NUM_col(NY,NX),NY,NX)/POROS_vr(NUM_col(NY,NX),NY,NX))))/3600._r8)
   elseif(.not.IsPondLayer(SoilBulkDensity_vr(NUM_col(NY,NX),NY,NX)))then
     ! Tang and Riley (2013), Eqs. 13-14: use current substep contents on the
     ! micropore-domain basis, without the dry-content floor used for vapor activity.
