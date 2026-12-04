@@ -21,6 +21,7 @@ module PlantPhenolMod
   use PlantBGCRatesAPIData, only : plt_bgcr
   use PlantRootBGCAPIData, only : plt_rbgc
   use PlantMathFuncMod
+  use PlantBGCPars, only: GrothStageNorm4VegetaPheno,GrothStageNorm4ReprodPheno
 
   implicit none
 
@@ -31,8 +32,6 @@ module PlantPhenolMod
 !
   real(r8), PARAMETER :: PSIMin4LeafExpansion=0.1_r8                                   !minimum canopy turgor potential for leaf expansion, [MPa]
   real(r8), parameter :: PSIMin4LeafOut(2:4)=(/-0.5_r8,-1.5_r8,-0.5_r8/)               !minimum canopy water potential for leafout of drought-deciduous PFT, [MPa]
-  real(r8) ,PARAMETER :: GrothStageNorm4VegetaPheno= 2.0_r8                            !normalized growth stage durations for vegetative phenology,[-]
-  real(r8), PARAMETER :: GrothStageNorm4ReprodPheno= 0.667_r8                          !normalized growth stage durations for reproductive phenology,[-]
   real(r8), PARAMETER :: MaxPhotoHour4LeafOutOff   = 3600.0_r8                         !maximum light exposure hours for leaf off [h]
   !PSIMin4LeafOff should be revisited for ferns
   real(r8), parameter :: PSIMin4LeafOff(0:4)=real((/-200.0,-2.0,-2.0,-2.0,-2.0/),r8)   !minimum leaf water potential of leave off, [h]

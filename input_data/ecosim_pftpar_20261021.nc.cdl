@@ -1,5 +1,28 @@
 netcdf ecosim_pftpar_20261021 {
 dimensions:
+	shared_FracHour4LeafoffRemob = 6 ;
+	shared_PART2LEAF_MIN = 2 ;
+	shared_PART2PETOL_MIN = 2 ;
+	shared_kDCytof = 2 ;
+	shared_RCytoK = 2 ;
+	shared_RCCZ = 4 ;
+	shared_RCCY = 4 ;
+	shared_RCCX = 4 ;
+	shared_RCCQ = 4 ;
+	shared_RTSK = 4 ;
+	shared_FXRN = 6 ;
+	shared_RateK4ShootSeaStoreNonstEXfer = 4 ;
+	shared_RateK4RootSeaStorNonstEXfer = 4 ;
+	shared_RateK4RootPhenolSenes = 6 ;
+	shared_FX2SH = 2 ;
+	shared_FRSV = 4 ;
+	shared_FXFY = 2 ;
+	shared_FXFZ = 2 ;
+	shared_Hours4SenesAftMature = 4 ;
+	shared_HourReq2InitSStor4LeafOut = 2 ;
+	shared_GVMX = 2 ;
+	shared_CanopySnowCapacityPerArea = 5 ;
+	shared_CanopySnowAreaCoeff = 5 ;
 	npfts = UNLIMITED ; // (83 currently)
 	JLI = 4 ;
 	nchars1 = 10 ;
@@ -11,6 +34,690 @@ dimensions:
 	nchars5 = 3 ;
 	nchars6 = 64 ;
 variables:
+	double GrothStageNorm4VegetaPheno ;
+		GrothStageNorm4VegetaPheno:units = "1" ;
+		GrothStageNorm4VegetaPheno:long_name = "Shared post-floral vegetative-stage duration normalization" ;
+		GrothStageNorm4VegetaPheno:parameter_scope = "shared" ;
+		GrothStageNorm4VegetaPheno:comment = "Scalar shared by all PFTs. Must be >0. Controls jointing, elongation, heading and post-floral allocation progression; indeterminate leaf caps can change through elongation timing. Legacy default is 2." ;
+		GrothStageNorm4VegetaPheno:legacy_default = 2.0 ;
+	double GrothStageNorm4ReprodPheno ;
+		GrothStageNorm4ReprodPheno:units = "1" ;
+		GrothStageNorm4ReprodPheno:long_name = "Shared reproductive-stage duration normalization" ;
+		GrothStageNorm4ReprodPheno:parameter_scope = "shared" ;
+		GrothStageNorm4ReprodPheno:comment = "Scalar shared by all PFTs. Must be >0. Controls post-anthesis reproductive-stage thresholds and allocation progression. Legacy default is 0.667." ;
+		GrothStageNorm4ReprodPheno:legacy_default = 0.667 ;
+	double VMXC ;
+		VMXC:units = "h-1" ;
+		VMXC:long_name = "rate constant for nonstructural C oxidation in respiration" ;
+		VMXC:parameter_scope = "shared" ;
+		VMXC:model_scalar_type = "real" ;
+		VMXC:legacy_default = 0.015 ;
+		VMXC:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RSpecLiterFall ;
+		RSpecLiterFall:units = "h-1" ;
+		RSpecLiterFall:long_name = "rate constant for LitrFall at end of growing season" ;
+		RSpecLiterFall:parameter_scope = "shared" ;
+		RSpecLiterFall:model_scalar_type = "real" ;
+		RSpecLiterFall:legacy_default = 0.002884 ;
+		RSpecLiterFall:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double Hours4PhyslMature ;
+		Hours4PhyslMature:units = "h" ;
+		Hours4PhyslMature:long_name = "number of hours with no grain filling required for physilogical maturity" ;
+		Hours4PhyslMature:parameter_scope = "shared" ;
+		Hours4PhyslMature:model_scalar_type = "real" ;
+		Hours4PhyslMature:legacy_default = 168.0 ;
+		Hours4PhyslMature:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double Hours4FullSenes ;
+		Hours4FullSenes:units = "h" ;
+		Hours4FullSenes:long_name = "number of hours until full senescence after physl maturity" ;
+		Hours4FullSenes:parameter_scope = "shared" ;
+		Hours4FullSenes:model_scalar_type = "real" ;
+		Hours4FullSenes:legacy_default = 240.0 ;
+		Hours4FullSenes:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double XFRX ;
+		XFRX:units = "gC" ;
+		XFRX:long_name = "maximum storage C content for remobiln from stalk,root reserves" ;
+		XFRX:parameter_scope = "shared" ;
+		XFRX:model_scalar_type = "real" ;
+		XFRX:legacy_default = 0.025 ;
+		XFRX:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double XFRY ;
+		XFRY:units = "h-1" ;
+		XFRY:long_name = "rate const for remobiln to storage from stalk,root reserves" ;
+		XFRY:parameter_scope = "shared" ;
+		XFRY:model_scalar_type = "real" ;
+		XFRY:legacy_default = 0.0025 ;
+		XFRY:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double FSNK ;
+		FSNK:units = "1" ;
+		FSNK:long_name = "min ratio of branch or mycorrhizae to root for calculating C transfer" ;
+		FSNK:parameter_scope = "shared" ;
+		FSNK:model_scalar_type = "real" ;
+		FSNK:legacy_default = 0.05 ;
+		FSNK:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double FXFS ;
+		FXFS:units = "h-1" ;
+		FXFS:long_name = "rate constant for remobilization of stalk C,N,P" ;
+		FXFS:parameter_scope = "shared" ;
+		FXFS:model_scalar_type = "real" ;
+		FXFS:legacy_default = 1.0 ;
+		FXFS:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double FMYC ;
+		FMYC:units = "h-1" ;
+		FMYC:long_name = "rate constant for root-mycorrhizal C,N,P exchange" ;
+		FMYC:parameter_scope = "shared" ;
+		FMYC:model_scalar_type = "real" ;
+		FMYC:legacy_default = 0.1 ;
+		FMYC:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CNKI4Physiol ;
+		CNKI4Physiol:units = "g N, g-1 C" ;
+		CNKI4Physiol:long_name = "nonstructural N:C half-saturation for growth, remobilization, etiolation, storage transfer and nodules" ;
+		CNKI4Physiol:parameter_scope = "shared" ;
+		CNKI4Physiol:model_scalar_type = "real" ;
+		CNKI4Physiol:legacy_default = 0.1 ;
+		CNKI4Physiol:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CPKI4Physiol ;
+		CPKI4Physiol:units = "g P g-1 C" ;
+		CPKI4Physiol:long_name = "nonstructural P:C half-saturation for growth, remobilization, etiolation, storage transfer and nodules" ;
+		CPKI4Physiol:parameter_scope = "shared" ;
+		CPKI4Physiol:model_scalar_type = "real" ;
+		CPKI4Physiol:legacy_default = 0.01 ;
+		CPKI4Physiol:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RmSpecPlant ;
+		RmSpecPlant:units = "g C g-1 N h-1" ;
+		RmSpecPlant:long_name = "specific maintenance respiration rate" ;
+		RmSpecPlant:parameter_scope = "shared" ;
+		RmSpecPlant:model_scalar_type = "real" ;
+		RmSpecPlant:legacy_default = 0.01 ;
+		RmSpecPlant:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double TurgPSIMin4OrganExtens ;
+		TurgPSIMin4OrganExtens:units = "0.05-0.1 MPa" ;
+		TurgPSIMin4OrganExtens:long_name = "minimum tugor pressure for plant organ expansion,extension" ;
+		TurgPSIMin4OrganExtens:parameter_scope = "shared" ;
+		TurgPSIMin4OrganExtens:model_scalar_type = "real" ;
+		TurgPSIMin4OrganExtens:legacy_default = 0.1 ;
+		TurgPSIMin4OrganExtens:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCMN ;
+		RCMN:units = "s m-1" ;
+		RCMN:long_name = "minimum stomatal resistance to CO2" ;
+		RCMN:parameter_scope = "shared" ;
+		RCMN:model_scalar_type = "real" ;
+		RCMN:legacy_default = 15.6 ;
+		RCMN:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RTDPX ;
+		RTDPX:units = "m" ;
+		RTDPX:long_name = "distance behind growing point for secondary roots" ;
+		RTDPX:parameter_scope = "shared" ;
+		RTDPX:model_scalar_type = "real" ;
+		RTDPX:legacy_default = 0.0 ;
+		RTDPX:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double Root2ndTipLen4uptk ;
+		Root2ndTipLen4uptk:units = "m" ;
+		Root2ndTipLen4uptk:long_name = "effective root tip length four resource uptake, not whole root hair 4 uptake" ;
+		Root2ndTipLen4uptk:parameter_scope = "shared" ;
+		Root2ndTipLen4uptk:model_scalar_type = "real" ;
+		Root2ndTipLen4uptk:legacy_default = 0.002 ;
+		Root2ndTipLen4uptk:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double EMODR ;
+		EMODR:units = "MPa" ;
+		EMODR:long_name = "root modulus of elasticity" ;
+		EMODR:parameter_scope = "shared" ;
+		EMODR:model_scalar_type = "real" ;
+		EMODR:legacy_default = 5.0 ;
+		EMODR:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double QNTM ;
+		QNTM:units = "umol e- umol-1 PAR" ;
+		QNTM:long_name = "quantum efficiency" ;
+		QNTM:parameter_scope = "shared" ;
+		QNTM:model_scalar_type = "real" ;
+		QNTM:legacy_default = 0.45 ;
+		QNTM:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CURV ;
+		CURV:units = "1" ;
+		CURV:long_name = "shape parameter for e- transport response to PAR" ;
+		CURV:parameter_scope = "shared" ;
+		CURV:model_scalar_type = "real" ;
+		CURV:legacy_default = 0.7 ;
+		CURV:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double ELEC3 ;
+		ELEC3:units = "umol e- umol CO2" ;
+		ELEC3:long_name = "e- requirement for CO2 fixn by rubisco" ;
+		ELEC3:parameter_scope = "shared" ;
+		ELEC3:model_scalar_type = "real" ;
+		ELEC3:legacy_default = 4.5 ;
+		ELEC3:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double ELEC4 ;
+		ELEC4:units = "umol e- umol CO2" ;
+		ELEC4:long_name = "e- requirement for CO2 fixn by PEP carboxylase" ;
+		ELEC4:parameter_scope = "shared" ;
+		ELEC4:model_scalar_type = "real" ;
+		ELEC4:legacy_default = 3.0 ;
+		ELEC4:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CO2KI ;
+		CO2KI:units = "uM" ;
+		CO2KI:long_name = "Ki for C3 leakage from bundle sheath to mesophyll in C4" ;
+		CO2KI:parameter_scope = "shared" ;
+		CO2KI:model_scalar_type = "real" ;
+		CO2KI:legacy_default = 1000.0 ;
+		CO2KI:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double FCMassCO2BundleSheath_node ;
+		FCMassCO2BundleSheath_node:units = "1" ;
+		FCMassCO2BundleSheath_node:long_name = "partition decarboxylation to CO2 in C4" ;
+		FCMassCO2BundleSheath_node:parameter_scope = "shared" ;
+		FCMassCO2BundleSheath_node:model_scalar_type = "real" ;
+		FCMassCO2BundleSheath_node:legacy_default = 0.02 ;
+		FCMassCO2BundleSheath_node:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double COMP4 ;
+		COMP4:units = "uM" ;
+		COMP4:long_name = "C4 photosynthesis CO2 compensation point" ;
+		COMP4:parameter_scope = "shared" ;
+		COMP4:model_scalar_type = "real" ;
+		COMP4:legacy_default = 0.5 ;
+		COMP4:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double FWCLeaf ;
+		FWCLeaf:units = "unspecified" ;
+		FWCLeaf:long_name = "leaf water content, (g H2O (gC leaf)-1)" ;
+		FWCLeaf:parameter_scope = "shared" ;
+		FWCLeaf:model_scalar_type = "real" ;
+		FWCLeaf:legacy_default = 6.0 ;
+		FWCLeaf:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double ZPLFM ;
+		ZPLFM:units = "1" ;
+		ZPLFM:long_name = "min N:C,P:C in leaves relative to max values from PFT file" ;
+		ZPLFM:parameter_scope = "shared" ;
+		ZPLFM:model_scalar_type = "real" ;
+		ZPLFM:legacy_default = 0.33 ;
+		ZPLFM:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double ZPGRM ;
+		ZPGRM:units = "1" ;
+		ZPGRM:long_name = "min N:C,P:C in grain relative to max values from PFT file" ;
+		ZPGRM:parameter_scope = "shared" ;
+		ZPGRM:model_scalar_type = "real" ;
+		ZPGRM:legacy_default = 0.75 ;
+		ZPGRM:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double resp_downreg ;
+		resp_downreg:units = "1" ;
+		resp_downreg:long_name = "respiration rate down regulation for the lignified zone of coarse roots" ;
+		resp_downreg:parameter_scope = "shared" ;
+		resp_downreg:model_scalar_type = "real" ;
+		resp_downreg:legacy_default = 0.1 ;
+		resp_downreg:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double k_ligmax ;
+		k_ligmax:units = "h-1" ;
+		k_ligmax:long_name = "maxinum lignification rate when converting active coarse root into nonactive coarse root" ;
+		k_ligmax:parameter_scope = "shared" ;
+		k_ligmax:model_scalar_type = "real" ;
+		k_ligmax:legacy_default = 0.005 ;
+		k_ligmax:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double Yld_lignif ;
+		Yld_lignif:units = "gC lig/gC" ;
+		Yld_lignif:long_name = "lignification rate in converting active coarse root into nonactive coarse root" ;
+		Yld_lignif:parameter_scope = "shared" ;
+		Yld_lignif:model_scalar_type = "real" ;
+		Yld_lignif:legacy_default = 0.62 ;
+		Yld_lignif:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CNKI_rubisco ;
+		CNKI_rubisco:units = "unspecified" ;
+		CNKI_rubisco:long_name = "nonstruct N inhibition constant on rubisco (g N g-1 C),1.0E+02_r8" ;
+		CNKI_rubisco:parameter_scope = "shared" ;
+		CNKI_rubisco:model_scalar_type = "real" ;
+		CNKI_rubisco:legacy_default = 0.01 ;
+		CNKI_rubisco:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CPKI_rubisco ;
+		CPKI_rubisco:units = "unspecified" ;
+		CPKI_rubisco:long_name = "nonstruct P inhibition constant on rubisco (g P g-1 C),1.0E+03_r8" ;
+		CPKI_rubisco:parameter_scope = "shared" ;
+		CPKI_rubisco:model_scalar_type = "real" ;
+		CPKI_rubisco:legacy_default = 0.001 ;
+		CPKI_rubisco:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RSMY_stomaCO2 ;
+		RSMY_stomaCO2:units = "unspecified" ;
+		RSMY_stomaCO2:long_name = "minimum stomatal resistance for CO2 uptake (h m-1)" ;
+		RSMY_stomaCO2:parameter_scope = "shared" ;
+		RSMY_stomaCO2:model_scalar_type = "real" ;
+		RSMY_stomaCO2:legacy_default = 0.00278 ;
+		RSMY_stomaCO2:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double C4KI_pepcarboxy ;
+		C4KI_pepcarboxy:units = "unspecified" ;
+		C4KI_pepcarboxy:long_name = "nonstructural C inhibition constant on PEP carboxylase (uM)" ;
+		C4KI_pepcarboxy:parameter_scope = "shared" ;
+		C4KI_pepcarboxy:model_scalar_type = "real" ;
+		C4KI_pepcarboxy:legacy_default = 5000000.0 ;
+		C4KI_pepcarboxy:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double Hours4ConiferSpringDeharden ;
+		Hours4ConiferSpringDeharden:units = "unspecified" ;
+		Hours4ConiferSpringDeharden:long_name = "hours to full dehardening of conifers in spring (h)" ;
+		Hours4ConiferSpringDeharden:parameter_scope = "shared" ;
+		Hours4ConiferSpringDeharden:model_scalar_type = "real" ;
+		Hours4ConiferSpringDeharden:legacy_default = 276.9 ;
+		Hours4ConiferSpringDeharden:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RootElonZoneLenz ;
+		RootElonZoneLenz:units = "m" ;
+		RootElonZoneLenz:long_name = "length of root elongation zone" ;
+		RootElonZoneLenz:parameter_scope = "shared" ;
+		RootElonZoneLenz:model_scalar_type = "real" ;
+		RootElonZoneLenz:legacy_default = 0.03 ;
+		RootElonZoneLenz:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double kDCytoC ;
+		kDCytoC:units = "h-1" ;
+		kDCytoC:long_name = "cytoknin decay rates during transport and at thickening sites in coarse roots" ;
+		kDCytoC:parameter_scope = "shared" ;
+		kDCytoC:model_scalar_type = "real" ;
+		kDCytoC:legacy_default = 0.00825 ;
+		kDCytoC:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double BlkDensFineRoots ;
+		BlkDensFineRoots:units = "gC m-3" ;
+		BlkDensFineRoots:long_name = "Fine root bulk density" ;
+		BlkDensFineRoots:parameter_scope = "shared" ;
+		BlkDensFineRoots:model_scalar_type = "real" ;
+		BlkDensFineRoots:legacy_default = 0.05 ;
+		BlkDensFineRoots:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double BlkDActCoarseRoots ;
+		BlkDActCoarseRoots:units = "gC m-3" ;
+		BlkDActCoarseRoots:long_name = "Coarse root active zone bulk density" ;
+		BlkDActCoarseRoots:parameter_scope = "shared" ;
+		BlkDActCoarseRoots:model_scalar_type = "real" ;
+		BlkDActCoarseRoots:legacy_default = 0.2 ;
+		BlkDActCoarseRoots:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double BlkDLigCoarseRoots ;
+		BlkDLigCoarseRoots:units = "gC m-3" ;
+		BlkDLigCoarseRoots:long_name = "Coarse root inactive zone bulk density" ;
+		BlkDLigCoarseRoots:parameter_scope = "shared" ;
+		BlkDLigCoarseRoots:model_scalar_type = "real" ;
+		BlkDLigCoarseRoots:legacy_default = 0.24 ;
+		BlkDLigCoarseRoots:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double FSTK ;
+		FSTK:units = "1" ;
+		FSTK:long_name = "fraction of stalk radius as sapwood contributing to water,heat flow" ;
+		FSTK:parameter_scope = "shared" ;
+		FSTK:model_scalar_type = "real" ;
+		FSTK:legacy_default = 0.05 ;
+		FSTK:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double ZSTX ;
+		ZSTX:units = "m" ;
+		ZSTX:long_name = "maximum stalk tube thickness for tranpsiration" ;
+		ZSTX:parameter_scope = "shared" ;
+		ZSTX:model_scalar_type = "real" ;
+		ZSTX:legacy_default = 0.001 ;
+		ZSTX:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double L0_phol ;
+		L0_phol:units = "m" ;
+		L0_phol:long_name = "effective distance for phloem transport when PTSHTR is defined" ;
+		L0_phol:parameter_scope = "shared" ;
+		L0_phol:model_scalar_type = "real" ;
+		L0_phol:legacy_default = 2.0 ;
+		L0_phol:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double SETC ;
+		SETC:units = "g g-1" ;
+		SETC:long_name = "Km for nonstructural C concn on seed set" ;
+		SETC:parameter_scope = "shared" ;
+		SETC:model_scalar_type = "real" ;
+		SETC:legacy_default = 0.01 ;
+		SETC:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double SETN ;
+		SETN:units = "g g-1" ;
+		SETN:long_name = "Km for nonstructural N concn on seed set" ;
+		SETN:parameter_scope = "shared" ;
+		SETN:model_scalar_type = "real" ;
+		SETN:legacy_default = 0.001 ;
+		SETN:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double SETP ;
+		SETP:units = "g g-1" ;
+		SETP:long_name = "Km for nonstructural P concn on seed set" ;
+		SETP:parameter_scope = "shared" ;
+		SETP:model_scalar_type = "real" ;
+		SETP:legacy_default = 0.0001 ;
+		SETP:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double SLA2 ;
+		SLA2:units = "1" ;
+		SLA2:long_name = "mass exponent of specific leaf area growth, applied to organ mass/OrganMassRef" ;
+		SLA2:parameter_scope = "shared" ;
+		SLA2:model_scalar_type = "real" ;
+		SLA2:legacy_default = -0.33 ;
+		SLA2:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double SSL2 ;
+		SSL2:units = "1" ;
+		SSL2:long_name = "mass exponent of specific PetolSheth length growth, applied to organ mass/OrganMassRef" ;
+		SSL2:parameter_scope = "shared" ;
+		SSL2:model_scalar_type = "real" ;
+		SSL2:legacy_default = -0.5 ;
+		SSL2:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double SNL2 ;
+		SNL2:units = "1" ;
+		SNL2:long_name = "mass exponent of specific stalk length growth, applied to organ mass/OrganMassRef" ;
+		SNL2:parameter_scope = "shared" ;
+		SNL2:model_scalar_type = "real" ;
+		SNL2:legacy_default = -0.67 ;
+		SNL2:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CNMX ;
+		CNMX:units = "1" ;
+		CNMX:long_name = "maximum C:N ratio for nonstructural N transfer" ;
+		CNMX:parameter_scope = "shared" ;
+		CNMX:model_scalar_type = "real" ;
+		CNMX:legacy_default = 0.2 ;
+		CNMX:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CPMX ;
+		CPMX:units = "1" ;
+		CPMX:long_name = "maximum C:P ratio for nonstructural P transfer" ;
+		CPMX:parameter_scope = "shared" ;
+		CPMX:model_scalar_type = "real" ;
+		CPMX:legacy_default = 0.02 ;
+		CPMX:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CNMN ;
+		CNMN:units = "1" ;
+		CNMN:long_name = "minimum C:N ratio for nonstructural N transfer" ;
+		CNMN:parameter_scope = "shared" ;
+		CNMN:model_scalar_type = "real" ;
+		CNMN:legacy_default = 0.05 ;
+		CNMN:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CPMN ;
+		CPMN:units = "1" ;
+		CPMN:long_name = "minimum C:P ratio for nonstructural P transfer" ;
+		CPMN:parameter_scope = "shared" ;
+		CPMN:model_scalar_type = "real" ;
+		CPMN:legacy_default = 0.005 ;
+		CPMN:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double EN2F ;
+		EN2F:units = "g N g-1 C" ;
+		EN2F:long_name = "N fixation yield from C oxidation" ;
+		EN2F:parameter_scope = "shared" ;
+		EN2F:model_scalar_type = "real" ;
+		EN2F:legacy_default = 0.2 ;
+		EN2F:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double VMXO ;
+		VMXO:units = "g g-1 h-1" ;
+		VMXO:long_name = "specific respiration rate by bacterial N2 fixers" ;
+		VMXO:parameter_scope = "shared" ;
+		VMXO:model_scalar_type = "real" ;
+		VMXO:legacy_default = 0.125 ;
+		VMXO:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double SPNDLK ;
+		SPNDLK:units = "gC" ;
+		SPNDLK:long_name = "half saturation parameter for nodule maintenance respiration" ;
+		SPNDLK:parameter_scope = "shared" ;
+		SPNDLK:model_scalar_type = "real" ;
+		SPNDLK:legacy_default = 0.01 ;
+		SPNDLK:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double SPNDL ;
+		SPNDL:units = "h-1" ;
+		SPNDL:long_name = "specific decomposition rate by bacterial N2 fixers" ;
+		SPNDL:parameter_scope = "shared" ;
+		SPNDL:model_scalar_type = "real" ;
+		SPNDL:legacy_default = 0.0005 ;
+		SPNDL:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CCNGR ;
+		CCNGR:units = "1" ;
+		CCNGR:long_name = "parameter to calculate nonstructural C,N,P exchange" ;
+		CCNGR:parameter_scope = "shared" ;
+		CCNGR:model_scalar_type = "real" ;
+		CCNGR:legacy_default = 0.25 ;
+		CCNGR:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CCNGB ;
+		CCNGB:units = "1" ;
+		CCNGB:long_name = "parameter to calculate nonstructural C,N,P exchange" ;
+		CCNGB:parameter_scope = "shared" ;
+		CCNGB:model_scalar_type = "real" ;
+		CCNGB:legacy_default = 0.0006 ;
+		CCNGB:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double NodulBiomCAtInfection ;
+		NodulBiomCAtInfection:units = "gC" ;
+		NodulBiomCAtInfection:long_name = "initial bacterial mass at infection" ;
+		NodulBiomCAtInfection:parameter_scope = "shared" ;
+		NodulBiomCAtInfection:model_scalar_type = "real" ;
+		NodulBiomCAtInfection:legacy_default = 0.001 ;
+		NodulBiomCAtInfection:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CZKM ;
+		CZKM:units = "gN" ;
+		CZKM:long_name = "Km for nonstructural Nuptake by bacteria" ;
+		CZKM:parameter_scope = "shared" ;
+		CZKM:model_scalar_type = "real" ;
+		CZKM:legacy_default = 0.0025 ;
+		CZKM:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double CPKM ;
+		CPKM:units = "gP" ;
+		CPKM:long_name = "Km for nonstructural P uptake by bacteria" ;
+		CPKM:parameter_scope = "shared" ;
+		CPKM:model_scalar_type = "real" ;
+		CPKM:legacy_default = 0.00025 ;
+		CPKM:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCCZR ;
+		RCCZR:units = "1" ;
+		RCCZR:long_name = "minimum fractions for root C recycling" ;
+		RCCZR:parameter_scope = "shared" ;
+		RCCZR:model_scalar_type = "real" ;
+		RCCZR:legacy_default = 0.056 ;
+		RCCZR:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCCYR ;
+		RCCYR:units = "1" ;
+		RCCYR:long_name = "maximum fractions for root C recycling" ;
+		RCCYR:parameter_scope = "shared" ;
+		RCCYR:model_scalar_type = "real" ;
+		RCCYR:legacy_default = 0.167 ;
+		RCCYR:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCCXR ;
+		RCCXR:units = "1" ;
+		RCCXR:long_name = "maximum fractions for root N recycling" ;
+		RCCXR:parameter_scope = "shared" ;
+		RCCXR:model_scalar_type = "real" ;
+		RCCXR:legacy_default = 0.833 ;
+		RCCXR:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCCQR ;
+		RCCQR:units = "1" ;
+		RCCQR:long_name = "maximum fractions for root P recycling" ;
+		RCCQR:parameter_scope = "shared" ;
+		RCCQR:model_scalar_type = "real" ;
+		RCCQR:legacy_default = 0.833 ;
+		RCCQR:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCCZN ;
+		RCCZN:units = "1" ;
+		RCCZN:long_name = "minimum fractions for bacteria C recycling" ;
+		RCCZN:parameter_scope = "shared" ;
+		RCCZN:model_scalar_type = "real" ;
+		RCCZN:legacy_default = 0.167 ;
+		RCCZN:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCCYN ;
+		RCCYN:units = "1" ;
+		RCCYN:long_name = "maximum fractions for bacteria C recycling" ;
+		RCCYN:parameter_scope = "shared" ;
+		RCCYN:model_scalar_type = "real" ;
+		RCCYN:legacy_default = 0.833 ;
+		RCCYN:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCCXN ;
+		RCCXN:units = "1" ;
+		RCCXN:long_name = "maximum fractions for bacteria N recycling" ;
+		RCCXN:parameter_scope = "shared" ;
+		RCCXN:model_scalar_type = "real" ;
+		RCCXN:legacy_default = 0.833 ;
+		RCCXN:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double RCCQN ;
+		RCCQN:units = "1" ;
+		RCCQN:long_name = "maximum fractions for bacteria P recycling" ;
+		RCCQN:parameter_scope = "shared" ;
+		RCCQN:model_scalar_type = "real" ;
+		RCCQN:legacy_default = 0.833 ;
+		RCCQN:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	int HoursReq4LiterfalAftMature ;
+		HoursReq4LiterfalAftMature:units = "h" ;
+		HoursReq4LiterfalAftMature:long_name = "required hours after physl maturity until start of LitrFall" ;
+		HoursReq4LiterfalAftMature:parameter_scope = "shared" ;
+		HoursReq4LiterfalAftMature:model_scalar_type = "integer" ;
+		HoursReq4LiterfalAftMature:legacy_default = 960 ;
+		HoursReq4LiterfalAftMature:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	int Days2CallFalseBreak ;
+		Days2CallFalseBreak:units = "day" ;
+		Days2CallFalseBreak:long_name = "days to call a plant did false breakout." ;
+		Days2CallFalseBreak:parameter_scope = "shared" ;
+		Days2CallFalseBreak:model_scalar_type = "integer" ;
+		Days2CallFalseBreak:legacy_default = 10 ;
+		Days2CallFalseBreak:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double Hours4FullRootSenes ;
+		Hours4FullRootSenes:units = "h" ;
+		Hours4FullRootSenes:long_name = "hours of remobilization until full phenological root senescence (ecosys FLGZX)" ;
+		Hours4FullRootSenes:parameter_scope = "shared" ;
+		Hours4FullRootSenes:model_scalar_type = "real" ;
+		Hours4FullRootSenes:legacy_default = 480.0 ;
+		Hours4FullRootSenes:comment = "Independent shared scalar loaded by ReadSharedPlantParameters; omitted fields retain the compiled legacy default." ;
+	double FracHour4LeafoffRemob(shared_FracHour4LeafoffRemob) ;
+		FracHour4LeafoffRemob:parameter_scope = "shared" ;
+		FracHour4LeafoffRemob:fortran_lower_bound = 0 ;
+		FracHour4LeafoffRemob:model_parameter_type = "real_vector" ;
+		FracHour4LeafoffRemob:units = "1" ;
+		FracHour4LeafoffRemob:long_name = "allocation parameter" ;
+		FracHour4LeafoffRemob:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double PART2LEAF_MIN(shared_PART2LEAF_MIN) ;
+		PART2LEAF_MIN:parameter_scope = "shared" ;
+		PART2LEAF_MIN:fortran_lower_bound = 0 ;
+		PART2LEAF_MIN:model_parameter_type = "real_vector" ;
+		PART2LEAF_MIN:units = "1" ;
+		PART2LEAF_MIN:long_name = "minimum leaf growth fraction by IDTYP (determinate, indeterminate)" ;
+		PART2LEAF_MIN:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double PART2PETOL_MIN(shared_PART2PETOL_MIN) ;
+		PART2PETOL_MIN:parameter_scope = "shared" ;
+		PART2PETOL_MIN:fortran_lower_bound = 0 ;
+		PART2PETOL_MIN:model_parameter_type = "real_vector" ;
+		PART2PETOL_MIN:units = "1" ;
+		PART2PETOL_MIN:long_name = "minimum petiole/sheath growth fraction by IDTYP" ;
+		PART2PETOL_MIN:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double kDCytof(shared_kDCytof) ;
+		kDCytof:parameter_scope = "shared" ;
+		kDCytof:fortran_lower_bound = 1 ;
+		kDCytof:model_parameter_type = "real_vector" ;
+		kDCytof:units = "h-1" ;
+		kDCytof:long_name = "cytoknin decay rates during production in fine roots and mycorrhizae" ;
+		kDCytof:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RCytoK(shared_RCytoK) ;
+		RCytoK:parameter_scope = "shared" ;
+		RCytoK:fortran_lower_bound = 1 ;
+		RCytoK:model_parameter_type = "real_vector" ;
+		RCytoK:units = "1.e-3 gC CK gC-resp CO2" ;
+		RCytoK:long_name = "cytokinin production efficiency" ;
+		RCytoK:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RCCZ(shared_RCCZ) ;
+		RCCZ:parameter_scope = "shared" ;
+		RCCZ:fortran_lower_bound = 0 ;
+		RCCZ:model_parameter_type = "real_vector" ;
+		RCCZ:units = "1" ;
+		RCCZ:long_name = "minimum fractions for shoot C recycling" ;
+		RCCZ:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RCCY(shared_RCCY) ;
+		RCCY:parameter_scope = "shared" ;
+		RCCY:fortran_lower_bound = 0 ;
+		RCCY:model_parameter_type = "real_vector" ;
+		RCCY:units = "1" ;
+		RCCY:long_name = "maximum fractions for shoot C recycling" ;
+		RCCY:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RCCX(shared_RCCX) ;
+		RCCX:parameter_scope = "shared" ;
+		RCCX:fortran_lower_bound = 0 ;
+		RCCX:model_parameter_type = "real_vector" ;
+		RCCX:units = "1" ;
+		RCCX:long_name = "maximum fractions for shoot N recycling" ;
+		RCCX:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RCCQ(shared_RCCQ) ;
+		RCCQ:parameter_scope = "shared" ;
+		RCCQ:fortran_lower_bound = 0 ;
+		RCCQ:model_parameter_type = "real_vector" ;
+		RCCQ:units = "1" ;
+		RCCQ:long_name = "maximum fractions for shoot P recycling" ;
+		RCCQ:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RTSK(shared_RTSK) ;
+		RTSK:parameter_scope = "shared" ;
+		RTSK:fortran_lower_bound = 0 ;
+		RTSK:model_parameter_type = "real_vector" ;
+		RTSK:units = "1" ;
+		RTSK:long_name = "relative primary root sink strength 0.25=shallow,4.0=deep root profile" ;
+		RTSK:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double FXRN(shared_FXRN) ;
+		FXRN:parameter_scope = "shared" ;
+		FXRN:fortran_lower_bound = 1 ;
+		FXRN:model_parameter_type = "real_vector" ;
+		FXRN:units = "h-1" ;
+		FXRN:long_name = "rate constant for plant-nodule bacteria nonstructl C,N,P exchange" ;
+		FXRN:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RateK4ShootSeaStoreNonstEXfer(shared_RateK4ShootSeaStoreNonstEXfer) ;
+		RateK4ShootSeaStoreNonstEXfer:parameter_scope = "shared" ;
+		RateK4ShootSeaStoreNonstEXfer:fortran_lower_bound = 0 ;
+		RateK4ShootSeaStoreNonstEXfer:model_parameter_type = "real_vector" ;
+		RateK4ShootSeaStoreNonstEXfer:units = "h-1" ;
+		RateK4ShootSeaStoreNonstEXfer:long_name = "rate constant for leaf-storage nonstructural chemical element exchange" ;
+		RateK4ShootSeaStoreNonstEXfer:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RateK4RootSeaStorNonstEXfer(shared_RateK4RootSeaStorNonstEXfer) ;
+		RateK4RootSeaStorNonstEXfer:parameter_scope = "shared" ;
+		RateK4RootSeaStorNonstEXfer:fortran_lower_bound = 0 ;
+		RateK4RootSeaStorNonstEXfer:model_parameter_type = "real_vector" ;
+		RateK4RootSeaStorNonstEXfer:units = "h-1" ;
+		RateK4RootSeaStorNonstEXfer:long_name = "rate constant for root-storage nonstructural chemical element exchange" ;
+		RateK4RootSeaStorNonstEXfer:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double RateK4RootPhenolSenes(shared_RateK4RootPhenolSenes) ;
+		RateK4RootPhenolSenes:parameter_scope = "shared" ;
+		RateK4RootPhenolSenes:fortran_lower_bound = 0 ;
+		RateK4RootPhenolSenes:model_parameter_type = "real_vector" ;
+		RateK4RootPhenolSenes:units = "h-1" ;
+		RateK4RootPhenolSenes:long_name = "phenologically driven secondary root senescence respiration per root C by turnover class (ecosys FXFR)" ;
+		RateK4RootPhenolSenes:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double FX2SH(shared_FX2SH) ;
+		FX2SH:parameter_scope = "shared" ;
+		FX2SH:fortran_lower_bound = 0 ;
+		FX2SH:model_parameter_type = "real_vector" ;
+		FX2SH:units = "1" ;
+		FX2SH:long_name = "shoot partitioning of storage C during leafout" ;
+		FX2SH:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double FRSV(shared_FRSV) ;
+		FRSV:parameter_scope = "shared" ;
+		FRSV:fortran_lower_bound = 0 ;
+		FRSV:model_parameter_type = "real_vector" ;
+		FRSV:units = "h-1" ;
+		FRSV:long_name = "rate constant for remobiln of storage chemical element during leafout" ;
+		FRSV:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double FXFY(shared_FXFY) ;
+		FXFY:parameter_scope = "shared" ;
+		FXFY:fortran_lower_bound = 0 ;
+		FXFY:model_parameter_type = "real_vector" ;
+		FXFY:units = "h-1" ;
+		FXFY:long_name = "rate constant for leaf-reserve nonstructural C exchange" ;
+		FXFY:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double FXFZ(shared_FXFZ) ;
+		FXFZ:parameter_scope = "shared" ;
+		FXFZ:fortran_lower_bound = 0 ;
+		FXFZ:model_parameter_type = "real_vector" ;
+		FXFZ:units = "h-1" ;
+		FXFZ:long_name = "rate constant for leaf-reserve nonstructural N,P exchange" ;
+		FXFZ:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double Hours4SenesAftMature(shared_Hours4SenesAftMature) ;
+		Hours4SenesAftMature:parameter_scope = "shared" ;
+		Hours4SenesAftMature:fortran_lower_bound = 0 ;
+		Hours4SenesAftMature:model_parameter_type = "real_vector" ;
+		Hours4SenesAftMature:units = "h" ;
+		Hours4SenesAftMature:long_name = "number of hours after physiol maturity required for senescence" ;
+		Hours4SenesAftMature:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double HourReq2InitSStor4LeafOut(shared_HourReq2InitSStor4LeafOut) ;
+		HourReq2InitSStor4LeafOut:parameter_scope = "shared" ;
+		HourReq2InitSStor4LeafOut:fortran_lower_bound = 0 ;
+		HourReq2InitSStor4LeafOut:model_parameter_type = "real_vector" ;
+		HourReq2InitSStor4LeafOut:units = "h" ;
+		HourReq2InitSStor4LeafOut:long_name = "number of hours required to initiate remobilization of storage C for leafout" ;
+		HourReq2InitSStor4LeafOut:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double GVMX(shared_GVMX) ;
+		GVMX:parameter_scope = "shared" ;
+		GVMX:fortran_lower_bound = 0 ;
+		GVMX:model_parameter_type = "real_vector" ;
+		GVMX:units = "h" ;
+		GVMX:long_name = "specific oxidation rate of nonstructural C during leafout at 25 C" ;
+		GVMX:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double CanopySnowCapacityPerArea(shared_CanopySnowCapacityPerArea) ;
+		CanopySnowCapacityPerArea:parameter_scope = "shared" ;
+		CanopySnowCapacityPerArea:fortran_lower_bound = 0 ;
+		CanopySnowCapacityPerArea:model_parameter_type = "real_vector" ;
+		CanopySnowCapacityPerArea:units = "m3/m2" ;
+		CanopySnowCapacityPerArea:long_name = "Canopy retained snow water equivalent capacity per area by interception class" ;
+		CanopySnowCapacityPerArea:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
+	double CanopySnowAreaCoeff(shared_CanopySnowAreaCoeff) ;
+		CanopySnowAreaCoeff:parameter_scope = "shared" ;
+		CanopySnowAreaCoeff:fortran_lower_bound = 0 ;
+		CanopySnowAreaCoeff:model_parameter_type = "real_vector" ;
+		CanopySnowAreaCoeff:units = "m2/m3" ;
+		CanopySnowAreaCoeff:long_name = "Added interception area per retained snow volume by interception class" ;
+		CanopySnowAreaCoeff:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
 	byte ICTYP(npfts) ;
 		ICTYP:long_name = "photosynthesis type" ;
 		ICTYP:units = "none" ;
@@ -510,6 +1217,203 @@ variables:
 			"Sat Oct 18 12:06:29 2025: ncrcat ecosim_pftpar_20240723.nc /Users/jinyuntang/work/github/ecosim_benchmark/RiceUSTWT/Rice_pftpar_20251017.nc ecosim_pftpar_20251018.nc" ;
 		:NCO = "netCDF Operators version 5.3.5 (Homepage = http://nco.sf.net, Code = http://github.com/nco/nco, Citation = 10.1016/j.envsoft.2008.03.004)" ;
 data:
+
+ GrothStageNorm4VegetaPheno = 2.0 ;
+
+ GrothStageNorm4ReprodPheno = 0.667 ;
+
+ VMXC = 0.015 ;
+
+ RSpecLiterFall = 0.002884 ;
+
+ Hours4PhyslMature = 168.0 ;
+
+ Hours4FullSenes = 240.0 ;
+
+ XFRX = 0.025 ;
+
+ XFRY = 0.0025 ;
+
+ FSNK = 0.05 ;
+
+ FXFS = 1.0 ;
+
+ FMYC = 0.1 ;
+
+ CNKI4Physiol = 0.1 ;
+
+ CPKI4Physiol = 0.01 ;
+
+ RmSpecPlant = 0.01 ;
+
+ TurgPSIMin4OrganExtens = 0.1 ;
+
+ RCMN = 15.6 ;
+
+ RTDPX = 0.0 ;
+
+ Root2ndTipLen4uptk = 0.002 ;
+
+ EMODR = 5.0 ;
+
+ QNTM = 0.45 ;
+
+ CURV = 0.7 ;
+
+ ELEC3 = 4.5 ;
+
+ ELEC4 = 3.0 ;
+
+ CO2KI = 1000.0 ;
+
+ FCMassCO2BundleSheath_node = 0.02 ;
+
+ COMP4 = 0.5 ;
+
+ FWCLeaf = 6.0 ;
+
+ ZPLFM = 0.33 ;
+
+ ZPGRM = 0.75 ;
+
+ resp_downreg = 0.1 ;
+
+ k_ligmax = 0.005 ;
+
+ Yld_lignif = 0.62 ;
+
+ CNKI_rubisco = 0.01 ;
+
+ CPKI_rubisco = 0.001 ;
+
+ RSMY_stomaCO2 = 0.00278 ;
+
+ C4KI_pepcarboxy = 5000000.0 ;
+
+ Hours4ConiferSpringDeharden = 276.9 ;
+
+ RootElonZoneLenz = 0.03 ;
+
+ kDCytoC = 0.00825 ;
+
+ BlkDensFineRoots = 0.05 ;
+
+ BlkDActCoarseRoots = 0.2 ;
+
+ BlkDLigCoarseRoots = 0.24 ;
+
+ FSTK = 0.05 ;
+
+ ZSTX = 0.001 ;
+
+ L0_phol = 2.0 ;
+
+ SETC = 0.01 ;
+
+ SETN = 0.001 ;
+
+ SETP = 0.0001 ;
+
+ SLA2 = -0.33 ;
+
+ SSL2 = -0.5 ;
+
+ SNL2 = -0.67 ;
+
+ CNMX = 0.2 ;
+
+ CPMX = 0.02 ;
+
+ CNMN = 0.05 ;
+
+ CPMN = 0.005 ;
+
+ EN2F = 0.2 ;
+
+ VMXO = 0.125 ;
+
+ SPNDLK = 0.01 ;
+
+ SPNDL = 0.0005 ;
+
+ CCNGR = 0.25 ;
+
+ CCNGB = 0.0006 ;
+
+ NodulBiomCAtInfection = 0.001 ;
+
+ CZKM = 0.0025 ;
+
+ CPKM = 0.00025 ;
+
+ RCCZR = 0.056 ;
+
+ RCCYR = 0.167 ;
+
+ RCCXR = 0.833 ;
+
+ RCCQR = 0.833 ;
+
+ RCCZN = 0.167 ;
+
+ RCCYN = 0.833 ;
+
+ RCCXN = 0.833 ;
+
+ RCCQN = 0.833 ;
+
+ HoursReq4LiterfalAftMature = 960 ;
+
+ Days2CallFalseBreak = 10 ;
+
+ Hours4FullRootSenes = 480.0 ;
+
+ FracHour4LeafoffRemob = 0.75, 0.5, 0.5, 0.5, 0.5, 0.5 ;
+
+ PART2LEAF_MIN = 0.02, 0.05 ;
+
+ PART2PETOL_MIN = 0.0067, 0.0167 ;
+
+ kDCytof = 0.026999999999999996, 0.00825 ;
+
+ RCytoK = 0.0001, 1e-05 ;
+
+ RCCZ = 0.167, 0.167, 0.167, 0.056 ;
+
+ RCCY = 0.333, 0.333, 0.167, 0.333 ;
+
+ RCCX = 0.417, 0.833, 0.833, 0.833 ;
+
+ RCCQ = 0.417, 0.833, 0.833, 0.833 ;
+
+ RTSK = 0.25, 1.0, 2.0, 4.0 ;
+
+ FXRN = 0.25, 0.125, 0.0625, 0.225, 0.075, 0.025 ;
+
+ RateK4ShootSeaStoreNonstEXfer = 0.01, 0.01, 1e-05, 5e-05 ;
+
+ RateK4RootSeaStorNonstEXfer = 0.01, 0.01, 1e-05, 5e-05 ;
+
+ RateK4RootPhenolSenes = 0.0002, 2e-05, 2e-05, 2e-05, 2e-05, 2e-05 ;
+
+ FX2SH = 0.5, 0.75 ;
+
+ FRSV = 0.025, 0.025, 0.001, 0.001 ;
+
+ FXFY = 0.025, 0.005 ;
+
+ FXFZ = 0.25, 0.05 ;
+
+ Hours4SenesAftMature = 360.0, 1440.0, 720.0, 720.0 ;
+
+ HourReq2InitSStor4LeafOut = 68.96, 276.9 ;
+
+ GVMX = 0.01, 0.0025 ;
+
+ CanopySnowCapacityPerArea = 0.0001, 0.0002, 0.0003, 0.002, 0.007 ;
+
+ CanopySnowAreaCoeff = 30.0, 20.0, 70.0, 40.0, 100.0 ;
+
 
  ICTYP = 3, 3, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 
     3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 3, 3, 3, 
