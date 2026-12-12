@@ -150,7 +150,7 @@ module PlantDisturbsMod
     RootMyco2ndStrutElms_rpvr   => plt_biom%RootMyco2ndStrutElms_rpvr     ,& !input  :root layer element secondary axes, [g d-2]    
     RootMyco1stStrutElms_rpvr   => plt_biom%RootMyco1stStrutElms_rpvr     ,& !input  :root layer element primary axes, [g d-2]    
     NGTopRootLayer_pft          => plt_morph%NGTopRootLayer_pft           ,& !input  :soil layer at planting depth, [-]    
-    NumStructuralRootAxes_pft        => plt_morph%NumStructuralRootAxes_pft         ,& !input  :number of structural root axes,[-]    
+    NumStructuralRootAxes_pft   => plt_morph%NumStructuralRootAxes_pft    ,& !input  :number of structural root axes,[-]    
     RootMycoNonstElms_rpvr      => plt_biom%RootMycoNonstElms_rpvr        ,& !inoput :root layer nonstructural element, [g d-2]    
     CanopyNonstElms_brch        => plt_biom%CanopyNonstElms_brch          ,& !inoput :branch nonstructural element, [g d-2]    
     Days4FalseBreak_pft         => plt_pheno%Days4FalseBreak_pft          ,& !inoput :accumulated days to singifying false break
@@ -211,12 +211,63 @@ module PlantDisturbsMod
       call InitPlantPhenoMorphoBio(NZ)
       !
       call InitRootMychorMorphoBio(NZ)
+
+      call ReplenishFalseBreakSeedReserve(yearIJ,NZ)
     endif
   endif  
 
   call PrintInfo('end '//subname)
   end associate    
   END subroutine RemoveDeadAnnual
+!----------------------------------------------------------------------------------------------------
+  subroutine ReplenishFalseBreakSeedReserve(yearIJ,NZ)
+  ! Description:
+  ! Restore a low non-crop annual reserve after false-break death, using a
+  ! prescribed external seedbank subsidy. In the existing model convention,
+  ! crop annuals use evergreen phenology; they and perennials are excluded.
+  ! This default has no input switch and is not a finite seedbank pool. Add
+  ! only missing C/N/P through the existing seed-input and NBP bookkeeping.
+  implicit none
+  type(yearIJ_type), intent(in) :: yearIJ ! current model day/hour, [-]
+  integer, intent(in) :: NZ ! active PFT index, [-]
+  character(len=*), parameter :: subname='ReplenishFalseBreakSeedReserve'
+  real(r8), parameter :: ReserveFloorFraction=0.5_r8 ! trigger below half the initial seed C allocation, [-]
+  real(r8) :: target(NumPlantChemElms) ! seed-reserve target, [g element d-2]
+  real(r8) :: added(NumPlantChemElms) ! prescribed external seed input, [g element d-2]
+  real(r8) :: oldC ! reserve carbon immediately before supplementation, [gC d-2]
+
+  call PrintInfo('beg '//subname)
+  associate(                                                        &
+    SeasonalNonstElms_pft   => plt_biom%SeasonalNonstElms_pft,      & ! inout: seasonal reserve C/N/P, [g element d-2]
+    SeedPlantedElm_pft      => plt_biom%SeedPlantedElm_pft,         & ! inout: timestep external seed input, [g element d-2]
+    SeedCMass_pft           => plt_morph%SeedCMass_pft,             & ! input: original seed carbon mass,    [gC seed-1]
+    PlantPopuLive_pft       => plt_site%PlantPopuLive_pft,          & ! input: modeled plant population,     [plants d-2]
+    iPlantPhenolPattern_pft => plt_pheno%iPlantPhenolPattern_pft,   & ! input: annual/perennial enum,      [-]
+    iPlantPhenolType_pft    => plt_pheno%iPlantPhenolType_pft,      & ! input: evergreen crop versus deciduous natural phenology, [-]
+    rNCGrain_pft            => plt_allom%rNCGrain_pft,              & ! input: seed N:C ratio,   [gN gC-1]
+    rPCGrain_pft            => plt_allom%rPCGrain_pft,              & ! input: seed P:C ratio,    [gP gC-1]
+    Eco_NBP_CumYr_col       => plt_bgcr%Eco_NBP_CumYr_col           & ! inout: ecosystem annual C balance including seed inputs, [gC d-2]
+  )
+  if(iPlantPhenolPattern_pft(NZ).EQ.iplt_annual .and. iPlantPhenolType_pft(NZ).NE.iphenotyp_evgreen)then
+    target        = 0._r8
+    target(ielmc) = SeedCMass_pft(NZ)*PlantPopuLive_pft(NZ)
+    oldC          = SeasonalNonstElms_pft(ielmc,NZ)
+    if(target(ielmc).GT.0._r8 .and. oldC.LT.ReserveFloorFraction*target(ielmc))then
+      target(ielmn)               = rNCGrain_pft(NZ)*target(ielmc)
+      target(ielmp)               = rPCGrain_pft(NZ)*target(ielmc)
+      added                       = max(0._r8,target-SeasonalNonstElms_pft(:,NZ))
+      SeasonalNonstElms_pft(:,NZ) = SeasonalNonstElms_pft(:,NZ)+added
+      SeedPlantedElm_pft(:,NZ)    = SeedPlantedElm_pft(:,NZ)+added
+      Eco_NBP_CumYr_col           = Eco_NBP_CumYr_col+added(ielmc)
+
+      write(iulog,'(A,I3,A,I5,A,I4,A,ES16.8,A,ES16.8,A,3ES16.8)') &
+        ' False-break seedbank: PFT',NZ,' year',plt_site%iYearCurrent,' day',yearIJ%I, &
+        ' oldC=',oldC,' targetC=',target(ielmc),' added C,N,P=',added(ielmc),added(ielmn),added(ielmp)
+    endif
+  endif
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ReplenishFalseBreakSeedReserve
 !----------------------------------------------------------------------------------------------------
   function eval_annual_false_break_death(yearIJ,NZ)result(tokill)
   implicit none

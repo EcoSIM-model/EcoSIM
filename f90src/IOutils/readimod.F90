@@ -257,6 +257,35 @@ module readiMod
   end subroutine ReadVanGenuchtenProfile
 !------------------------------------------------------------------------------------------
 
+  subroutine ReadSoilEvapDMeff(ntp,value)
+  ! Description:
+  ! Read a dimensionless moisture-heterogeneity amplitude for one topographic
+  ! unit. An absent grid field retains the uniform initial value (zero by default).
+  ! Read raw numeric values without consulting variable attributes.
+  use netcdf, only: nf90_fill_float,nf90_fill_double
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  implicit none
+  integer, intent(in) :: ntp     ! topographic-unit index in the grid dataset [-]
+  real(r8), intent(out) :: value ! unit's nonnegative heterogeneity amplitude [-]
+  type(Var_desc_t) :: vardesc
+  logical :: found
+  character(len=*), parameter :: subname='ReadSoilEvapDMeff'
+
+  call PrintInfo('beg '//subname)
+  value=DMeff_initial
+  call check_var(grid_nfid,'soil_evap_dmeff',vardesc,found)
+  if(found)then
+    call ncd_getvar(grid_nfid,'soil_evap_dmeff',ntp,value)
+
+    if(.not.ieee_is_finite(value))call endrun('soil_evap_dmeff must be finite and nonnegative',__LINE__)
+    if(value<0._r8)call endrun('soil_evap_dmeff must be finite and nonnegative',__LINE__)
+    if(value==real(nf90_fill_float,r8).or.value==nf90_fill_double) &
+      call endrun('soil_evap_dmeff contains a NetCDF fill value',__LINE__)
+  endif
+  call PrintInfo('end '//subname)
+  end subroutine ReadSoilEvapDMeff
+!------------------------------------------------------------------------------------------
+
   subroutine readsiteNC(NHW,NHE,NVN,NVS)
 
   implicit none
@@ -440,7 +469,7 @@ module readiMod
   integer :: NM(JY,JX),ntp,ntopus
   real(r8) :: dat1(1:JZ)
   real(r8) :: corrector,OrgVolFrac
-  real(r8) :: fAeroScalar
+  real(r8) :: fAeroScalar,soil_evap_dmeff
   logical :: readvar_scalar
   type(Var_desc_t) :: vardesc
 ! begin_execution
@@ -462,6 +491,9 @@ module readiMod
 
   ntopus=get_dim_len(grid_nfid, 'ntopou')
   if(first_topou)ntopus=1
+  ! Reset the initial value on every grid read, including halo/unassigned cells.
+  ! Each unit's resolved grid value below overrides its active cells.
+  DMeff_col=DMeff_initial
   call check_var(grid_nfid, 'fAeroScalar', vardesc, readvar_scalar)
   fAeroScalar=0._r8
   DO ntp=1,ntopus
@@ -472,6 +504,7 @@ module readiMod
     call ncd_getvar(grid_nfid, 'ASPX', ntp,ASPX) !clockwise degrees from north
     call ncd_getvar(grid_nfid, 'SL0', ntp,SL0)
     call ncd_getvar(grid_nfid, 'DPTHSX', ntp,initSnowDepth)
+    call ReadSoilEvapDMeff(ntp,soil_evap_dmeff)
     
     if(readvar_scalar)then
       !Read the optional bioaerosol carbon fraction.
@@ -488,6 +521,7 @@ module readiMod
 !     SURFACE SLOPES AND ASPECTS
 !
         fAeroScalar_col(NY,NX)=fAeroScalar
+        DMeff_col(NY,NX)     = soil_evap_dmeff
         ASP_col(NY,NX)       = ASPX
         SL_col(NY,NX)        = SL0
         SnowDepth_col(NY,NX) = initSnowDepth

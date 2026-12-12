@@ -577,8 +577,9 @@ module PlantNonstElmDynMod
     PTSHTR_scal  = (AreaTranspt/Aphol_ref)*(L0_phol/Leff_phol)
     PTSHTR       = PTSHTR*PTSHTR_scal
   endif  
-  PTSHTR=AMIN1(PTSHTR,1._r8)
-  PTSHTR_pft(NZ)=PTSHTR
+  PTSHTR         = AMIN1(PTSHTR,1._r8)
+  PTSHTR_pft(NZ) = PTSHTR
+
   if(isclose(PTSHTR,0._r8))return
   
   D310: DO NB=1,NumOfBranches_pft(NZ)

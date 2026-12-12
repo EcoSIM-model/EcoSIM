@@ -676,18 +676,20 @@ module PlantBranchMod
   !  planting, emergence, init floral, jointing, elongation, heading, anthesis, begin seed fill, set seed number, set seed mass, end seed fill.
   !
   IF(iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).EQ.0)THEN
-    PART(ibrch_leaf)   = PART1
-    PART(ibrch_petole) = PART2
+
     ! While the seedling axis draws its own C (SeedlingAxisGrowth), the main
     ! branch grows no sheath: its petiole/sheath share goes to the folded leaves.
     IF(SeedlingAxisActive(NZ,NB))THEN
       PART(ibrch_leaf)   = PART1+PART2
       PART(ibrch_petole) = 0._r8
+    ELSE
+      PART(ibrch_leaf)   = PART1
+      PART(ibrch_petole) = PART2
     ENDIF
     !
     !     IF BEFORE ANTHESIS
     !
-    !  iPlantCalendar_brch(ipltcal_Anthesis,=start of anthesis and setting final seed number
+    !  iPlantCalendar_brch(ipltcal_Anthesis)=start of anthesis and setting final seed number
     !  greater maturity group, lower TotalNodeNumNormByMatgrp_brch, more allocation to leaf, later grain-filling
   ELSEIF(iPlantCalendar_brch(ipltcal_Anthesis,NB,NZ).EQ.0)THEN
     PART(ibrch_leaf) = AMAX1(PART2LEAF_MIN(iPlantDevelopPattern_pft(NZ)), &
@@ -695,6 +697,7 @@ module PlantBranchMod
 
     PART(ibrch_petole) = AMAX1(PART2PETOL_MIN(iPlantDevelopPattern_pft(NZ)), &
       PART2-FPART2(iPlantTurnoverPattern_pft(NZ))*TotalNodeNumNormByMatgrp_brch(NB,NZ))
+      
     PARTS              = 1.0_r8-PART(ibrch_leaf)-PART(ibrch_petole)
     IF(NodeLenPergC_pft(NZ).GT.0._r8)THEN
       PART(ibrch_stalk) = 0.60_r8*PARTS

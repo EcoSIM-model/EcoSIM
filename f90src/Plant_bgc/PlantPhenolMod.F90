@@ -3,25 +3,25 @@ module PlantPhenolMod
 ! Description:
 ! code to do plant phenology
 
-  use data_kind_mod, only : r8 => DAT_KIND_R8,yearIJ_type
-  use minimathmod, only : AZMAX1
-  use InitPlantMod, only : StartPlants
-  use EcoSIMCtrlMod, only : etimer
+  use data_kind_mod,           only: r8 => DAT_KIND_R8,yearIJ_type
+  use minimathmod,             only: AZMAX1
+  use InitPlantMod,            only: StartPlants
+  use EcoSIMCtrlMod,           only: etimer
+  use PlantSiteAPIData,        only: plt_site
+  use PlantMorphologyAPIData,  only: plt_morph
+  use PlantPhenologyAPIData,   only: plt_pheno
+  use PlantAllometryAPIData,   only: plt_allom
+  use PlantBiomassAPIData,     only: plt_biom
+  use PlantEnergyWaterAPIData, only: plt_ew
+  use PlantDisturbanceAPIData, only: plt_distb
+  use PlantBGCRatesAPIData,    only: plt_bgcr
+  use PlantRootBGCAPIData,     only: plt_rbgc
+  use PlantBGCPars,            only: GrothStageNorm4VegetaPheno, GrothStageNorm4ReprodPheno
   use PlantDebugMod
   use DebugToolMod
   use EcosimConst
   use PlantAPICommonData
-  use PlantSiteAPIData, only : plt_site
-  use PlantMorphologyAPIData, only : plt_morph
-  use PlantPhenologyAPIData, only : plt_pheno
-  use PlantAllometryAPIData, only : plt_allom
-  use PlantBiomassAPIData, only : plt_biom
-  use PlantEnergyWaterAPIData, only : plt_ew
-  use PlantDisturbanceAPIData, only : plt_distb
-  use PlantBGCRatesAPIData, only : plt_bgcr
-  use PlantRootBGCAPIData, only : plt_rbgc
-  use PlantMathFuncMod
-  use PlantBGCPars, only: GrothStageNorm4VegetaPheno,GrothStageNorm4ReprodPheno
+  use PlantMathFuncMod  
 
   implicit none
 

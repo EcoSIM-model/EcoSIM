@@ -9,10 +9,10 @@ implicit none
   character(len=*), private, parameter :: mod_filename = &
   __FILE__
 
-   ! Temporary uniform initialization for site tests; eventually supplied per
-   ! column by the soil grid reader. Zero retains the unscaled soil resistance.
+   ! The soil grid's soil_evap_dmeff(ntopou) overrides this uniform fallback.
+   ! Zero retains the unscaled soil resistance when neither input is supplied.
    real(r8), parameter :: DefaultDMeff=0._r8 ! no moisture heterogeneity correction [-]
-   real(r8) :: DMeff_initial=DefaultDMeff   ! temporary uniform test input, normally < 1 [-]
+   real(r8) :: DMeff_initial=DefaultDMeff   ! uniform initial value for grid/coupled callers [-]
    real(r8), allocatable :: DMeff_col(:,:) ! nonnegative moisture heterogeneity amplitude, (row,column) [-]
 
    real(r8) ,target,allocatable ::  CORGCI_vr(:,:,:)                    !soil organic C content   ,[g kg-1]
@@ -50,7 +50,7 @@ contains
 
   subroutine InitSoilProperty
   ! Description:
-  ! Validate uniform test input and allocate soil material properties.
+  ! Validate the uniform fallback and allocate soil material properties.
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use abortutils, only: endrun
   implicit none

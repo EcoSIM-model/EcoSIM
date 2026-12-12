@@ -704,6 +704,7 @@ implicit none
   VMXCPot       = VMXC*fTGrowRootP_vr(L,NZ)*fRootGrowPSISense
   RNonstCO2_OUltd = AZMAX1(RootMycoNonstElms_rpvr(ielmc,N,L,NZ)* &
     MIN(1._r8,MAX(0._r8,VMXCPot*FracRoot2ndCSinkL)))*GrainFillDowreg_brch(MainBranchNum_pft(NZ),NZ)
+    
   FineRootGrowthFactor=MIN(ROOTNLim_rpvr(N,L,NZ),ROOTPLim_rpvr(N,L,NZ))
   !
   !     O2-LIMITED SECONDARY ROOT RESPIRATION FROM 'WFR' IN 'UPTAKE'
@@ -2316,7 +2317,7 @@ implicit none
   real(r8) :: mass1(NumPlantChemElms),mass2(NumPlantChemElms),mass3(NumPlantChemElms)
   real(r8) :: RCO2_meta_Oltd,RCO2_meta_OUltd
   real(r8) :: RootMycoDemand,dRThickening
-  real(r8) :: f_stress, K_ligmax,errC
+  real(r8) :: f_stress,errC
   integer  :: NE,L1,N1
 
   character(len=*), parameter :: subname='SecondaryGrowthZone'
@@ -3379,7 +3380,8 @@ implicit none
   real(r8) :: mass1(NumPlantChemElms),mass2(NumPlantChemElms),mass3(NumPlantChemElms)
   real(r8) :: RCO2_meta_Oltd,RCO2_meta_OUltd
   real(r8) :: RootMycoDemand,dRThickening
-  real(r8) :: f_stress, K_ligmax,errC
+  real(r8) :: f_stress,errC
+  real(r8) :: EffectiveLigMax ! stress-adjusted PFT lignification rate, [h-1]
   integer  :: NE,L1,N1
 
   character(len=*), parameter :: subname='SecondaryGrowthZone'
@@ -3528,12 +3530,12 @@ implicit none
       !----------------------------------------
       !lignification rate
       f_stress = 1._r8 !stress4lignif(NZ,RAutoRootO2Limter_rpvr(N,L,NZ),Nutstress4GrossResp,fRootGrowPSISense)
-      K_ligmax = KLigMax_pft(NZ)*(1._r8+f_stress)
+      EffectiveLigMax = KLigMax_pft(NZ)*(1._r8+f_stress)
       !respiration quotient of lignification, gC-CO2 per gC lignified
       CO2Qt_lig = (1._r8-Yld_lignif)/Yld_lignif
       !
       !carry-over C mass from active zone for biomass, a function of available energy and active zone C.
-      Rlignif_OUltd = K_ligmax*safe_adb(RGrowCO2_OUltd*Root1stActStructElms_rpvr(ielmc,L,NR,NZ),RGrowCO2_OUltd+KLigMM_pft(NZ)*Root1stActStructElms_rpvr(ielmc,L,NR,NZ))
+      Rlignif_OUltd = EffectiveLigMax*safe_adb(RGrowCO2_OUltd*Root1stActStructElms_rpvr(ielmc,L,NR,NZ),RGrowCO2_OUltd+KLigMM_pft(NZ)*Root1stActStructElms_rpvr(ielmc,L,NR,NZ))
       !relative increase in biomass, (rho_lig-rho_act)/rho_act, extra C biomass needed for converting 1 vol C-act to C-lig
       alpha_fill    = (CRootActVolPerMassC_pft(NZ)-CRootLigVolPerMassC_pft(NZ))/CRootLigVolPerMassC_pft(NZ)
       !
@@ -3541,7 +3543,7 @@ implicit none
       RligCO2_OUltd = Rlignif_OUltd*alpha_fill*CO2Qt_lig
       !
       !amount of active zone C to be lignified
-      Rlignif_Oltd = K_ligmax*safe_adb(RGrowCO2_Oltd*Root1stActStructElms_rpvr(ielmc,L,NR,NZ),RGrowCO2_Oltd+KLigMM_pft(NZ)*Root1stActStructElms_rpvr(ielmc,L,NR,NZ))
+      Rlignif_Oltd = EffectiveLigMax*safe_adb(RGrowCO2_Oltd*Root1stActStructElms_rpvr(ielmc,L,NR,NZ),RGrowCO2_Oltd+KLigMM_pft(NZ)*Root1stActStructElms_rpvr(ielmc,L,NR,NZ))
       !
       !lignification is a compression and filling process that does not change the bulk volume
       RligCO2_Oltd = Rlignif_Oltd*alpha_fill*CO2Qt_lig

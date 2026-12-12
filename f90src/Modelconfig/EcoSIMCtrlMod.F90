@@ -11,7 +11,7 @@ implicit none
   character(len=*),private, parameter :: mod_filename =&
    __FILE__
   logical :: lmicrobeMLdiag = .false.
-  logical :: LMacPoreOff          =.false.     !turnoff macropore, by default on
+  logical :: LMacPoreOff    = .false.     !turnoff macropore, by default on
 ! --- Jing Tao ---
 ! numerical guard for a DYING stand. DEFAULT .false. so a switch-off build is
 ! bit-for-bit identical to the R3 baseline binary (exp/sposc-input-param @ 12a47976).
