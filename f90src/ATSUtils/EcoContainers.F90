@@ -160,6 +160,9 @@ module EcoContainers_module
      type (EcoMatrixDouble) :: gas_saturation
      type (EcoMatrixDouble) :: ice_saturation
      type (EcoMatrixDouble) :: relative_permeability
+     type (EcoMatrixDouble) :: permeability
+     type (EcoMatrixDouble) :: viscosity
+     type (EcoMatrixDouble) :: residual_saturation
      type (EcoMatrixDouble) :: thermal_conductivity
      type (EcoMatrixDouble) :: volume
      type (EcoMatrixDouble) :: depth

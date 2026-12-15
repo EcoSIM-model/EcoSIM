@@ -145,6 +145,25 @@ contains
   call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
   a_HCOND = data2D(:,:)
 
+  ! soil hydraulics of the ATS water retention model, and ice
+  call c_f_pointer(env%relative_permeability%data, data2D, [size_col, num_cols])
+  a_RELPERM = data2D(:,:)
+
+  call c_f_pointer(env%permeability%data, data2D, [size_col, num_cols])
+  a_PERM = data2D(:,:)
+
+  call c_f_pointer(env%viscosity%data, data2D, [size_col, num_cols])
+  a_VISC = data2D(:,:)
+
+  call c_f_pointer(env%residual_saturation%data, data2D, [size_col, num_cols])
+  a_SRES = data2D(:,:)
+
+  call c_f_pointer(env%ice_saturation%data, data2D, [size_col, num_cols])
+  a_ISAT = data2D(:,:)
+
+  call c_f_pointer(env%ice_density%data, data2D, [size_col, num_cols])
+  a_IDENS = data2D(:,:)
+
   data_ptr = env%rooting_depth_fraction%data
   call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
   a_FC = data2D(:,:)

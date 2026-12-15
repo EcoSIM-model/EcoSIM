@@ -42,6 +42,9 @@ module ATSEcoSIMAdvanceMod
   !use PlantAPIData
   use EcoSIMConfig,       only: iFlagRaiseZ0GbyVeg
   use ElmIDMod,           only: itrue
+  use ChemTracerParsMod,  only: WGSG
+  use ChemTranspDataType, only: WVapDifusvitySoil_vr
+  use MiniFuncMod,        only: TEFGASDIF
   use RedistMod,          only: UpdateCanopyAirDerivatives
   use SurfSoilDataType,   only: HeatSensAir2Surf_col, HeatEvapAir2Surf_col
   use EcoSIMCtrlMod,      only: ldo_sp_mode
@@ -101,7 +104,14 @@ implicit none
   real(r8) :: dTexp, Tfinal
   real(r8), PARAMETER :: TSNOW=-0.25_r8  !oC, threshold temperature for snowfall
   real(r8), PARAMETER :: surf_e_max=0.1_r8
-  real(r8), PARAMETER :: evap_sat_floor=0.3_r8  !top-cell liquid saturation below which soil evaporation stops [-]
+  !Soil evaporation stops when the top-cell liquid saturation falls to the residual saturation of the
+  !ATS water retention model plus this margin [-] (0.1 on the 0.2 residual of the pft_tests soil gave
+  !the earlier fixed floor of 0.3)
+  real(r8), PARAMETER :: evap_sat_margin=0.1_r8
+  !k_rel*k/mu comes from ATS in [m2 Pa-1 s-1]; EcoSIM's soil conductivity is in [m2 MPa-1 h-1]
+  real(r8), PARAMETER :: ats_cond2ecosim=1.0e6_r8*3600._r8
+  real(r8), PARAMETER :: cv_ice=2.0974e-3_r8   !ice heat capacity of the ATS energy model, 37.7841 J mol-1 K-1 per 18.015 g mol-1 [MJ kg-1 K-1]
+  real(r8) :: evap_sat_floor  !top-cell liquid saturation below which soil evaporation stops [-]
   real(r8) :: Qinfl2MicPM(JY,JX)
   real(r8) :: Hinfl2SoilM(JY,JX)
   real(r8) :: VLWat_test(JZ,JY,JX)
@@ -247,20 +257,30 @@ implicit none
       CumDepz2LayBottom_vr(L,NY,NX) = a_CumDepz2LayBottom_vr(L,NY)
       !Convert Bulk Density from ATS (kg m^-3) to EcoSIM (Mg m^-3)
       !SoilBulkDensity_vr(L,NY,NX)  = a_BKDSI(L,NY)/1.0e3_r8
-      SoilBulkDensity_vr = a_RDENS(L,NY)*(1.0_r8-a_PORO(L,NY))/1.0e3_r8
+      SoilBulkDensity_vr(L,NY,NX)  = a_RDENS(L,NY)*(1.0_r8-a_PORO(L,NY))/1.0e3_r8
       CSoilOrgM_vr(ielmc,L,NY,NX)  = a_CORGC(L,NY)
       CSoilOrgM_vr(ielmn,L,NY,NX)  = a_CORGN(L,NY)
       CSoilOrgM_vr(ielmp,L,NY,NX)  = a_CORGP(L,NY)
       !Convert ATS units (mols) to EcoSIM units (mH2O)
       VLWatMicP1_vr(L,NY,NX)       = a_WC(L,NY)/a_LDENS(L,NY)     !m3 of the cell, as VGeomLayer_vr below
 
-      VLiceMicP1_vr(L,NY,NX)       = 0.0
+      !Ice from the ATS ice saturation (fraction of the pore volume). EcoSIM's VLiceMicP is the ice
+      !volume [m3]; SurfPhysMod rebuilds the air volume, the pore fractions, the ground albedo and the
+      !heat capacity from VLiceMicP_vr. The air volume is set here too, for what reads it before that.
+      VLiceMicP_vr(L,NY,NX)        = a_ISAT(L,NY)*a_PORO(L,NY)*a_Volume(L,NY)
+      VLiceMicP1_vr(L,NY,NX)       = VLiceMicP_vr(L,NY,NX)
+      VLairMicP1_vr(L,NY,NX)       = AZMAX1(a_PORO(L,NY)*a_Volume(L,NY)-VLWatMicP1_vr(L,NY,NX)-VLiceMicP1_vr(L,NY,NX))
       TKSoil1_vr(L,NY,NX)          = a_TEMP(L,NY)
       TKS_vr(L,NY,NX)              = a_TEMP(L,NY)
+      !Water vapor diffusivity in the soil air [m2 h-1]. The standalone model sets this every hour in
+      !Prep4PlantMicrobeUptake; the coupled advance does not call that, so it stayed 0. A zero closes the
+      !snow-to-soil vapor flux (SnowPhysMod, VapCond2) and forces the litter-to-soil fallback conductance.
+      WVapDifusvitySoil_vr(L,NY,NX) = WGSG*TEFGASDIF(TKS_vr(L,NY,NX))
       !VHeatCapacity1_vr(L,NY,NX)   = heat_capacity  ! constant scalar from plist [MJ mol-1 K-1], mismatched units
-      ! Volumetric heat capacity [MJ m-3 K-1]: liquid + rock contributions
-      ! cv_liq  = 7.53e-5 MJ mol-1 K-1 (water); cv_rock = 8.0e-4 MJ kg-1 K-1 (mineral soil)
+      ! Volumetric heat capacity [MJ m-3 K-1]: liquid + ice + rock contributions
+      ! cv_liq  = 7.53e-5 MJ mol-1 K-1 (water); cv_ice = 2.0974e-3 MJ kg-1 K-1; cv_rock = 8.0e-4 MJ kg-1 K-1 (mineral soil)
       VHeatCapacity1_vr(L,NY,NX)   = a_PORO(L,NY) * a_LSAT(L,NY) * a_LDENS(L,NY) * 7.53e-5_r8 &
+                                    + a_PORO(L,NY) * a_ISAT(L,NY) * a_IDENS(L,NY) * cv_ice &
                                     + (1._r8 - a_PORO(L,NY)) * a_RDENS(L,NY) * 8.0e-4_r8
       SoilFracAsMicP_vr(L,NY,NX)   = 1.0 !This is percentage of Soil void that is micropores (100% for now)
       !Convert Matric Pressure from ATS [Pa] to EcoSIM [MPa]
@@ -268,7 +288,6 @@ implicit none
       ElvAdjstedSoilH2OPSIMPa_vr(L,NY,NX) = PSISM1_vr(L,NY,NX) !needed for root uptake
       POROS_vr(L,NY,NX)            = a_PORO(L,NY)
       !AREA3(L,NY,NX)              = a_AREA3(L,NY)
-      VLTSoiPore = VLSoilMicP_vr(L,NY,NX)
 
       !Additional parameters for phenology
       !VLSoilPoreMicP_vr(L,NY,NX) = SoilFracAsMicP_vr(L,NY,NX) !total soil volume (associated with micropores) in layer L, which is soil volume when no macropore is considered
@@ -277,19 +296,31 @@ implicit none
       VLWatMicP_vr(L,NY,NX) = VLWatMicP1_vr(L,NY,NX) !soil moisture
       !HYCDMicP4RootUptake_vr(L,NY,NX) = PSISM1_vr(L,NY,NX)!soil hydraulic conductivity for water uptake
 
-      !Hydraulic conductivity is hard-coded for now this will be fixed pending a decision on how best to
-      ! get it out of the ATS WRM model
-      HYCDMicP4RootUptake_vr(L,NY,NX) = 0.000571
+      !Soil hydraulic conductivity for root water uptake from the ATS water retention model:
+      !k_rel * k / mu with ATS's relative permeability, permeability (mean of horizontal and vertical)
+      !and liquid viscosity. A cell with no relative permeability has no conductivity, so it is not
+      !counted as rooted (UptakesMod).
+      if(a_VISC(L,NY).GT.0._r8)then
+        HYCDMicP4RootUptake_vr(L,NY,NX) = a_RELPERM(L,NY)*a_PERM(L,NY)/a_VISC(L,NY)*ats_cond2ecosim
+      else
+        HYCDMicP4RootUptake_vr(L,NY,NX) = 0._r8
+      endif
       THETW_vr(L,NY,NX) = a_LSAT(L,NY) !relative Saturation of soil micropores in layerL
 
       !Parameters needed for water balance after phenology is added:
       !Do I need to compute VGeom or is it already there
-      FracSoiAsMicP_vr(L,NY,NX)  = POROS_vr(L,NY,NX)*SoilFracAsMicP_vr(L,NY,NX)
+      !Volume basis as in the native model (readimod): FracSoiAsMicP is the fraction of the cell that is
+      !micropore soil (not rock or macropore), so VLSoilPoreMicP = VLSoilMicP is the whole cell and the pore
+      !volume VLMicP is porosity times it. The porosity must not be applied here as well: it would make
+      !VLSoilMicP = phi*V, so water/VLSoilMicP is a saturation rather than a volumetric content, VLMicP =
+      !phi^2*V (air volume clipped to zero above saturation phi), and the soil mass phi too small
+      FracSoiAsMicP_vr(L,NY,NX)  = SoilFracAsMicP_vr(L,NY,NX)
       VGeomLayer_vr(L,NY,NX)     = AREA_3D(3,L,NY,NX)*DLYR_3D(3,L,NY,NX)
       VLSoilPoreMicP_vr(L,NY,NX) = VGeomLayer_vr(L,NY,NX)*FracSoiAsMicP_vr(L,NY,NX)
       VLSoilMicP_vr(L,NY,NX)=VLSoilPoreMicP_vr(L,NY,NX)
       VLMicP_vr(L,NY,NX)    = POROS_vr(L,NY,NX)*VLSoilPoreMicP_vr(L,NY,NX)
       VLSoilMicPMass_vr(L,NY,NX) = SoilBulkDensity_vr(L,NY,NX)*VLSoilPoreMicP_vr(L,NY,NX)
+      VLTSoiPore = VLSoilMicP_vr(L,NY,NX)
 
       WiltPoint_vr(L,NY,NX) = 0.25_r8
       FieldCapacity_vr(L,NY,NX) = 0.5_r8
@@ -304,9 +335,11 @@ implicit none
       LOGPSIMXD_col(NY,NX)          = LOGPSIFLD_col(NY,NX)-LOGPSIAtSat(NY,NX)
 
       !Top layer water volume:
-      !Only the top-cell water above evap_sat_floor can evaporate within the
-      !hour, so the hourly sink sent to ATS cannot dry the cell into the steep,
+      !Only the top-cell water above evap_sat_floor (the residual saturation of
+      !the ATS retention curve plus a margin) can evaporate within the hour, so
+      !the hourly sink sent to ATS cannot dry the cell into the steep,
       !near-residual end of its retention curve
+      evap_sat_floor = a_SRES(NU_col(NY,NX),NY)+evap_sat_margin
       TopLayWatVol_col(NY,NX) = VLWatMicP1_vr(NU_col(NY,NX),NY,NX) &
         *AZMAX1(1._r8-evap_sat_floor/AMAX1(a_LSAT(NU_col(NY,NX),NY),1.e-6_r8))
 

@@ -53,7 +53,12 @@ Module SharedDataMod
   real(r8), allocatable :: a_WC(:,:)      !Soil water content
   real(r8), allocatable :: a_WC_rev(:,:)  !Soil water content testing
   real(r8), allocatable :: a_LSAT(:,:)    !liquid saturation
-  real(r8), allocatable :: a_RELPERM(:,:) !relative_permeability
+  real(r8), allocatable :: a_RELPERM(:,:) !relative permeability of the ATS water retention model [-]
+  real(r8), allocatable :: a_PERM(:,:)    !intrinsic permeability, mean of horizontal and vertical [m2]
+  real(r8), allocatable :: a_VISC(:,:)    !liquid viscosity [Pa s]
+  real(r8), allocatable :: a_SRES(:,:)    !residual liquid saturation of the ATS water retention model [-]
+  real(r8), allocatable :: a_ISAT(:,:)    !ice saturation, fraction of the pore volume [-]
+  real(r8), allocatable :: a_IDENS(:,:)   !ice mass density [kg m-3]
   real(r8), allocatable :: a_HCOND(:,:)   !hydraulic conductivity
   real(r8), allocatable :: a_TEMP(:,:)    !temperature
   real(r8), allocatable :: a_TEMP_pad(:,:)    !temperature
