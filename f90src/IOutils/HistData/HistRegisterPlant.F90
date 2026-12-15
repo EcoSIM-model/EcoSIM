@@ -377,7 +377,7 @@ contains
 
   data1d_ptr => this%h1D_SURF_LITRf_C_FLX_ptc(beg_ptc:end_ptc)
   call hist_addfld1d(fname='SURF_LITRf_C_FLX_pft',units='gC/m2',avgflag='I',&
-    long_name='Cumulative plant LitrFall C to the soil surface',ptr_patch=data1d_ptr,default='inactive')
+    long_name='Cumulative plant LitrFall C to the soil surface',ptr_patch=data1d_ptr)
 
   data1d_ptr => this%h1D_AUTO_RESP_FLX_ptc(beg_ptc:end_ptc)
   call hist_addfld1d(fname='AUTO_RESP_pft',units='gC/m2/hr',avgflag='A',&
@@ -398,6 +398,11 @@ contains
   data1d_ptr => this%h1D_STANDING_DEAD_C_ptc(beg_ptc:end_ptc)
   call hist_addfld1d(fname='STANDING_DEAD_C_pft',units='gC/m2',avgflag='A',&
     long_name='pft Standing dead C',ptr_patch=data1d_ptr,default='inactive')
+
+  data1d_ptr => this%h1D_FloralDevProgress_ptc(beg_ptc:end_ptc)
+  call hist_addfld1d(fname='FloralDevProgress_pft',units='1',avgflag='I', &
+    long_name='Annual crop main branch accumulated floral induction divided by node requirement', &
+    ptr_patch=data1d_ptr,default='inactive')
 
   data1d_ptr => this%h1D_MainBranchNodeNumber_ptc(beg_ptc:end_ptc)
   call hist_addfld1d(fname='MainBranchNodeNumber_pft',units='-',avgflag='I',&

@@ -3,6 +3,7 @@ module RestartMod
 ! Description:
 ! code to write restart/check point files
 ! code to read/write restart files
+  use ElmIDMod, only: iplt_annual, iphenotyp_evgreen, iphotop_neutral, ipltcal_InitFloral, iTrue
   use data_kind_mod     , only : r8 => DAT_KIND_R8
   use data_const_mod    , only : spval => DAT_CONST_SPVAL, ispval => DAT_CONST_ISPVAL  
   use EcoSIMConfig      , only : jcplx=> jcplxc, NumMicbAFunGrupsPerCmplx, NumMicbHFunGrupsPerCmplx,nlbiomcp=>NumLiveMicrbCompts
@@ -13,6 +14,8 @@ module RestartMod
   use TracerIDMod       , only : trc_confs
   use EcoSIMCtrlMod     , only : etimer,do_budgets,plant_model,ldo_sp_mode,ldo_radiation_test,ATS_cpl_mode, &
     use_ecosys_drainage,DefaultSoilHydraulicScheme
+  use PhysPars, only: soil_bet_c,litter_bet_c
+  use BETResistanceMod, only: SoilBETCutoffFCFraction,LitterBETCutoffFCFraction
   use SoilHydraulicSchemeMod, only: GetSoilHydraulicSchemeName,GetSoilHydraulicSchemeRevision
   use ecosim_log_mod   , only : errMsg => shr_log_errMsg
   use abortutils        , only : endrun,destroy,iulog
@@ -139,6 +142,9 @@ implicit none
   integer :: senesc_varid
   type(var_desc_t) :: senesc_vardesc
   logical :: has_senesc_snapshot
+  integer :: floral_varid
+  type(var_desc_t) :: floral_vardesc
+  logical :: has_floral_nodes
   integer :: np0_varid
   type(var_desc_t) :: np0_vardesc
   logical :: has_np0
@@ -2313,7 +2319,7 @@ implicit none
   if(flag=='read')then
     dat2pr => datip_2d(1:npfts,1:MaxNumBranches)
     call restartvar(ncid, flag, varname='KVSTG', dim1name='pft',dim2name='nbranches',&
-     long_name='leaf growth stage counter', units='none', &
+     long_name='highest retained absolute node in current cycle', units='none', &
      interpinic_flag='skip', data=dat2pr, missing_value=ispval, fill_value=ispval)
     call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,KHiestGroLeafNode_brch,datip_2d,NumActivePlants=restart_num_plants,&
       IsPlantActive_pft=restart_active_pft)
@@ -2323,7 +2329,7 @@ implicit none
       IsPlantActive_pft=restart_active_pft)
     dat2pr => datip_2d(1:npfts,1:MaxNumBranches)
     call restartvar(ncid, flag, varname='KVSTG', dim1name='pft',dim2name='nbranches',&
-     long_name='leaf growth stage counter', units='none', &
+     long_name='highest retained absolute node in current cycle', units='none', &
      interpinic_flag='skip', data=dat2pr, missing_value=ispval, fill_value=ispval)
   endif  
 
@@ -5087,6 +5093,52 @@ implicit none
       interpinic_flag='skip', data=datpr3, missing_value=spval, fill_value=spval) 
     endif  
   endif
+  ! Read after physical nodes and calendar state so legacy node-only history can be recovered.
+  if(flag=='read')then
+    call ncd_inqvid(ncid,'FloralDevNodes_brch',floral_varid,floral_vardesc,readvar=has_floral_nodes)
+    if(has_floral_nodes)then
+      datpr2 => datrp_2d(1:npfts,1:MaxNumBranches)
+      call restartvar(ncid,flag,varname='FloralDevNodes_brch',dim1name='pft',dim2name='nbranches', &
+        long_name='accumulated annual crop floral development',units='node equivalents', &
+        interpinic_flag='skip',data=datpr2,missing_value=spval,fill_value=spval)
+      call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,FloralDevNodes_brch,datrp_2d, &
+        NumActivePlants=restart_num_plants,IsPlantActive_pft=restart_active_pft)
+    else
+      FloralDevNodes_brch=0._r8
+      DO NX=NHW,NHE
+        DO NY=NVN,NVS
+          DO NZ=1,NP0_col(NY,NX)
+            if(iPlantPhenolPattern_pft(NZ,NY,NX)/=iplt_annual .or. &
+              iPlantPhenolType_pft(NZ,NY,NX)/=iphenotyp_evgreen)cycle
+            DO NB=1,MaxNumBranches
+              if(isPlantBranchAlive_brch(NB,NZ,NY,NX)/=iTrue)cycle
+              if(PlantPopuLive_pft(NZ,NY,NX)<=0._r8)cycle
+              if(iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ,NY,NX)/=0)then
+                FloralDevNodes_brch(NB,NZ,NY,NX)=MAX(0._r8,MatureGroup_brch(NB,NZ,NY,NX))
+                cycle
+              endif
+              if(FloralPhotoSens_pft(NZ,NY,NX)>0._r8 .and. &
+                iPlantPhotoperiodType_pft(NZ,NY,NX)/=iphotop_neutral .and. &
+                ShootNodeNum_brch(NB,NZ,NY,NX)>ShootNodeNumAtInitFloral_brch(NB,NZ,NY,NX))then
+                write(iulog,*) 'Cannot recover photoperiod induction history for branch/PFT=',NB,NZ
+                call endrun('Restart lacks FloralDevNodes_brch for a developing photoperiod-sensitive annual crop')
+              endif
+              FloralDevNodes_brch(NB,NZ,NY,NX)=MAX(0._r8, &
+                ShootNodeNum_brch(NB,NZ,NY,NX)-ShootNodeNumAtInitFloral_brch(NB,NZ,NY,NX))
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      write(iulog,*) 'Legacy restart: recovered node-only annual floral history; sensitive history is not inferred.'
+    endif
+  else
+    if(flag=='write')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,FloralDevNodes_brch,datrp_2d, &
+      NumActivePlants=restart_num_plants,IsPlantActive_pft=restart_active_pft)
+    datpr2 => datrp_2d(1:npfts,1:MaxNumBranches)
+    call restartvar(ncid,flag,varname='FloralDevNodes_brch',dim1name='pft',dim2name='nbranches', &
+      long_name='accumulated annual crop floral development',units='node equivalents', &
+      interpinic_flag='skip',data=datpr2,missing_value=spval,fill_value=spval)
+  endif
   call destroy(datrp_2d)
   call destroy(datrp_3d)
   call destroy(datrp_4d)  
@@ -5315,7 +5367,7 @@ implicit none
   ! Write scheme identity/revision and separate drainage policy as global attributes.
   ! Validate them before restoring caches. Attribute-free legacy files are EcoSIM;
   ! cross-scheme or cross-policy cache migration is not performed implicitly.
-  use netcdf, only: nf90_global,nf90_noerr,nf90_enotatt,nf90_char,nf90_int, &
+  use netcdf, only: nf90_global,nf90_noerr,nf90_enotatt,nf90_char,nf90_int,nf90_double, &
     nf90_inquire_attribute,nf90_get_att
   implicit none
   type(file_desc_t), intent(inout) :: ncid ! opened checkpoint descriptor [-]
@@ -5333,6 +5385,13 @@ implicit none
       call check_ret(ncd_putatt(ncid,nf90_global,'soil_hydraulic_scheme',trim(selected_name)),subname)
       call check_ret(ncd_putatt(ncid,nf90_global,'soil_hydraulic_scheme_revision',selected_revision),subname)
       call check_ret(ncd_putatt(ncid,nf90_global,'soil_hydraulic_ecosys_drainage',merge(1,0,use_ecosys_drainage)),subname)
+      ! Resistance coefficients are reconstructed from restored native anchors;
+      ! record their configured priors for provenance, not as prognostic state.
+      call check_ret(ncd_putatt(ncid,nf90_global,'surface_resistance_retention','cubic_bet_v1'),subname)
+      call check_ret(ncd_putatt(ncid,nf90_global,'soil_bet_c',soil_bet_c,nf90_double),subname)
+      call check_ret(ncd_putatt(ncid,nf90_global,'litter_bet_c',litter_bet_c,nf90_double),subname)
+      call check_ret(ncd_putatt(ncid,nf90_global,'soil_bet_cutoff_fc_fraction',SoilBETCutoffFCFraction,nf90_double),subname)
+      call check_ret(ncd_putatt(ncid,nf90_global,'litter_bet_cutoff_fc_fraction',LitterBETCutoffFCFraction,nf90_double),subname)
     elseif(flag=='read')then
       status=nf90_inquire_attribute(handle,nf90_global,'soil_hydraulic_scheme')
       has_name=status==nf90_noerr
@@ -5640,6 +5699,36 @@ implicit none
   end subroutine restartnc_soil_caches
 
 !------------------------------------------------------------------------------------------
+  subroutine restart_col_optional(ncid,flag,name,values,long_name,units,found)
+  ! Description:
+  ! Read or write one column field; on read, report whether the checkpoint has it
+  ! so legacy files can fall back without failing.
+  implicit none
+  type(file_desc_t), intent(inout) :: ncid           !restart file handle
+  character(len=*), intent(in) :: flag,name,long_name,units  !read/write flag, variable name, metadata
+  real(r8), intent(inout) :: values(:,:)              !column field, (NY,NX)
+  logical, intent(out) :: found                        !true when present in the file (always true on write)
+  character(len=*), parameter :: subname='restart_col_optional'
+  real(r8), target :: buffer(bounds%begc:bounds%endc)
+  real(r8), pointer :: data(:)
+  type(var_desc_t) :: vardesc
+  integer :: varid
+
+  associate(NHW => bounds%NHW, NHE => bounds%NHE, NVN => bounds%NVN, NVS => bounds%NVS)
+  call PrintInfo('beg '//subname)
+  found=.true.
+  if(flag=='read')call ncd_inqvid(ncid,name,varid,vardesc,readvar=found)
+  if(found)then
+    if(flag=='write')call cpcol(flag,NHW,NHE,NVN,NVS,values,buffer)
+    data=>buffer
+    call restartvar(ncid,flag,varname=name,dim1name='column',long_name=long_name,units=units, &
+      interpinic_flag='skip',data=data,missing_value=spval,fill_value=spval)
+    if(flag=='read')call cpcol(flag,NHW,NHE,NVN,NVS,values,buffer)
+  endif
+  call PrintInfo('end '//subname)
+  end associate
+  end subroutine restart_col_optional
+!------------------------------------------------------------------------------------------
   subroutine restart_soil_profile_cache(ncid,flag,name,values,long_name,units,complete,dimension_name)
   implicit none
   type(file_desc_t), intent(inout) :: ncid
@@ -5741,6 +5830,7 @@ implicit none
 !
 
   implicit none
+  logical :: found_cac   !optional restart field present, [-]
   character(len=*) , intent(in) :: flag
   type(file_desc_t), intent(inout) :: ncid ! netcdf id
   integer :: NHW,NHE,NVN,NVS
@@ -5760,6 +5850,9 @@ implicit none
   integer :: ncols, npfts  
   integer :: litter_band_varid
   type(var_desc_t) :: litter_band_vardesc
+  integer :: mineral_capacity_varid
+  type(var_desc_t) :: mineral_capacity_vardesc
+  logical :: has_mineral_capacity
   logical :: has_litter_band_demand
   integer :: gas_residual_varid
   type(Var_desc_t) :: gas_residual_vardesc
@@ -7381,6 +7474,13 @@ implicit none
        fill_value=spval)      
   endif
 
+  !previous-hour ground part of the canopy-air exchange; legacy checkpoints fall
+  !back to the whole store, as the reference code used it
+  call restart_col_optional(ncid,flag,'TSHXGrnd_col',TSHXGrnd_col,'ground sensible heat flux x boundary layer resistance','MJ m-1',found_cac)
+  if(flag=='read'.and..not.found_cac)TSHXGrnd_col=Air_Heat_Sens_store_col
+  call restart_col_optional(ncid,flag,'TLEXGrnd_col',TLEXGrnd_col,'ground latent heat flux x boundary layer resistance','MJ m-1',found_cac)
+  if(flag=='read'.and..not.found_cac)TLEXGrnd_col=Air_Heat_Latent_store_col
+
   ! Preserve the climatological temperature used for atmospheric gas densities.
   ! Legacy checkpoints predate this field; recover the same site-input mean
   ! used by STARTS instead of retaining an uninitialized Kelvin temperature.
@@ -8404,6 +8504,29 @@ implicit none
        interpinic_flag='skip', data=datpr2, missing_value=spval, &
        fill_value=spval)  
   endif  
+
+  ! Preserve the noncombustible part of the accepted solid capacity. It must
+  ! follow relayering/tillage and survive restart independently of current SOM.
+  if(flag=='read')then
+    call ncd_inqvid(ncid,'VHeatCapMineralSoil_vr',mineral_capacity_varid,mineral_capacity_vardesc,&
+      readvar=has_mineral_capacity)
+    if(has_mineral_capacity)then
+      datpr2 => datrc_2d(1:ncols,1:JZ)
+      call restartvar(ncid,flag,varname='VHeatCapMineralSoil_vr',dim1name='column',dim2name='levsoi',&
+        long_name='Layer mineral solid heat capacity',units='MJ K-1',interpinic_flag='skip',&
+        data=datpr2,missing_value=spval,fill_value=spval)
+      call cpcol(flag,NHW,NHE,NVN,NVS,VHeatCapMineralSoil_vr,datrc_2d)
+    else
+      write(iulog,*)'Legacy restart lacks VHeatCapMineralSoil_vr; retaining grid-initialized mineral capacity. ',&
+        'Past mineral relayering/mixing cannot be reconstructed exactly.'
+    endif
+  else
+    if(flag=='write')call cpcol(flag,NHW,NHE,NVN,NVS,VHeatCapMineralSoil_vr,datrc_2d)
+    datpr2 => datrc_2d(1:ncols,1:JZ)
+    call restartvar(ncid,flag,varname='VHeatCapMineralSoil_vr',dim1name='column',dim2name='levsoi',&
+      long_name='Layer mineral solid heat capacity',units='MJ K-1',interpinic_flag='skip',&
+      data=datpr2,missing_value=spval,fill_value=spval)
+  endif
 
   if(flag=='read')then
     datpr3 => datrc_3d(1:ncols,1:trc_confs%NGasTracers,1:JZ)    

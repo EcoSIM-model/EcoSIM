@@ -5,6 +5,8 @@ module SoilPhysParaMod
   use SoilHydraulicModelMod, only: SoilHydraulicModel,SoilHydraulicParameters
   use SoilHydraulicSchemeMod, only: GetSoilHydraulicModel,GetSoilHydraulicParameters
   use EcoSIMSoilHydraulicMod, only: EcoSIMSoilHydraulicModel
+  use LitterHydraulicMod, only: LitterHydraulicParameters,GetLitterHydraulicParameters, &
+    LitterMatricPotential,LitterDryContent
   use data_kind_mod,    only: r8 => DAT_KIND_R8
   use EcoSiMParDataMod, only: micpar
   use DebugToolMod,     only: PrintInfo,DebugPrint
@@ -38,7 +40,7 @@ implicit none
   public :: ComputePSIPond
   public :: getMoistK
   public :: IsPondLayer
-
+  public :: moisture_factor
   contains
 !------------------------------------------------------------------------------------------
   subroutine CalcSoilWatPotential(NY,NX,N1,N2,N3,PSISoilMatric,THETA1S)
@@ -281,8 +283,8 @@ implicit none
 
   subroutine ComputePsiMCM(N6,N5,N4,THETWL,PSISM1)
   ! Description:
-  ! Dispatch ordinary-soil pressure to the selected scheme. Litter and pond-table
-  ! calls retain the current curve; ambient pond/ice pressure uses ComputePSIPond.
+  ! Dispatch ordinary soil to its selected scheme and litter to LitterHydraulicMod.
+  ! Pond tables retain the original curve; ambient pond/ice uses ComputePSIPond.
   implicit none
   integer, intent(in) :: N6,N5,N4
   real(r8), intent(inout) :: THETWL  !liquid content [m3 m-3 soil]; set to porosity near saturation
@@ -292,14 +294,21 @@ implicit none
   type(SoilHydraulicParameters) :: parameters
   class(SoilHydraulicModel), pointer :: model
   type(EcoSIMSoilHydraulicModel) :: surface_model
+  type(LitterHydraulicParameters) :: litter_parameters
 
   call PrintInfo('beg '//subname)
-  parameters=GetSoilHydraulicParameters(N6,N5,N4,DTHETW)
-  IF(N6.EQ.0 .OR. SoilBulkDensity_vr(N6,N5,N4).LE.ZERO)THEN
-    PSISM1=surface_model%matric_potential(parameters,THETWL)
+  IF(N6.EQ.0)THEN
+    litter_parameters=GetLitterHydraulicParameters(N5,N4)
+    PSISM1=LitterMatricPotential(litter_parameters,THETWL)
+    THETWL=MIN(THETWL,litter_parameters%holding_fraction)
   ELSE
-    model=>GetSoilHydraulicModel()
-    PSISM1=model%matric_potential(parameters,THETWL)
+    parameters=GetSoilHydraulicParameters(N6,N5,N4,DTHETW)
+    IF(SoilBulkDensity_vr(N6,N5,N4).LE.ZERO)THEN
+      PSISM1=surface_model%matric_potential(parameters,THETWL)
+    ELSE
+      model=>GetSoilHydraulicModel()
+      PSISM1=model%matric_potential(parameters,THETWL)
+    ENDIF
   ENDIF
   call PrintInfo('end '//subname)
   END subroutine ComputePsiMCM
@@ -317,13 +326,12 @@ implicit none
 
   type(SoilHydraulicParameters) :: parameters
   class(SoilHydraulicModel), pointer :: model
-  type(EcoSIMSoilHydraulicModel) :: litter_model
 
   call PrintInfo('beg '//subname)
-  parameters=GetSoilHydraulicParameters(L,NY,NX,DTHETW)
   IF(L.EQ.0)THEN
-    WaterContent=litter_model%dry_content(parameters)
+    WaterContent=LitterDryContent(GetLitterHydraulicParameters(NY,NX))
   ELSE
+    parameters=GetSoilHydraulicParameters(L,NY,NX,DTHETW)
     model=>GetSoilHydraulicModel()
     WaterContent=model%dry_content(parameters)
   ENDIF
@@ -358,6 +366,25 @@ implicit none
 
   K=MAX(1,MIN(100,101-INT(100.0_r8*thetawl/pores)))
   end function getMoistK
+!------------------------------------------------------------------------------------------
+  pure function moisture_factor(thetawl,pores,NY,NX)result(f)
+  ! Description:
+  ! Return a resistance-only liquid-supply factor using this column's DMeff.
+  ! Preserve the user-specified wet-tail cutoff; DMeff=0 gives exactly one.
+  ! This mapping changes no water inventory or physical air-filled porosity.
+  real(r8), intent(in) :: thetawl ! liquid content [m3 water m-3 micropore soil]
+  real(r8), intent(in) :: pores   ! porosity on the same micropore-soil basis [m3 m-3]
+  integer, intent(in) :: NY,NX    ! row and column indices [-]
+  real(r8) :: f                  ! effective/actual liquid content, bounded [0,1]
+  real(r8) :: S                  ! physical liquid saturation, bounded [0,1]
+  S=MAX(0._r8,MIN(safe_adb(thetawl,pores),1._r8))
+  !only apply the correction to wet tail
+  if(S>0.6_r8)then
+    f=AZMAX1(1._r8-DMeff_col(NY,NX)*S*(1._r8-S))
+  else
+    f= 1._r8
+  endif
+  end function moisture_factor
 
 !------------------------------------------------------------------------------------------
   pure function IsPondLayer(bulkDS)result(ans)

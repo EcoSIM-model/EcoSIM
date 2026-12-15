@@ -154,6 +154,8 @@ module HistDataType
   real(r8),pointer   :: h1D_trcg_NH3_cumerr_col(:)
   real(r8),pointer   :: h1D_trcg_H2_cumerr_col(:)
   real(r8),pointer   :: h1D_ECO_RADSW_col(:)
+  real(r8),pointer   :: h1D_ECO_SWOUT_col(:)   !shortwave reflected by the ecosystem, [W m-2]
+  real(r8),pointer   :: h1D_ECO_LWOUT_col(:)   !longwave leaving the ecosystem, [W m-2]
   real(r8),pointer   :: h1d_CAN_NEE_col(:)
   real(r8),pointer   :: h1D_N2O_LITR_col(:)     
   real(r8),pointer   :: h1D_NH3_LITR_col(:)     
@@ -167,6 +169,12 @@ module HistDataType
   real(r8),pointer   :: h1D_PREC_col(:)   
   real(r8),pointer   :: h1D_LWSky_col(:)
   real(r8),pointer   :: h1D_SOIL_RN_col(:)      
+  real(r8),pointer   :: h1D_RAeroSoil_col(:)   ! air-side resistance [s m-1]
+  real(r8),pointer   :: h1D_RAeroLitter_col(:) ! air-side resistance [s m-1]
+  real(r8),pointer   :: h1D_RAeroSnow_col(:)   ! air-side resistance [s m-1]
+  real(r8),pointer   :: h1D_RSoilEvap_col(:)   ! internal resistance [s m-1]
+  real(r8),pointer   :: h1D_RLitterEvap_col(:) ! internal resistance [s m-1]
+  real(r8),pointer   :: h1D_QSUBLIM_col(:) ! gross snow/litter/soil sublimation [mm H2O hr-1], positive to air
   real(r8),pointer   :: h1D_SOIL_LE_col(:)      
   real(r8),pointer   :: h1D_SOIL_H_col(:)       
   real(r8),pointer   :: h1D_SOIL_G_col(:)       
@@ -204,7 +212,11 @@ module HistDataType
   real(r8),pointer   :: h1D_Ar_soilMass_col(:)
   real(r8),pointer   :: h1D_O2_SEMIS_FLX_col(:)  
   real(r8),pointer   :: h1D_CO2_LITR_col(:)      
-  real(r8),pointer   :: h1D_EVAPG_col(:)         
+  real(r8),pointer   :: h1D_EVAPG_col(:)
+  real(r8),pointer   :: h1D_EVAPSoil_col(:) !net soil-surface vapor exchange, positive inward [mm H2O/hr]
+  real(r8),pointer   :: h1D_EVAPLitr_col(:) !net litter-surface vapor exchange, positive inward [mm H2O/hr]
+  real(r8),pointer   :: h1D_EVAPSnow_col(:) !net snow-surface vapor exchange, positive inward [mm H2O/hr]
+  real(r8),pointer   :: h1D_PotEvapGrnd_col(:)  !potential net ground vapor flux, positive inward [mm H2O/hr]
   real(r8),pointer   :: h1D_CANET_col(:)         
   real(r8),pointer   :: h1D_CanopyEvap_col(:)
   real(r8),pointer   :: h1D_RUNOFF_FLX_col(:)    
@@ -366,6 +378,7 @@ module HistDataType
   real(r8),pointer   :: h1D_RootAct1stC_ptc(:)
   real(r8),pointer   :: h1D_PLANT_BALANCE_C_ptc(:) 
   real(r8),pointer   :: h1D_MainBranchNodeNumber_ptc(:)
+  real(r8),pointer :: h1D_FloralDevProgress_ptc(:) !main-branch induction / requirement, [-]
   real(r8),pointer   :: h1D_ShootNodeNumber_ptc(:)
   real(r8),pointer   :: h1D_STANDING_DEAD_C_ptc(:) 
   real(r8),pointer   :: h1D_FIREp_CO2_FLX_ptc(:)   

@@ -241,9 +241,14 @@ module RedistMod
   Eco_Heat_Sens_col(NY,NX)     = Eco_Heat_Sens_col(NY,NX)+HeatSensAir2Surf_col(NY,NX)
   Eco_Heat_GrndSurf_col(NY,NX) = Eco_Heat_GrndSurf_col(NY,NX)-(HeatNet2Surf_col(NY,NX)-HeatSensVapAir2Surf_col(NY,NX))
 
+  !keep the ground part separately for same-hour canopy-air coupling in watsub
+  TLEXGrnd_col(NY,NX) = 0._r8
+  TSHXGrnd_col(NY,NX) = 0._r8
   if(.not.CanopyFreeSurface(NY,NX))then
     Air_Heat_Latent_store_col(NY,NX) = Air_Heat_Latent_store_col(NY,NX)+HeatEvapAir2Surf_col(NY,NX)*RawTAtm2CanopySinkZ_col(NY,NX)
     Air_Heat_Sens_store_col(NY,NX)   = Air_Heat_Sens_store_col(NY,NX)+HeatSensAir2Surf_col(NY,NX)*RawTAtm2CanopySinkZ_col(NY,NX)
+    TLEXGrnd_col(NY,NX) = HeatEvapAir2Surf_col(NY,NX)*RawTAtm2CanopySinkZ_col(NY,NX)
+    TSHXGrnd_col(NY,NX) = HeatSensAir2Surf_col(NY,NX)*RawTAtm2CanopySinkZ_col(NY,NX)
   endif
 
   Eco_NEE_col(NY,NX)               = Canopy_NEE_col(NY,NX)+SurfGasEmiss_all_flx_col(idg_CO2,NY,NX)
@@ -1372,35 +1377,39 @@ module RedistMod
   integer :: L
   real(r8) :: OldLitter(NumPlantChemElms),OldHumus(NumPlantChemElms)
   real(r8) :: Microbes(NumPlantChemElms),Humus(NumPlantChemElms)
+  character(len=*), parameter :: subname='RefreshOrganicMatterSummaries'
 
-  OldLitter=tLitrOM_col(:,NY,NX)
-  OldHumus=tHumOM_col(:,NY,NX)
-  tSoilOrgM_col(:,NY,NX)=0._r8
-  tLitrOM_col(:,NY,NX)=0._r8
-  tHumOM_col(:,NY,NX)=0._r8
-  tMicBiome_col(:,NY,NX)=0._r8
-  SoilOrgM_vr(:,:,NY,NX)=0._r8
-  litrOM_vr(:,:,NY,NX)=0._r8
-  OMLitrC_vr(:,NY,NX)=0._r8
+  call PrintInfo('beg '//subname)
+  OldLitter              = tLitrOM_col(:,NY,NX)
+  OldHumus               = tHumOM_col(:,NY,NX)
+  tSoilOrgM_col(:,NY,NX) = 0._r8
+  tLitrOM_col(:,NY,NX)   = 0._r8
+  tHumOM_col(:,NY,NX)    = 0._r8
+  tMicBiome_col(:,NY,NX) = 0._r8
+  SoilOrgM_vr(:,:,NY,NX) = 0._r8
+  litrOM_vr(:,:,NY,NX)   = 0._r8
+  OMLitrC_vr(:,NY,NX)    = 0._r8
 
   do L=0,NL_col(NY,NX)
     if(L>0 .and. L<NU_col(NY,NX))cycle
-    call sumORGMLayL(L,NY,NX,SoilOrgM_vr(:,L,NY,NX), &
-      info='RefreshOrganicMatterSummaries',clip_small_pools=.false.)
+    call sumORGMLayL(L,NY,NX,SoilOrgM_vr(:,L,NY,NX),info=subname,clip_small_pools=.false.)
     call sumLitrOMLayL(L,NY,NX,litrOM_vr(:,L,NY,NX))
     OMLitrC_vr(L,NY,NX)=litrOM_vr(ielmc,L,NY,NX)
+
     call sumMicBiomLayL(L,NY,NX,Microbes)
-    tSoilOrgM_col(:,NY,NX)=tSoilOrgM_col(:,NY,NX)+SoilOrgM_vr(:,L,NY,NX)
-    tLitrOM_col(:,NY,NX)=tLitrOM_col(:,NY,NX)+litrOM_vr(:,L,NY,NX)
-    tMicBiome_col(:,NY,NX)=tMicBiome_col(:,NY,NX)+Microbes
+    tSoilOrgM_col(:,NY,NX) = tSoilOrgM_col(:,NY,NX)+SoilOrgM_vr(:,L,NY,NX)
+    tLitrOM_col(:,NY,NX)   = tLitrOM_col(:,NY,NX)+litrOM_vr(:,L,NY,NX)
+    tMicBiome_col(:,NY,NX) = tMicBiome_col(:,NY,NX)+Microbes
     if(L>0)then
       call sumHumOMLayL(L,NY,NX,Humus)
       tHumOM_col(:,NY,NX)=tHumOM_col(:,NY,NX)+Humus
     endif
   enddo
   call sumSurfOMCK(NY,NX,SurfLitterC_col(:,NY,NX),RC0ff_col(NY,NX))
-  LitRMStoreLndscap=LitRMStoreLndscap+(tLitrOM_col(:,NY,NX)-OldLitter)
-  POMHumStoreLndscap=POMHumStoreLndscap+(tHumOM_col(:,NY,NX)-OldHumus)
+  !
+  LitRMStoreLndscap  = LitRMStoreLndscap+(tLitrOM_col(:,NY,NX)-OldLitter)
+  POMHumStoreLndscap = POMHumStoreLndscap+(tHumOM_col(:,NY,NX)-OldHumus)
+  call PrintInfo('end '//subname)
   end subroutine RefreshOrganicMatterSummaries
 
 !------------------------------------------------------------------------------------------
