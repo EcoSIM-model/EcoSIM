@@ -105,6 +105,10 @@ module WatsubMod
   procedure(PlantHydraulicStep) :: AdvancePlantHydraulics ! hourly plant exchange routine, called after staging
 
   character(len=*), parameter :: subname='watsub'
+  integer :: NBlocked
+  integer, allocatable :: BlockedCells(:,:,:),BlockedAxis(:)
+  real(r8), allocatable :: BlockedVolume(:)
+  real(r8) :: RootFraction
   integer :: I,J ! current model day of year and hour [-]
   integer :: K0,K1
   integer :: KL,L,L2,LL,M,MM,M1,M2,M3,M4,M5,M6,NX,NY
@@ -179,15 +183,25 @@ module WatsubMod
     call CopySoilWatVolIterateM(I,J,M,NHW,NHE,NVN,NVS,TopLayWatVol_col)
 
     if(lverb)write(*,*)'subsurface 3D flow'    
-    call Subsurface3DInternalFlowM(I,J,M,NHW,NHE,NVN,NVS,RainEkReducedKsat,HeatFluxAir2Soi)
+    call Subsurface3DInternalFlowM(I,J,M,NHW,NHE,NVN,NVS,RainEkReducedKsat,HeatFluxAir2Soi, &
+      BlockedCells,BlockedAxis,BlockedVolume,NBlocked)
 
     call XBoundaryFlowM(I,J,M,NHW,NHE,NVN,NVS,RainEkReducedKsat)
+
+    RootFraction=0._r8
+    if(plant_model.and..not.ldo_radiation_test.and..not.ATS_cpl_mode)then
+      ! Normalize to the full hour: dts_HeatWatTP is 0.99999/NPH for transport,
+      ! whereas all accepted root water and its matching donor heat must be applied.
+      RootFraction=real(M,r8)/real(NPH,r8)-real(M-1,r8)/real(NPH,r8)
+    endif
+    if(NBlocked>0)call CorrectSaturatedThroughFlowM(M,RootFraction,BlockedCells(:,:,:NBlocked), &
+      BlockedAxis(:NBlocked),BlockedVolume(:NBlocked))
 
     call Summarize3DFlowM(I,J,M,NHW,NHE,NVN,NVS,Qinfl2MicP_col,HeatInfl2Soil,Qinfl2MacP_col)
 
     if(snowRedist_model)call AccumulateSnowRedisFluxM(I,J,M,NHW,NHE,NVN,NVS)
 
-    call UpdateSoilMoistTempM(I,J,M,NHW,NHE,NVN,NVS,dHGrnddTKsoi1,RootWaterAppliedM_col)
+    call UpdateSoilMoistTempM(I,J,M,NHW,NHE,NVN,NVS,dHGrnddTKsoi1,RootFraction,RootWaterAppliedM_col)
     RootWaterApplied_col=RootWaterApplied_col+RootWaterAppliedM_col
 
     call AggregateSurfRunoffFluxM(I,J,M,NHW,NHE,NVN,NVS)
@@ -564,7 +578,8 @@ module WatsubMod
 
 !------------------------------------------------------------------------------------------
 
-  subroutine Subsurface3DInternalFlowM(I,J,M,NHW,NHE,NVN,NVS,KSatRedusByRainKinetEnergy,HeatFluxAir2Soi)
+  subroutine Subsurface3DInternalFlowM(I,J,M,NHW,NHE,NVN,NVS,KSatRedusByRainKinetEnergy,HeatFluxAir2Soi, &
+      BlockedCells,BlockedAxis,BlockedVolume,NBlocked)
   !
   !Description
   !3D flow between internal grids 
@@ -574,6 +589,12 @@ module WatsubMod
   real(r8), dimension(:,:),intent(in) :: KSatRedusByRainKinetEnergy(:,:)
   real(r8), dimension(:,:),intent(in) :: HeatFluxAir2Soi(:,:)
 
+  integer, allocatable, intent(inout) :: BlockedCells(:,:,:) ! (layer/row/column, donor/receiver, face) indices [-]
+  integer, allocatable, intent(inout) :: BlockedAxis(:) ! signed direction per face [-]
+  real(r8), allocatable, intent(inout) :: BlockedVolume(:) ! requested water per face [m3]
+  integer, intent(out) :: NBlocked ! number of blocked faces this substep [-]
+  integer :: MaxFaces
+  real(r8) :: BlockedDarcy
   character(len=*), parameter :: subname='Subsurface3DInternalFlowM'
   integer :: N,N1,N2,N3,N4,N5,N6,L,LL,K1,KL,NY,NX
   real(r8) :: WTHET1,FCDX,FCLX,FCX
@@ -598,6 +619,7 @@ module WatsubMod
   !     N6,N5,N4=L,NY,NX of destination grid cell
   !
 
+  NBlocked=0
   call InitSoil3DModelIterateM(I,J,M,NHW,NHE,NVN,NVS)
   
   !If waterlevel is fixed, like shallow lake, without considering the change
@@ -683,7 +705,24 @@ module WatsubMod
               
               call MicropXGridDarcyFlow(N,N1,N2,N3,N4,N5,N6,THETA1,THETAL,          &
                 KSatRedusByRainKinetEnergy(NY,NX),PredDarcyFlowMax,WatDarcyFlowMicP,&
-                HeatByDarcyFlowMicP,PSISV1,PSISVL)          
+                HeatByDarcyFlowMicP,PSISV1,PSISVL,BlockedDarcy)
+              if(BlockedDarcy/=0._r8)then
+                ! Allocate once per hour only if a saturated face blocks Darcy flow.
+                if(.not.allocated(BlockedVolume))then
+                  MaxFaces=3*sum(NL_col(NVN:NVS,NHW:NHE))
+                  allocate(BlockedCells(3,2,MaxFaces),BlockedAxis(MaxFaces),BlockedVolume(MaxFaces))
+                endif
+                NBlocked=NBlocked+1
+                BlockedVolume(NBlocked)=abs(BlockedDarcy)
+                BlockedAxis(NBlocked)=merge(N,-N,BlockedDarcy>0._r8)
+                if(BlockedDarcy>0._r8)then
+                  BlockedCells(:,1,NBlocked)=[N3,N2,N1]
+                  BlockedCells(:,2,NBlocked)=[N6,N5,N4]
+                else
+                  BlockedCells(:,1,NBlocked)=[N6,N5,N4]
+                  BlockedCells(:,2,NBlocked)=[N3,N2,N1]
+                endif
+              endif
                 
               call MacropXgridFLow(N,N1,N2,N3,N4,N5,N6,WaterMacpFlow,HeatByFlowMacP,LMacPoreOff)
 
@@ -923,13 +962,15 @@ module WatsubMod
                   if((DoMicPDischarg2ExtWTBL .or. DoMacPDischarg2ExtWTBL) .and. (.not.isclose(Recharg2WTBLScal,0._r8)))then
                     !discharge to external water table
                     CALL DischargeOverWaterTable(I,J,N,N1,N2,N3,M4,M5,M6,DoMicPDischarg2ExtWTBL,DoMacPDischarg2ExtWTBL,&
-                      RechargDist2WTBL,Recharg2WTBLScal,Surf2MacPDepz,XN,ExtWaterTable_col(N2,N1),FracLayVolBelowExtWTBL_vr(N3,N2,N1))
+                      RechargDist2WTBL,Recharg2WTBLScal,Surf2MacPDepz,XN,ExtWaterTable_col(N2,N1), &
+                      FracLayVolBelowExtWTBL_vr(N3,N2,N1),IsNaturalOutlet=.true.)
                   endif
 
                   if((DoMicPDischarg2Tile .or. DoMacPDischarg2Tile) .and. (.not.isclose(Recharg2WTBLScal,0._r8)))then
                     !tile drainage
                     CALL DischargeOverWaterTable(I,J,N,N1,N2,N3,M4,M5,M6,DoMicPDischarg2Tile,DoMacPDischarg2Tile,&
-                      RechargDist2WTBL,Recharg2WTBLScal,Surf2MacPDepz,XN,TileWaterTable_col(N2,N1),FracLayVolBelowTileWTBL_vr(N3,N2,N1))                      
+                      RechargDist2WTBL,Recharg2WTBLScal,Surf2MacPDepz,XN,TileWaterTable_col(N2,N1), &
+                      FracLayVolBelowTileWTBL_vr(N3,N2,N1),IsNaturalOutlet=.false.)
                   endif
 
                   call RechargeFromExtWaterTBL(I,J,M,N,N1,N2,N3,M4,M5,M6,Surf2MacPDepz,RechargDist2WTBL,&
@@ -1148,6 +1189,133 @@ module WatsubMod
   end subroutine Summarize3DFlowM
 !------------------------------------------------------------------------------------------
 
+  subroutine CorrectSaturatedThroughFlowM(M,RootFraction,Cells,Axis,Volume)
+  ! Description:
+  ! Route blocked Darcy requests upstream from outlets. A saturated cell may
+  ! replace only net water already leaving it in this substep. Each accepted
+  ! transfer frees the same volume for the next upstream cell.
+  implicit none
+  integer, intent(in) :: M                  ! transport substep index [-]
+  real(r8), intent(in) :: RootFraction      ! fraction of hourly root transfer [-]
+  integer, intent(in) :: Cells(:,:,:)       ! (layer/row/column, donor/receiver, face) indices [-]
+  integer, intent(in) :: Axis(:)            ! signed flow direction per face [-]
+  real(r8), intent(in) :: Volume(:)         ! positive blocked Darcy volume per face [m3]
+  character(len=*), parameter :: subname='CorrectSaturatedThroughFlowM'
+  integer :: Node(JZ,JY,JX),Ends(2,size(Volume)),NextFace(size(Volume))
+  integer :: FirstFace(2*size(Volume)),Pending(2*size(Volume)),Queue(2*size(Volume))
+  real(r8) :: Room(2*size(Volume)),Supply(2*size(Volume)),Outgoing(2*size(Volume))
+  real(r8) :: Request(size(Volume)),Liquid,MacWater,RootWater,Irrigation,Capacity
+  real(r8) :: Total,Share,Accepted,Delta,Heat
+  integer :: E,S,K,L,NY,NX,CountNodes,D,R,Front,Back,N,Slot,Y,X
+
+  call PrintInfo('beg '//subname)
+  ! Index only participating cells. Keep room signed so excess water and
+  ! previously accepted inflows are paid off before any space can be reused.
+  Node=0
+  CountNodes=0
+  FirstFace=0
+  Pending=0
+  Outgoing=0._r8
+  do E=1,size(Volume)
+    do S=1,2
+      L=Cells(1,S,E)
+      NY=Cells(2,S,E)
+      NX=Cells(3,S,E)
+      if(Node(L,NY,NX)==0)then
+        CountNodes=CountNodes+1
+        K=CountNodes
+        Node(L,NY,NX)=K
+        call RemainingLiquidAfterFlows(L,NY,NX,Liquid,MacWater)
+        RootWater=RootFraction*TWaterPlantRoot2Soil_vr(L,NY,NX)
+        Irrigation=FWatIrrigate2MicP1_vr(L,NY,NX)
+        Capacity=VLMicP1_vr(L,NY,NX)-VLiceMicP1_vr(L,NY,NX)-max(0._r8,IceVaporMicPM_vr(L,NY,NX))/DENSICE
+        Room(K)=min(VLWatMicP1_vr(L,NY,NX),Capacity)-Liquid-max(0._r8,RootWater)-max(0._r8,Irrigation)
+        Supply(K)=max(0._r8,Liquid+min(0._r8,RootWater)+min(0._r8,Irrigation))
+      endif
+      Ends(S,E)=Node(L,NY,NX)
+    enddo
+    D=Ends(1,E)
+    R=Ends(2,E)
+    Pending(D)=Pending(D)+1
+    Outgoing(D)=Outgoing(D)+Volume(E)
+    NextFace(E)=FirstFace(R)
+    FirstFace(R)=E
+  enddo
+
+  ! Reserve each donor's available liquid proportionally across its requests.
+  ! Both limits already represent substep volumes. Do not apply dts_wat again.
+  do E=1,size(Volume)
+    D=Ends(1,E)
+    Request(E)=Volume(E)*min(1._r8,Supply(D)/Outgoing(D))
+  enddo
+  Front=1
+  Back=0
+  do K=1,CountNodes
+    if(Pending(K)/=0)cycle
+    Back=Back+1
+    Queue(Back)=K
+  enddo
+
+  ! Resolve all outlets of a cell before sharing its room among inlets.
+  ! This handles either vertical direction and lateral connections in one
+  ! traversal. Unresolved cycles retain their original first-pass fluxes.
+  do while(Front<=Back)
+    R=Queue(Front)
+    Front=Front+1
+    Total=0._r8
+    E=FirstFace(R)
+    do while(E/=0)
+      Total=Total+Request(E)
+      E=NextFace(E)
+    enddo
+    Share=0._r8
+    if(Total>0._r8)Share=min(1._r8,max(0._r8,Room(R))/Total)
+    E=FirstFace(R)
+    do while(E/=0)
+      D=Ends(1,E)
+      Accepted=min(Request(E)*Share,Supply(D),max(0._r8,Room(R)))
+      if(Accepted>0._r8)then
+        Room(R)=Room(R)-Accepted
+        Room(D)=Room(D)+Accepted
+        Supply(D)=Supply(D)-Accepted
+        L=Cells(1,1,E)
+        NY=Cells(2,1,E)
+        NX=Cells(3,1,E)
+        N=abs(Axis(E))
+        ! Face storage is indexed by the geometric neighbor even when
+        ! the hydraulic gradient points back toward the owner.
+        S=merge(2,1,Axis(E)>0)
+        Slot=SoilFaceSlot(N,Cells(1,3-S,E),Cells(1,S,E))
+        Y=Cells(2,S,E)
+        X=Cells(3,S,E)
+        Delta=sign(Accepted,real(Axis(E),r8))
+        Heat=cpw*TKSoil1_vr(L,NY,NX)*Delta*HeatAdv_scal
+        WaterFlow2Micpt_3D(N,Slot,Y,X)=WaterFlow2Micpt_3D(N,Slot,Y,X)+Delta
+        WaterFlow2MicptX_3D(N,Slot,Y,X)=WaterFlow2MicptX_3D(N,Slot,Y,X)+Delta
+        WaterFlow2Micptl_3D(N,Slot,Y,X)=WaterFlow2Micpt_3D(N,Slot,Y,X)
+        WaterFlow2MicPM_3D(M,N,Slot,Y,X)=WaterFlow2Micpt_3D(N,Slot,Y,X)
+        WaterFlowSoiMicP_3D(N,Slot,Y,X)=WaterFlowSoiMicP_3D(N,Slot,Y,X)+Delta
+        WaterFlowSoiMicPX_3D(N,Slot,Y,X)=WaterFlowSoiMicPX_3D(N,Slot,Y,X)+Delta
+        HeatFlow2Soili_3D(N,Slot,Y,X)=HeatFlow2Soili_3D(N,Slot,Y,X)+Heat
+        HeatFlow2Soil_3D(N,Slot,Y,X)=HeatFlow2Soil_3D(N,Slot,Y,X)+Heat
+        VLWatMicP2_vr(L,NY,NX)=VLWatMicP2_vr(L,NY,NX)-Accepted
+        L=Cells(1,2,E)
+        NY=Cells(2,2,E)
+        NX=Cells(3,2,E)
+        VLWatMicP2_vr(L,NY,NX)=VLWatMicP2_vr(L,NY,NX)+Accepted
+      endif
+      Pending(D)=Pending(D)-1
+      if(Pending(D)==0)then
+        Back=Back+1
+        Queue(Back)=D
+      endif
+      E=NextFace(E)
+    enddo
+  enddo
+  call PrintInfo('end '//subname)
+  end subroutine CorrectSaturatedThroughFlowM
+
+!------------------------------------------------------------------------------------------
   subroutine RemainingLiquidAfterFlows(L,NY,NX,MicPWater,MacPWater)
   ! Description:
   ! Return liquid remaining after accepted internal and external face flows.
@@ -1256,7 +1424,7 @@ module WatsubMod
   end subroutine VertBoundaryDrainM
 
 !------------------------------------------------------------------------------------------
-  subroutine UpdateSoilMoistTempM(I,J,M,NHW,NHE,NVN,NVS,dHGrnddTKsoi1,RootWaterAppliedM_col)
+  subroutine UpdateSoilMoistTempM(I,J,M,NHW,NHE,NVN,NVS,dHGrnddTKsoi1,RootFraction,RootWaterAppliedM_col)
   ! Description:
   ! Update soil water and energy together, distributing the accepted hourly
   ! root volume and donor enthalpy through the same soil substeps. ATS consumes
@@ -1275,19 +1443,14 @@ module WatsubMod
   real(r8) :: TKXX,VLWMicPre,VLHeatCapacityPre,dHeat
   integer :: it   !current model step in the simulation year
   real(r8) :: dwat,dwat1,rootC,dflow_mic,dflow_mac
-  real(r8) :: RootFraction,RootWaterM,RootHeatM ! hour fraction [-], signed water [m3/cell] and heat [MJ/cell]
+  real(r8), intent(in) :: RootFraction ! fraction of hourly root transfer [-]
+  real(r8) :: RootWaterM,RootHeatM ! signed water [m3/cell] and heat [MJ/cell]
   real(r8),parameter :: tau=100._r8
   it=(I-1)*24+J
 
 ! begin_execution
   call PrintInfo('beg '//subname)
   RootWaterAppliedM_col=0._r8
-  RootFraction=0._r8
-  if(plant_model.and..not.ldo_radiation_test.and..not.ATS_cpl_mode)then
-    ! Normalize to the full hour: dts_HeatWatTP is 0.99999/NPH for transport,
-    ! whereas all accepted root water and its matching donor heat must be applied.
-    RootFraction=real(M,r8)/real(NPH,r8)-real(M-1,r8)/real(NPH,r8)
-  endif
   D11: DO NX=NHW,NHE
     D12: DO NY=NVN,NVS
       dwat=0._r8;dwat1=0._r8;dflow_mic=0._r8;dflow_mac=0._r8
@@ -1890,7 +2053,7 @@ module WatsubMod
 
 !------------------------------------------------------------------------------------------
   subroutine MicropXGridDarcyFlow(N,N1,N2,N3,N4,N5,N6,THETA1,THETAL,KSatRedusByRainKinetEnergy,&
-    PredDarcyFlowMax,WatDarcyFlowMicP,HeatByDarcyFlowMicP,PSISV1,PSISVL)     
+    PredDarcyFlowMax,WatDarcyFlowMicP,HeatByDarcyFlowMicP,PSISV1,PSISVL,BlockedDarcy)
   !
   !Description:
   !micropore flow across grids     
@@ -1904,6 +2067,7 @@ module WatsubMod
   real(r8), intent(out):: WatDarcyFlowMicP
   real(r8), intent(out):: HeatByDarcyFlowMicP
   real(r8), intent(out):: PSISV1,PSISVL
+  real(r8), intent(out):: BlockedDarcy ! signed Darcy request blocked by zero receiver air space [m3]
 
   character(len=*), parameter :: subname='MicropXGridDarcyFlow'
   real(r8) :: AVE_CONDUCTANCE,HydCondSrc,HydCondDest
@@ -1912,6 +2076,7 @@ module WatsubMod
   integer :: K1,KL
 
   call PrintInfo('beg '//subname)
+   BlockedDarcy        = 0._r8
    PredDarcyFlowMax    = 0._r8
    WatDarcyFlowMicP    = 0._r8
    HeatByDarcyFlowMicP = 0._r8
@@ -2074,6 +2239,20 @@ module WatsubMod
   ENDIF
 
   !water flow from (N3,N2,N1) to (N6,N5,N4)
+  ! Keep only the Darcy component blocked by a full soil receiver. Preserve
+  ! the donor limiter and leave pond, ice and forced excess-water fluxes alone.
+  if(WatDarcyFlowMicP==0._r8)then
+    if(PtWatDarcyFlux>0._r8)then
+      if(VLairMicP1_vr(N6,N5,N4)<=0._r8.and.SoilBulkDensity_vr(N6,N5,N4)>ZERO.and. &
+         VLiceMicP1_vr(N6,N5,N4)<=ZEROS2(N5,N4).and.VLMicP1_vr(N6,N5,N4)>ZEROS2(N5,N4)) &
+        BlockedDarcy=max(0._r8,min(PtWatDarcyFlux,VLWatMicP2_vr(N3,N2,N1)*dts_wat))
+    else if(PtWatDarcyFlux<0._r8)then
+      if(VLairMicP1_vr(N3,N2,N1)<=0._r8.and.SoilBulkDensity_vr(N3,N2,N1)>ZERO.and. &
+         VLiceMicP1_vr(N3,N2,N1)<=ZEROS2(N2,N1).and.VLMicP1_vr(N3,N2,N1)>ZEROS2(N2,N1)) &
+        BlockedDarcy=min(0._r8,max(PtWatDarcyFlux,-VLWatMicP2_vr(N6,N5,N4)*dts_wat))
+    endif
+  endif
+
   IF(WatDarcyFlowMicP.GT.0.0_r8)THEN
     HeatByDarcyFlowMicP=cpw*TKSoil1_vr(N3,N2,N1)*WatDarcyFlowMicP*HeatAdv_scal
   ELSE
@@ -2339,10 +2518,9 @@ module WatsubMod
   end subroutine SolveXgridHeatConduction
 !------------------------------------------------------------------------------------------
   subroutine DischargeOverWaterTable(I,J,N,N1,N2,N3,M4,M5,M6,DoMicPDischarg2ExtWTBL,DoMacPDischarg2ExtWTBL,&
-    RechargDist2WTBL,Recharg2WTBLScal,Surf2MacPDepz,XN,TargetWaterTBL,FracLayVolBelowWTBL)
-  !
-  !Description:
-  !  
+    RechargDist2WTBL,Recharg2WTBLScal,Surf2MacPDepz,XN,TargetWaterTBL,FracLayVolBelowWTBL,IsNaturalOutlet)
+  ! Description:
+  ! Discharge water and advected heat through a natural or tile outlet above the water table.
   implicit none
   integer, intent(in) :: I,J  
   integer, intent(in) :: N
@@ -2355,8 +2533,9 @@ module WatsubMod
   real(r8),intent(in) :: Recharg2WTBLScal
   real(r8), intent(in):: XN                            !flow direction, <0 out of source grid
   real(r8), intent(in):: Surf2MacPDepz                         !depth to layer macropore water 
-  real(r8), intent(in):: TargetWaterTBL                !vertical location of the external water table for tile
-  real(r8), intent(in) :: FracLayVolBelowWTBL          !Fraction of soil layer below water table 
+  real(r8), intent(in):: TargetWaterTBL                !depth of the natural or tile water table [m]
+  real(r8), intent(in) :: FracLayVolBelowWTBL          !fraction of the layer below the target water table
+  logical, intent(in) :: IsNaturalOutlet              !true for a natural boundary, false for a tile drain
 
   character(len=*), parameter :: subname='DischargeOverWaterTable'
   real(r8) :: FLWT,MacPoreDischarg,FLWTH
@@ -2386,7 +2565,7 @@ module WatsubMod
   !     WaterTableDepZi_col=internal water table depth
   !     FLWL=micropore discharge to natural water table
   !     HFLWL=convective heat from discharge to natural water table
-  !     HydroCond_3D=saturated hydraulic conductivity
+  !     HydroCond_3D=directional hydraulic conductivity by moisture class
   !     FracLayVolBelowExtWTBL_vr=fraction of layer below natural water table
   !
   IF(DoMicPDischarg2ExtWTBL .AND. (.not.isclose(Recharg2WTBLScal,0._r8)))THEN        
@@ -2394,27 +2573,27 @@ module WatsubMod
     PSISWD = XN*0.5_r8*mGravAccelerat*SLOPE_col(N,N2,N1)*DLYR_3D(N,N3,N2,N1)*(1.0_r8-WaterTable2GroundSlope_col(N2,N1))
     
     if (use_ecosys_drainage) then
-      ! ECOSIM_ZM: legacy watsub.f 5819--5834 includes the saturation
-      ! potential and selects K(theta), not Ksat. Preserve MPa, m and the
-      ! upstream timestep, area and flux-accounting conventions.
+      ! Legacy watsub.f 5819--5834 includes the saturation potential.
       PSISWT=AZMIN1(-PSISoilMatricPtmp_vr(N3,N2,N1)+PSI_at_Sautration_vr(N3,N2,N1) &
         +mGravAccelerat*(AMIN1(SoilDepthMidLay_vr(N3,N2,N1),WaterTableDepZi_col(N2,N1))-TargetWaterTBL))
-        
+    else
+      ! Assume zero suction at the external water table.
+      PSISWT = AZMIN1(-PSISoilMatricPtmp_vr(N3,N2,N1) + &
+        mGravAccelerat*(AMIN1(SoilDepthMidLay_vr(N3,N2,N1),WaterTableDepZi_col(N2,N1))-TargetWaterTBL))
+    endif
+
+    ! Natural discharge uses the donor layer's current micropore K(theta).
+    ! Tiles retain their existing conductivity policy in both modes.
+    outlet_k = 1
+    if (IsNaturalOutlet .or. use_ecosys_drainage) then
       outlet_theta=AMAX1(SoilWatAirDry_vr(N3,N2,N1),AMIN1(POROS_vr(N3,N2,N1), &
         safe_adb(VLWatMicP1_vr(N3,N2,N1),VLSoilMicP_vr(N3,N2,N1))))
-      outlet_k            = getMoistK(outlet_theta,POROS_vr(N3,N2,N1))
-      outlet_conductivity = HydroCond_3D(N,outlet_k,N3,N2,N1)
-    else
-      !psi-g(z_i-zw), pressure gradient, assuming zero suction pressure at the external water table
-      PSISWT = AZMIN1(-PSISoilMatricPtmp_vr(N3,N2,N1) + &
-        mGravAccelerat*(AMIN1(SoilDepthMidLay_vr(N3,N2,N1),WaterTableDepZi_col(N2,N1))-TargetWaterTBL))   
-      !set conductivity at saturation value  
-      outlet_conductivity=HydroCond_3D(N,1,N3,N2,N1)
+      outlet_k = getMoistK(outlet_theta,POROS_vr(N3,N2,N1))
     endif
+    outlet_conductivity = HydroCond_3D(N,outlet_k,N3,N2,N1)
 
     PSISWT=PSISWT-PSISWD
     if(PSISWT<0._r8)then
-      ! Upstream Ksat for tiles; ECOSIM_ZM K(theta) for natural outlets only.
       FLWT=PSISWT*outlet_conductivity*AREA_3D(N,N3,N2,N1)*(1.0_r8-FracLayVolBelowWTBL)/(RechargDist2WTBL+1.0_r8) &
         *Recharg2WTBLScal*dts_HeatWatTP
     else
