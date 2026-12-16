@@ -500,11 +500,11 @@ contains
 
   data2d_ptr =>  this%h2D_nh3oxi_vr(beg_col:end_col,1:JZ)
   call hist_addfld2d(fname='Nit_NH3Oxid_vr',units='gN/m2/hr',type2d='levsoi',avgflag='A',&
-    long_name='Vertically resolved NH3 to NO2(-) oxidation rate',ptr_col=data2d_ptr,default='inactive')
+    long_name='Vertically resolved NH3 to NO2(-) oxidation rate',ptr_col=data2d_ptr,default='active')
 
   data2d_ptr =>  this%h2D_RNit_NO2toNO3_vr(beg_col:end_col,1:JZ)
   call hist_addfld2d(fname='Nit_NO2Oxid_vr',units='gN/m2/hr',type2d='levsoi',avgflag='A',&
-    long_name='Vertically resolved NO2(-) to NO3(-) oxidation rate',ptr_col=data2d_ptr,default='inactive')
+    long_name='Vertically resolved NO2(-) to NO3(-) oxidation rate',ptr_col=data2d_ptr,default='active')
 
   data2d_ptr =>  this%h2D_RDen_NO3toNO2_vr(beg_col:end_col,1:JZ)
   call hist_addfld2d(fname='Den_NO3toNO2_vr',units='gN/m2/hr',type2d='levsoi',avgflag='A',&
