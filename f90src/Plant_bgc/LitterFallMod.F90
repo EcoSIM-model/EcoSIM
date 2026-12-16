@@ -1,4 +1,6 @@
 module LitterFallMod
+  ! Description:
+  ! Transfer dead plant tissues to litter and reset cohorts with explicit seed inputs.
 
   use data_kind_mod, only : r8 => DAT_KIND_R8,yearIJ_type
   use DebugToolMod,  only: PrintInfo
@@ -24,11 +26,14 @@ implicit none
   __FILE__
   public :: ResetDeadPlant
   public :: ReSeedPlants
+  public :: ResetFailedNaturalAnnual
   public :: SetDeadPlant
   contains
   ![header]  
 !----------------------------------------------------------------------------------------------------
   subroutine ResetDeadPlant(yearIJ,NZ)
+  ! Description:
+  ! Retire dead tissue; regenerate failed natural annuals without terminating their planting.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ  
   integer, intent(in) :: NZ
@@ -38,6 +43,7 @@ implicit none
   integer :: LShootLitr     !soil layer receiving dead-branch shoot litter: 0 surface, seed layer for a buried seedling, [-]
   logical :: emerge_check,harvst_check,reset_check
   logical :: seedfail_check !buried seedling failed to emerge after its axis starved, [-]
+  logical :: annual_senescence !natural annual end of season, distinct from management or emergence failure, [-]
 
 !     begin_execution
   associate(                                                       &
@@ -45,7 +51,13 @@ implicit none
     SolarNoonHour_col       => plt_site%SolarNoonHour_col         ,& !input  :time of solar noon, [h]
     iDayPlantHarvest_pft    => plt_distb%iDayPlantHarvest_pft     ,& !input  :day of harvest,[-]
     iPlantCalendar_brch     => plt_pheno%iPlantCalendar_brch      ,& !input  :plant growth stage, [-]
+    iPlantPhenolType_pft    => plt_pheno%iPlantPhenolType_pft     ,& ! input: crop/natural phenology enum, [PFT]
     iPlantPhenolPattern_pft => plt_pheno%iPlantPhenolPattern_pft  ,& !input  :plant growth habit: annual or perennial,[-]
+    jHarvstType_pft         => plt_distb%jHarvstType_pft          ,& ! input: today's terminating-disturbance policy, [PFT]
+    iHarvstType_pft         => plt_distb%iHarvstType_pft          ,& ! input: today's harvest/fire/grazing type, [PFT]
+    Prep4Literfall_brch     => plt_pheno%Prep4Literfall_brch      ,& ! input: end-of-season leaf-off flag, [branch/PFT]
+    iPlantStateLive_pft     => plt_pheno%iPlantStateLive_pft      ,& ! input: species living flag, [PFT]
+    PlantPopuLive_pft       => plt_site%PlantPopuLive_pft         ,& ! input: surviving population, [plants cell-1, PFT]
     iYearCurrent            => plt_site%iYearCurrent              ,& !input  :current year,[-]
     iYearPlantHarvest_pft   => plt_distb%iYearPlantHarvest_pft    ,& !input  :year of harvest,[-]
     NGTopRootLayer_pft      => plt_morph%NGTopRootLayer_pft       ,& !input  :soil layer at planting depth, [-]
@@ -95,10 +107,36 @@ implicit none
   seedfail_check = SeedlingEmergenceFailed(iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ), &
     isPlantBranchAlive_brch(MainBranchNum_pft(NZ),NZ),NumOfBranches_pft(NZ),doInitPlant_pft(NZ), &
     HypocotHeight_pft(NZ),SeedDepth_pft(NZ),HoursSeedlingStarved_pft(NZ))
-  IF(seedfail_check)call KillFailedSeedling(yearIJ,NZ)
+  ! Natural senescence also writes harvest dates. Use today's disturbance and
+  ! species state, rather than a previous cohort's harvest date, for recovery.
+  IF(seedfail_check .AND. AnnualCohortRecoveryAllowed(iPlantPhenolPattern_pft(NZ), &
+    iPlantPhenolType_pft(NZ),jHarvstType_pft(NZ), &
+    iPlantStateLive_pft(NZ),PlantPopuLive_pft(NZ)))THEN
+    call ResetFailedNaturalAnnual(yearIJ,NZ,'failed seedling axis')
+    seedfail_check=.false.
+  ELSE IF(seedfail_check)THEN
+    call KillFailedSeedling(yearIJ,NZ)
+  ENDIF
   reset_check = reset_check .OR. seedfail_check
   LShootLitr  = 0
   IF(seedfail_check)LShootLitr=NGTopRootLayer_pft(NZ)
+
+  ! The leaf-off transition is already checkpointed. Retire the cohort without
+  ! creating a harvest event or disturbing residue from previous generations.
+  ! Today's actual management has precedence over natural senescence.
+  annual_senescence=IsNaturalAnnual(iPlantPhenolPattern_pft(NZ),iPlantPhenolType_pft(NZ)) .AND. &
+    iPlantCalendar_brch(ipltcal_Emerge,MainBranchNum_pft(NZ),NZ).GT.0 .AND. &
+    Prep4Literfall_brch(MainBranchNum_pft(NZ),NZ).EQ.itrue .AND. &
+    iHarvstType_pft(NZ).LE.iharvtyp_none .AND. jHarvstType_pft(NZ).EQ.jharvtyp_noaction .AND. &
+    iPlantStateLive_pft(NZ).EQ.itrue .AND. PlantPopuLive_pft(NZ).GT.0._r8
+  IF(annual_senescence)THEN
+    call RetainAnnualShoot(NZ)
+    isPlantBranchAlive_brch(1:NumOfBranches_pft(NZ),NZ)=ifalse
+    doInitPlant_pft(NZ)=itrue
+    reset_check=.true.
+    write(iulog,'(A,I3,A,I5,A,I4)')' Annual standing-dead senescence: PFT',NZ, &
+      ' year',iYearCurrent,' day',yearIJ%I
+  ENDIF
 
   IF(reset_check)THEN
     
@@ -123,7 +161,197 @@ implicit none
   end associate
   end subroutine ResetDeadPlant
 
+!------------------------------------------------------------------------------------------
+  subroutine RetainAnnualShoot(NZ)
+  ! Description:
+  ! Move attached non-seed shoot C/N/P to standing dead at natural annual
+  ! senescence. Preserve organ-specific chemical fractions, previous residue,
+  ! and seeds for the existing grain-to-storage path in dead-branch cleanup.
+  ! Already shed tissues and failed seedlings do not enter this transfer.
+  implicit none
+  integer, intent(in) :: NZ ! retiring natural annual PFT index, [-]
+  character(len=*), parameter :: subname='RetainAnnualShoot'
+  integer :: NB,NE,M
+
+  call PrintInfo('beg '//subname)
+  associate( &
+    NBranches => plt_morph%NumOfBranches_pft, & ! input: occupied branches, [PFT]
+    BranchHeight => plt_morph%CanPBranchHeight, & ! input: retained branch height, [m, branch/PFT]
+    LiveHeight => plt_morph%CanopyHeightLive_pft, & ! input: current live canopy height, [m, PFT]
+    DeadHeight => plt_morph%CanopyHeightDead_pft, & ! inout: standing-dead canopy height, [m, PFT]
+    Population => plt_site%PlantPopuLive_pft, & ! input: current cohort population, [plants cell-1, PFT]
+    DeadPopulation => plt_site%PlantPopuDead_pft, & ! inout: population supporting retained dead area, [plants cell-1, PFT]
+    Alloc => plt_soilchem%PlantElmAllocMat4Litr, & ! input: chemical fractions for each organ, [element/organ/fraction/PFT]
+    Dead => plt_biom%StandDeadCompKElms_pft, & ! inout: standing-dead C/N/P by chemical fraction, [g element cell-1, element/fraction/PFT]
+    Leaf => plt_biom%LeafStrutElms_brch, & ! inout: attached leaf C/N/P, [g element cell-1, element/branch/PFT]
+    Petiole => plt_biom%PetolShethStrutElms_brch, & ! inout: attached petiole/sheath C/N/P, [g element cell-1, element/branch/PFT]
+    Stalk => plt_biom%StalkStrutElms_brch, & ! inout: attached stalk C/N/P, [g element cell-1, element/branch/PFT]
+    Reserve => plt_biom%StalkRsrvElms_brch, & ! inout: residual stalk reserve C/N/P, [g element cell-1, element/branch/PFT]
+    Husk => plt_biom%HuskStrutElms_brch, & ! inout: attached husk C/N/P, [g element cell-1, element/branch/PFT]
+    Ear => plt_biom%EarStrutElms_brch, & ! inout: attached reproductive support C/N/P, [g element cell-1, element/branch/PFT]
+    Nonst => plt_biom%CanopyNonstElms_brch, & ! inout: residual canopy reserve C/N/P, [g element cell-1, element/branch/PFT]
+    C4Nonst => plt_biom%C4PhotoShootNonstC_brch, & ! inout: additional C4 reserve carbon, [gC cell-1, branch/PFT]
+    Nodule => plt_biom%CanopyNodulStrutElms_brch, & ! inout: attached canopy-nodule C/N/P, [g element cell-1, element/branch/PFT]
+    NoduleNonst => plt_biom%CanopyNodulNonstElms_brch & ! inout: canopy-nodule reserve C/N/P, [g element cell-1, element/branch/PFT]
+  )
+  DeadHeight(NZ)=MAX(DeadHeight(NZ),LiveHeight(NZ),MAXVAL(BranchHeight(1:NBranches(NZ),NZ)))
+  DeadPopulation(NZ)=MAX(DeadPopulation(NZ),Population(NZ))
+  DO NB=1,NBranches(NZ)
+    DO M=1,jsken
+      DO NE=1,NumPlantChemElms
+        Dead(NE,M,NZ)=Dead(NE,M,NZ) &
+          +Alloc(NE,pltpar%ifoliar,M,NZ)*(Leaf(NE,NB,NZ)+Nodule(NE,NB,NZ)) &
+          +Alloc(NE,pltpar%inonfoliar,M,NZ)*(Petiole(NE,NB,NZ)+Husk(NE,NB,NZ)+Ear(NE,NB,NZ)) &
+          +Alloc(NE,pltpar%istalk,M,NZ)*Stalk(NE,NB,NZ) &
+          +Alloc(NE,pltpar%inonstruct,M,NZ)*(Reserve(NE,NB,NZ)+Nonst(NE,NB,NZ)+NoduleNonst(NE,NB,NZ))
+      ENDDO
+      Dead(ielmc,M,NZ)=Dead(ielmc,M,NZ)+Alloc(ielmc,pltpar%inonstruct,M,NZ)*C4Nonst(NB,NZ)
+    ENDDO
+    Leaf(:,NB,NZ)=0._r8
+    Petiole(:,NB,NZ)=0._r8
+    Stalk(:,NB,NZ)=0._r8
+    Reserve(:,NB,NZ)=0._r8
+    Husk(:,NB,NZ)=0._r8
+    Ear(:,NB,NZ)=0._r8
+    Nonst(:,NB,NZ)=0._r8
+    C4Nonst(NB,NZ)=0._r8
+    Nodule(:,NB,NZ)=0._r8
+    NoduleNonst(:,NB,NZ)=0._r8
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine RetainAnnualShoot
+
 !----------------------------------------------------------------------------------------------------
+  subroutine ResetFailedNaturalAnnual(yearIJ,NZ,Reason)
+  ! Description:
+  ! Remove one failed natural-annual cohort exactly once, retain unused seed
+  ! reserves, and restore missing C/N/P as accounted external seed inputs.
+  ! The standard root-death path handles primary/medium/secondary roots,
+  ! nodules and root gas losses. Preserve scheduled management and discard only
+  ! expired cohort dates after checking today's disturbance and species state.
+  use InitPlantMod, only: InitPlantPhenoMorphoBio,InitRootMychorMorphoBio
+  use PlantBalMod, only: SumPlantBranchBiome
+  implicit none
+  type(yearIJ_type), intent(in) :: yearIJ ! current model day/hour, [-]
+  integer, intent(in) :: NZ ! active PFT index, [-]
+  character(len=*), intent(in) :: Reason ! diagnosed failure reason for the event log
+  character(len=*), parameter :: subname='ResetFailedNaturalAnnual'
+  integer :: NB,NE,M,LSeed,NBranches
+  real(r8) :: DeadShoot(NumPlantChemElms) ! actual branch C/N/P transferred once, [g element cell-1]
+
+  call PrintInfo('beg '//subname)
+  associate( &
+    GrowthHabit => plt_pheno%iPlantPhenolPattern_pft, & ! input: annual/perennial enum, [PFT]
+    PhenologyType => plt_pheno%iPlantPhenolType_pft, & ! input: evergreen/deciduous enum, [PFT]
+    NumBranches => plt_morph%NumOfBranches_pft, & ! input: current branch count, [PFT]
+    Population => plt_site%PlantPopuLive_pft, & ! input: surviving population, [plants cell-1, PFT]
+    Termination => plt_distb%jHarvstType_pft, & ! input: today's terminating-disturbance policy, [PFT]
+    SpeciesLive => plt_pheno%iPlantStateLive_pft, & ! inout: species availability for next-day regeneration, [PFT]
+    SeedLayer => plt_morph%NGTopRootLayer_pft, & ! input: seed layer receiving buried shoot litter, [PFT]
+    ShootElms => plt_biom%ShootElms_brch, & ! input: branch total excluding canopy nodules, [g element cell-1, element/branch/PFT]
+    NoduleStruct => plt_biom%CanopyNodulStrutElms_brch, & ! input: canopy nodule structure, [g element cell-1, element/branch/PFT]
+    NoduleNonst => plt_biom%CanopyNodulNonstElms_brch, & ! input: canopy nodule reserves, [g element cell-1, element/branch/PFT]
+    Litter => plt_bgcr%LitrfallElms_pvr, & ! inout: timestep litter additions, [g element cell-1 h-1, element/fraction/complex/layer/PFT]
+    Alloc => plt_soilchem%PlantElmAllocMat4Litr, & ! input: litter fractions summing to one, [element/organ/fraction/PFT]
+    Fine => pltpar%k_fine_comp, & ! input: fine litter complex enum, [-]
+    Foliar => pltpar%ifoliar, & ! input: young-shoot litter organ enum, [-]
+    Reseed => plt_pheno%doReSeed_pft, & ! output: suppress duplicate automatic seed initialization, [PFT]
+    CurrentYear => plt_site%iYearCurrent, & ! input: current model year, [-]
+    HarvestDay => plt_distb%iDayPlantHarvest_pft, & ! inout: cohort harvest day; future management retained, [day of year, PFT]
+    HarvestYear => plt_distb%iYearPlantHarvest_pft, & ! inout: cohort harvest year; future management retained, [year, PFT]
+    PlantingDay => plt_distb%iDayPlanting_pft, & ! output: new internal cohort start, [day of year, PFT]
+    PlantingYear => plt_distb%iYearPlanting_pft, & ! output: new internal cohort start, [year, PFT]
+    Active => plt_pheno%IsPlantActive_pft & ! output: keep the natural annual available for regeneration, [PFT]
+  )
+  if(AnnualCohortRecoveryAllowed(GrowthHabit(NZ),PhenologyType(NZ),Termination(NZ), &
+    SpeciesLive(NZ),Population(NZ)) .AND. NumBranches(NZ)>0)then
+    NBranches=NumBranches(NZ)
+    LSeed=SeedLayer(NZ)
+    write(iulog,'(A,I3,A,I5,A,I4,2A)')' Annual establishment reset: PFT',NZ, &
+      ' year',CurrentYear,' day',yearIJ%I,' reason=',Reason
+    do NB=1,NBranches
+      call SumPlantBranchBiome(NB,NZ)
+      DeadShoot=ShootElms(:,NB,NZ)+NoduleStruct(:,NB,NZ)+NoduleNonst(:,NB,NZ)
+      do M=1,jsken
+        do NE=1,NumPlantChemElms
+          Litter(NE,M,Fine,LSeed,NZ)=Litter(NE,M,Fine,LSeed,NZ)+DeadShoot(NE)*Alloc(NE,Foliar,M,NZ)
+        enddo
+      enddo
+    enddo
+    call SetDeadPlant(yearIJ,NZ,NBranches)
+    call LiterFallDeadRoots(yearIJ%I,yearIJ%J,NZ)
+    call InitPlantPhenoMorphoBio(NZ)
+    call InitRootMychorMorphoBio(NZ,PreserveStepFluxes=.true.)
+    Reseed(NZ)=.false.
+    SpeciesLive(NZ)=iTrue
+    Active(NZ)=iTrue
+    ! This is an internal cohort reset, not a new scheduled planting. Recording
+    ! today avoids the -1000000 self-seeding sentinel; the daily planting check
+    ! has already run, so it cannot add seed a second time at this step.
+    PlantingDay(NZ)=yearIJ%I
+    PlantingYear(NZ)=CurrentYear
+    if(CurrentYear>HarvestYear(NZ) .OR. &
+      (CurrentYear==HarvestYear(NZ) .AND. yearIJ%I>=HarvestDay(NZ)))then
+      HarvestDay(NZ)=1000000
+      HarvestYear(NZ)=1000000
+    endif
+    call ReplenishFalseBreakSeedReserve(yearIJ,NZ)
+  endif
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ResetFailedNaturalAnnual
+
+!------------------------------------------------------------------------------------------
+  subroutine ReplenishFalseBreakSeedReserve(yearIJ,NZ)
+  ! Description:
+  ! Restore missing non-crop annual reserves after every establishment failure, using a
+  ! prescribed external seedbank subsidy. In the existing model convention,
+  ! crop annuals use evergreen phenology; they and perennials are excluded.
+  ! This default has no input switch and is not a finite seedbank pool. Add
+  ! only missing C/N/P through the existing seed-input and NBP bookkeeping.
+  implicit none
+  type(yearIJ_type), intent(in) :: yearIJ ! current model day/hour, [-]
+  integer, intent(in) :: NZ ! active PFT index, [-]
+  character(len=*), parameter :: subname='ReplenishFalseBreakSeedReserve'
+  real(r8) :: target(NumPlantChemElms) ! seed-reserve target, [g element d-2]
+  real(r8) :: added(NumPlantChemElms) ! prescribed external seed input, [g element d-2]
+  real(r8) :: oldC ! reserve carbon immediately before supplementation, [gC d-2]
+
+  call PrintInfo('beg '//subname)
+  associate(                                                        &
+    SeasonalNonstElms_pft   => plt_biom%SeasonalNonstElms_pft,      & ! inout: seasonal reserve C/N/P, [g element d-2]
+    SeedPlantedElm_pft      => plt_biom%SeedPlantedElm_pft,         & ! inout: timestep external seed input, [g element d-2]
+    SeedCMass_pft           => plt_morph%SeedCMass_pft,             & ! input: original seed carbon mass,    [gC seed-1]
+    PlantPopuLive_pft       => plt_site%PlantPopuLive_pft,          & ! input: modeled plant population,     [plants d-2]
+    iPlantPhenolPattern_pft => plt_pheno%iPlantPhenolPattern_pft,   & ! input: annual/perennial enum,      [-]
+    iPlantPhenolType_pft    => plt_pheno%iPlantPhenolType_pft,      & ! input: evergreen crop versus deciduous natural phenology, [-]
+    rNCGrain_pft            => plt_allom%rNCGrain_pft,              & ! input: seed N:C ratio,   [gN gC-1]
+    rPCGrain_pft            => plt_allom%rPCGrain_pft,              & ! input: seed P:C ratio,    [gP gC-1]
+    Eco_NBP_CumYr_col       => plt_bgcr%Eco_NBP_CumYr_col           & ! inout: ecosystem annual C balance including seed inputs, [gC d-2]
+  )
+  if(IsNaturalAnnual(iPlantPhenolPattern_pft(NZ),iPlantPhenolType_pft(NZ)))then
+    target        = 0._r8
+    target(ielmc) = SeedCMass_pft(NZ)*PlantPopuLive_pft(NZ)
+    oldC          = SeasonalNonstElms_pft(ielmc,NZ)
+    if(target(ielmc).GT.0._r8)then
+      target(ielmn)               = rNCGrain_pft(NZ)*target(ielmc)
+      target(ielmp)               = rPCGrain_pft(NZ)*target(ielmc)
+      added                       = max(0._r8,target-SeasonalNonstElms_pft(:,NZ))
+      SeasonalNonstElms_pft(:,NZ) = SeasonalNonstElms_pft(:,NZ)+added
+      SeedPlantedElm_pft(:,NZ)    = SeedPlantedElm_pft(:,NZ)+added
+      Eco_NBP_CumYr_col           = Eco_NBP_CumYr_col+added(ielmc)
+
+      write(iulog,'(A,I3,A,I5,A,I4,A,ES16.8,A,ES16.8,A,3ES16.8)') &
+        ' False-break seedbank: PFT',NZ,' year',plt_site%iYearCurrent,' day',yearIJ%I, &
+        ' oldC=',oldC,' targetC=',target(ielmc),' added C,N,P=',added(ielmc),added(ielmn),added(ielmp)
+    endif
+  endif
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ReplenishFalseBreakSeedReserve
+
+!------------------------------------------------------------------------------------------
   subroutine KillFailedSeedling(yearIJ,NZ)
   ! Description:
   ! Kill a buried seedling that failed to emerge because its axis starved

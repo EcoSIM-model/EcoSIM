@@ -12,9 +12,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fc', default=os.environ.get('FC', 'gfortran'))
     args = parser.parse_args()
-    text = (ROOT / 'f90src/Plant_bgc/PlantDisturbsMod.F90').read_text()
+    text = (ROOT / 'f90src/Plant_bgc/LitterFallMod.F90').read_text()
     routine = re.search(r'  subroutine ReplenishFalseBreakSeedReserve\(.*?  end subroutine ReplenishFalseBreakSeedReserve', text, re.S).group()
     assert 'FalseBreakSeedReserveFrac' not in (ROOT / 'f90src/Modelpars/PlantBGCPars.F90').read_text()
+    math = (ROOT / 'f90src/Plant_bgc/PlantMathFuncMod.F90').read_text()
+    eligible = re.search(r'  logical function IsNaturalAnnual\(.*?  end function IsNaturalAnnual', math, re.S).group()
     harness = '''module test_context
  implicit none
  integer,parameter :: r8=kind(1.d0),NumPlantChemElms=3,ielmc=1,ielmn=2,ielmp=3,iplt_annual=0,iphenotyp_evgreen=0,iulog=6
@@ -50,7 +52,7 @@ def main():
  subroutine PrintInfo(message)
   character(len=*),intent(in) :: message
  end subroutine
-'''+routine+'''
+'''+eligible+'\n'+routine+'''
 end module
 program test
  use test_context
@@ -64,18 +66,23 @@ program test
  plt_allom%rPCGrain_pft=.006_r8
  plt_biom%SeedPlantedElm_pft=.1_r8
  plt_bgcr%Eco_NBP_CumYr_col=12._r8
- ! The default feature does nothing at exactly half the initial allocation.
+ ! Every reset restores full targets, including at or above half the initial C.
  plt_biom%SeasonalNonstElms_pft(:,1)=[.25_r8,.04_r8,.0001_r8]
  call ReplenishFalseBreakSeedReserve(clock,1)
- if(plt_biom%SeasonalNonstElms_pft(1,1)/=.25_r8)stop 1
- ! Below half: full C, sufficient P, retained excess N, additive C/N/P flux.
- plt_biom%SeasonalNonstElms_pft(1,1)=.249_r8
+ if(plt_biom%SeasonalNonstElms_pft(1,1)/=.5_r8)stop 1
+ ! A small C deficit also refills; retain excess N and accumulate external input.
+ plt_biom%SeasonalNonstElms_pft(1,1)=.499_r8
  call ReplenishFalseBreakSeedReserve(clock,1)
  if(maxval(abs(plt_biom%SeasonalNonstElms_pft(:,1)-[.5_r8,.04_r8,.003_r8]))>1.e-12_r8)stop 2
  if(maxval(abs(plt_biom%SeedPlantedElm_pft(:,1)-[.351_r8,.1_r8,.1029_r8]))>1.e-12_r8)stop 3
  if(abs(plt_bgcr%Eco_NBP_CumYr_col-12.251_r8)>1.e-12_r8)stop 4
  call ReplenishFalseBreakSeedReserve(clock,1)
  if(abs(plt_bgcr%Eco_NBP_CumYr_col-12.251_r8)>1.e-12_r8)stop 5
+ ! N/P-only deficit must also be restored when C already equals its target.
+ plt_biom%SeasonalNonstElms_pft(2,1)=.001_r8
+ call ReplenishFalseBreakSeedReserve(clock,1)
+ if(abs(plt_biom%SeasonalNonstElms_pft(2,1)-.03_r8)>1.e-12_r8)stop 9
+ if(abs(plt_bgcr%Eco_NBP_CumYr_col-12.251_r8)>1.e-12_r8)stop 10
  ! Model crop convention: annual evergreen, even with a very small reserve.
  plt_biom%SeasonalNonstElms_pft(1,1)=.01_r8
  plt_pheno%iPlantPhenolType_pft=iphenotyp_evgreen
@@ -91,7 +98,7 @@ program test
  plt_site%PlantPopuLive_pft=0._r8
  call ReplenishFalseBreakSeedReserve(clock,1)
  if(plt_biom%SeasonalNonstElms_pft(1,1)/=.01_r8)stop 8
- print *, 'PASS: default non-crop annual refill; exact threshold; C/N/P and NBP accounting; crop/perennial/zero-population exclusions'
+ print *, 'PASS: default non-crop annual refill; unconditional C/N/P targets; C/N/P and NBP accounting; crop/perennial/zero-population exclusions'
 end program
 '''
     with tempfile.TemporaryDirectory(prefix='ecosim-seedbank-default-') as directory:

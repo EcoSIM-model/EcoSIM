@@ -139,7 +139,7 @@ implicit none
   integer :: daily_storage_varid
   type(var_desc_t) :: daily_storage_vardesc
   logical :: has_daily_storage
-  logical :: has_seedling_starved
+  logical :: has_seedling_starved, has_seedling_dry
   integer :: senesc_varid
   type(var_desc_t) :: senesc_vardesc
   logical :: has_senesc_snapshot
@@ -1307,6 +1307,30 @@ implicit none
      long_name='Accumulated days to singifying false breakout of plants', units='# d-2', &
      interpinic_flag='skip', data=dat1pr, missing_value=ispval, fill_value=ispval)        
   endif  
+
+  ! Preserve warm dry hours across an intraday restart. An old checkpoint has
+  ! no evidence supporting its former reserve-clock-based false-break count.
+  if(flag=='read')then
+    call ncd_inqvid(ncid,'SeedlingDryHours_pft',daily_storage_varid,daily_storage_vardesc,readvar=has_seedling_dry)
+    datip_1d=-1
+    if(has_seedling_dry)then
+      dat1pr => datip_1d
+      call restartvar(ncid,flag,varname='SeedlingDryHours_pft',dim1name='pft', &
+        long_name='Warm dry seed-zone hours in the current day',units='h', &
+        interpinic_flag='skip',data=dat1pr,missing_value=ispval,fill_value=ispval)
+    else if(plant_model)then
+      write(iulog,*)'Restart lacks SeedlingDryHours_pft; discard legacy annual false-break evidence.'
+    endif
+    call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,SeedlingDryHours_pft,datip_1d, &
+      NumActivePlants=restart_num_plants,IsPlantActive_pft=restart_active_pft)
+  else
+    if(flag=='write')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,SeedlingDryHours_pft,datip_1d, &
+      NumActivePlants=restart_num_plants,IsPlantActive_pft=restart_active_pft)
+    dat1pr => datip_1d
+    call restartvar(ncid,flag,varname='SeedlingDryHours_pft',dim1name='pft', &
+      long_name='Warm dry seed-zone hours in the current day',units='h', &
+      interpinic_flag='skip',data=dat1pr,missing_value=ispval,fill_value=ispval)
+  endif
 
   ! Consecutive starved demand hours of a buried seedling axis (failed-emergence test).
   if(flag=='read')then

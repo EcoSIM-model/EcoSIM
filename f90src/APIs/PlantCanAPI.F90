@@ -144,6 +144,10 @@ implicit none
     plt_ew%SnowOnCanopy_pft(NZ)             = SnowOnCanopy_pft(NZ,NY,NX)
     plt_ew%fSnowCanopy_pft(NZ)              = fSnowCanopy_pft(NZ,NY,NX)
     plt_ew%BulkFactor4Snow_pft(NZ)          = BulkFactor4Snow_pft(NZ,NY,NX)
+    ! Select standing-dead geometry from this column's traits before growth runs.
+    plt_pheno%iPlantPhenolPattern_pft(NZ)  = iPlantPhenolPattern_pft(NZ,NY,NX)
+    plt_pheno%iPlantPhenolType_pft(NZ)     = iPlantPhenolType_pft(NZ,NY,NX)
+    plt_pheno%iPlantRootProfile_pft(NZ)    = iPlantRootProfile_pft(NZ,NY,NX)
     plt_pheno%iPlant2ndGrothPattern_pft(NZ) = iPlant2ndGrothPattern_pft(NZ,NY,NX)
     plt_pheno%iPlantSnowIntercepType_pft(NZ) = iPlantSnowIntercepType_pft(NZ,NY,NX)
     plt_morph%CanopyLeafArea_pft(NZ)        = CanopyLeafArea_pft(NZ,NY,NX)

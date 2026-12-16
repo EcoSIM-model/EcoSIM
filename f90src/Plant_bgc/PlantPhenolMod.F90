@@ -615,36 +615,22 @@ module PlantPhenolMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine branch_specific_phenology(I,J,NB,NZ)
+  ! Description:
+  ! Track changes in day length and advance the branch's phenology clocks.
   implicit none
   integer, intent(in) :: I,J,NB,NZ
   character(len=*), parameter :: subname='branch_specific_phenology'
 
-  associate(                                                                   &
-    PSICanopy_pft                 => plt_ew%PSICanopy_pft                     ,& !input  :canopy total water potential, [Mpa]
-    DayLenthCurrent               => plt_site%DayLenthCurrent                 ,& !input  :current daylength of the grid, [h]
-    DayLenthPrev                  => plt_site%DayLenthPrev                    ,& !input  :daylength of previous day, [h]
-    iPlantCalendar_brch           => plt_pheno%iPlantCalendar_brch            ,& !input  :plant growth stage, [-]
-    iPlantRootProfile_pft         => plt_pheno%iPlantRootProfile_pft          ,& !input  :plant growth type (vascular, non-vascular),[-]
-    HourReq4LeafOut_brch          => plt_pheno%HourReq4LeafOut_brch           ,& !input  :hours above threshold temperature required for spring leafout/dehardening, [-]
-    iEmbryophyteType_pft          => plt_pheno%iEmbryophyteType_pft           ,& !input  :plant embrophyte
-    iPlantPhenolType_pft          => plt_pheno%iPlantPhenolType_pft           ,& !input  :climate signal for phenological progress: none, temperature, water stress,[-]
-    doInitPlant_pft               => plt_pheno%doInitPlant_pft                ,& !input  :PFT initialization flag:0=no,1=yes,[-]
-    isPlantBranchAlive_brch       => plt_pheno%isPlantBranchAlive_brch        ,& !input  :flag to detect branch death, [-]
-    HourReq4LeafOff_brch          => plt_pheno%HourReq4LeafOff_brch           ,& !input  :number of hours below set temperature required for autumn leafoff/hardening, [-]
-    doPlantLeaveOff_brch          => plt_pheno%doPlantLeaveOff_brch           ,& !input  :branch phenology flag, [-]
-    EnablePlantLeafOut_brch       => plt_pheno%EnablePlantLeafOut_brch        ,& !inoput :branch phenology flag, [-]
-    Hours4ShortenPhotoPeriod_brch => plt_pheno%Hours4ShortenPhotoPeriod_brch  ,& !inoput :initial cold requirement for autumn leafoff/hardening, [h]
-    Hours4Leafout_brch            => plt_pheno%Hours4Leafout_brch             ,& !inoput :heat requirement for spring leafout/dehardening, [h]
-    Hours4LenthenPhotoPeriod_brch => plt_pheno%Hours4LenthenPhotoPeriod_brch  ,& !inoput :initial heat requirement for spring leafout/dehardening, [h]
-    Hours4LeafOff_brch            => plt_pheno%Hours4LeafOff_brch              & !inoput :cold requirement for autumn leafoff/hardening, [h]
-  )
   call PrintInfo('beg '//subname)
-  !               PHENOLOGY
-  !
-  !           DayLenthPrev,DLYN=daylength of previous,current day
-  !           Hours4LenthenPhotoPeriod_brch,Hours4ShortenPhotoPeriod_brch
-  !            =hourly counter for lengthening,shortening photoperiods
-  !  
+  associate( &
+    DayLenthCurrent               => plt_site%DayLenthCurrent,                 & ! input: current day length [h]
+    DayLenthPrev                  => plt_site%DayLenthPrev,                    & ! input: previous day length [h]
+    iPlantPhenolType_pft          => plt_pheno%iPlantPhenolType_pft,           & ! input: phenology type [PFT]
+    doInitPlant_pft               => plt_pheno%doInitPlant_pft,                & ! input: initialization flag [PFT]
+    isPlantBranchAlive_brch       => plt_pheno%isPlantBranchAlive_brch,        & ! input: live flag [branch,PFT]
+    Hours4ShortenPhotoPeriod_brch => plt_pheno%Hours4ShortenPhotoPeriod_brch, & ! inout: shortening days [h,branch,PFT]
+    Hours4LenthenPhotoPeriod_brch => plt_pheno%Hours4LenthenPhotoPeriod_brch   & ! inout: lengthening days [h,branch,PFT]
+  )
   IF(isPlantBranchAlive_brch(NB,NZ).EQ.iTrue .OR. doInitPlant_pft(NZ).EQ.itrue)THEN
     IF(DayLenthCurrent.GE.DayLenthPrev)THEN
       Hours4LenthenPhotoPeriod_brch(NB,NZ)=Hours4LenthenPhotoPeriod_brch(NB,NZ)+1.0_r8
@@ -653,85 +639,93 @@ module PlantPhenolMod
       Hours4LenthenPhotoPeriod_brch(NB,NZ)=0.0_r8
       Hours4ShortenPhotoPeriod_brch(NB,NZ)=Hours4ShortenPhotoPeriod_brch(NB,NZ)+1.0_r8
     ENDIF
-    !
+
     IF(iPlantPhenolType_pft(NZ).EQ.iphenotyp_evgreen)THEN
-
       call CropEvergreenPhenology(I,J,NB,NZ)
-      !
     ELSEIF(iPlantPhenolType_pft(NZ).EQ.iphenotyp_coldecid)THEN
-
       call ColdDeciduousBranchPhenology(I,J,NB,NZ)
-      !
-      !     CALCULATE DROUGHT DECIDUOUS PHENOLOGY BY ACCUMULATINGTopRootLayer_pftHOURS
-      !     ABOVE SPECIFIED WATER POTENTIAL DURINGTopRootLayer_pftDORMANCY
-      !
-    ELSEIF(iPlantPhenolType_pft(NZ).EQ.iphenotyp_drouhtdecidu &           !drought deciduos
-      .OR. iPlantPhenolType_pft(NZ).EQ.4 &
-      .OR. iPlantPhenolType_pft(NZ).EQ.5)THEN
-      !
-      !type 4 and 5 are place holders for subtropical/tropical evergreen
-      !
-      IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iTrue)THEN
-        IF(PSICanopy_pft(NZ).GE.PSIMin4LeafOut(iEmbryophyteType_pft(NZ)))THEN
-          Hours4Leafout_brch(NB,NZ)=Hours4Leafout_brch(NB,NZ)+1.0_r8
-        ENDIF
-
-        IF(Hours4Leafout_brch(NB,NZ).LT.HourReq4LeafOut_brch(NB,NZ))THEN
-          IF(PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ)))THEN
-            Hours4Leafout_brch(NB,NZ)=AZMAX1(Hours4Leafout_brch(NB,NZ)-12.0_r8)
-          ENDIF
-        ENDIF
-
-        IF(Hours4Leafout_brch(NB,NZ).GE.HourReq4LeafOut_brch(NB,NZ))THEN
-          Hours4LeafOff_brch(NB,NZ)=0.0_r8
-        ENDIF
-      ENDIF
-
-      ! Rearm only during the growing phase. The leaf-out reset arms the next
-      ! leaf-off; rearming during dormancy would repeat the completed reset.
-      IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. &
-        iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
-      !
-      !     CALCULATE DROUGHT DECIDUOUS PHENOLOGY BY ACCUMULATINGTopRootLayer_pftHOURS
-      !     BELOW SPECIFIED WATER POTENTIAL DURINGTopRootLayer_pftGROWINGTopRootLayer_pftSEASON
-      !
-      !     Hours4Leafout_brch=leafout hours,hours required for leafout
-      !     Hours4LeafOff_brch,VRNX=leafoff hours,hours required for leafoff
-      !     EnablePlantLeafOut_brch,doPlantLeaveOff_brch=flag for enabling leafout,leafoff:0=enable,1=disable
-      !     PSICanopy_pft=canopy total water potential
-      !     ALAT=latitude
-      !     iPlantCalendar_brch(ipltcal_InitFloral,=date of floral initiation
-      !     Hours4LenthenPhotoPeriod_brch,Hours4ShortenPhotoPeriod_brch=hourly counter for lengthening,shortening photoperiods
-      !
-      IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue)THEN
-        IF(PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ)))THEN
-          Hours4LeafOff_brch(NB,NZ)=Hours4LeafOff_brch(NB,NZ)+1.0_r8
-        ENDIF
-
-        IF(iPlantPhenolType_pft(NZ).EQ.4)THEN
-          IF(Hours4ShortenPhotoPeriod_brch(NB,NZ).GT.MaxPhotoHour4LeafOutOff)THEN
-            Hours4LeafOff_brch(NB,NZ)=Hours4ShortenPhotoPeriod_brch(NB,NZ)
-          ENDIF
-        ELSEIF(iPlantPhenolType_pft(NZ).EQ.5)THEN
-          IF(Hours4LenthenPhotoPeriod_brch(NB,NZ).GT.MaxPhotoHour4LeafOutOff)THEN
-            Hours4LeafOff_brch(NB,NZ)=Hours4LenthenPhotoPeriod_brch(NB,NZ)
-          ENDIF
-        ENDIF
-
-        IF(Hours4LeafOff_brch(NB,NZ).GE.HourReq4LeafOff_brch(NB,NZ) .AND. EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse)THEN
-          Hours4Leafout_brch(NB,NZ)  = 0.0_r8
-          EnablePlantLeafOut_brch(NB,NZ) = iTrue
-        ENDIF
-      ENDIF
-  
+    ELSEIF(iPlantPhenolType_pft(NZ).EQ.iphenotyp_drouhtdecidu .OR. &
+           iPlantPhenolType_pft(NZ).EQ.4 .OR. iPlantPhenolType_pft(NZ).EQ.5)THEN
+      call DroughtDeciduousPhenology(NB,NZ)
     ELSEIF(iPlantPhenolType_pft(NZ).EQ.iphenotyp_coldroutdecid)THEN
       call ColdDroughtDeciduPhenology(I,J,NB,NZ)
-
     ENDIF
   ENDIF
-  call PrintInfo('end '//subname)
   end associate
+  call PrintInfo('end '//subname)
   end subroutine branch_specific_phenology
+
+!------------------------------------------------------------------------------------------
+  subroutine DroughtDeciduousPhenology(NB,NZ)
+  ! Description:
+  ! Advance water-driven leaf-out and accumulate drought hours toward leaf-off.
+  implicit none
+  integer, intent(in) :: NB ! Branch index [-]
+  integer, intent(in) :: NZ ! Plant functional type index [-]
+  character(len=*), parameter :: subname='DroughtDeciduousPhenology'
+
+  call PrintInfo('beg '//subname)
+  associate( &
+    PSICanopy_pft                 => plt_ew%PSICanopy_pft,                    & ! input: canopy potential [MPa,PFT]
+    iPlantCalendar_brch           => plt_pheno%iPlantCalendar_brch,            & ! input: stage dates [day,stage,branch,PFT]
+    iEmbryophyteType_pft          => plt_pheno%iEmbryophyteType_pft,          & ! input: plant group [PFT]
+    iPlantPhenolType_pft          => plt_pheno%iPlantPhenolType_pft,          & ! input: phenology type [PFT]
+    HourReq4LeafOut_brch          => plt_pheno%HourReq4LeafOut_brch,          & ! input: leaf-out requirement [h,branch,PFT]
+    HourReq4LeafOff_brch          => plt_pheno%HourReq4LeafOff_brch,          & ! input: leaf-off requirement [h,branch,PFT]
+    Hours4ShortenPhotoPeriod_brch => plt_pheno%Hours4ShortenPhotoPeriod_brch, & ! input: shortening days [h,branch,PFT]
+    Hours4LenthenPhotoPeriod_brch => plt_pheno%Hours4LenthenPhotoPeriod_brch, & ! input: lengthening days [h,branch,PFT]
+    doPlantLeaveOff_brch          => plt_pheno%doPlantLeaveOff_brch,          & ! inout: leaf-off enabled [branch,PFT]
+    EnablePlantLeafOut_brch       => plt_pheno%EnablePlantLeafOut_brch,       & ! inout: leaf-out enabled [branch,PFT]
+    Hours4Leafout_brch            => plt_pheno%Hours4Leafout_brch,            & ! inout: leaf-out clock [h,branch,PFT]
+    Hours4LeafOff_brch            => plt_pheno%Hours4LeafOff_brch              & ! inout: leaf-off clock [h,branch,PFT]
+  )
+  IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iTrue)THEN
+    IF(PSICanopy_pft(NZ).GE.PSIMin4LeafOut(iEmbryophyteType_pft(NZ)))THEN
+      Hours4Leafout_brch(NB,NZ)=Hours4Leafout_brch(NB,NZ)+1.0_r8
+    ENDIF
+
+    IF(Hours4Leafout_brch(NB,NZ).LT.HourReq4LeafOut_brch(NB,NZ))THEN
+      IF(PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ)))THEN
+        Hours4Leafout_brch(NB,NZ)=AZMAX1(Hours4Leafout_brch(NB,NZ)-12.0_r8)
+      ENDIF
+    ENDIF
+
+    IF(Hours4Leafout_brch(NB,NZ).GE.HourReq4LeafOut_brch(NB,NZ))THEN
+      ! A completed leaf-out starts a fresh leaf-off clock.
+      Hours4LeafOff_brch(NB,NZ)=0.0_r8
+    ENDIF
+  ENDIF
+
+  ! Rearm only during the growing phase. The leaf-out reset arms the next
+  ! leaf-off. Rearming during dormancy would repeat the completed reset.
+  IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. &
+    iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
+
+  IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue)THEN
+    IF(PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ)))THEN
+      Hours4LeafOff_brch(NB,NZ)=Hours4LeafOff_brch(NB,NZ)+1.0_r8
+    ENDIF
+
+    ! Preserve the photoperiod triggers for types 4 and 5.
+    IF(iPlantPhenolType_pft(NZ).EQ.4)THEN
+      IF(Hours4ShortenPhotoPeriod_brch(NB,NZ).GT.MaxPhotoHour4LeafOutOff)THEN
+        Hours4LeafOff_brch(NB,NZ)=Hours4ShortenPhotoPeriod_brch(NB,NZ)
+      ENDIF
+    ELSEIF(iPlantPhenolType_pft(NZ).EQ.5)THEN
+      IF(Hours4LenthenPhotoPeriod_brch(NB,NZ).GT.MaxPhotoHour4LeafOutOff)THEN
+        Hours4LeafOff_brch(NB,NZ)=Hours4LenthenPhotoPeriod_brch(NB,NZ)
+      ENDIF
+    ENDIF
+
+    IF(Hours4LeafOff_brch(NB,NZ).GE.HourReq4LeafOff_brch(NB,NZ))THEN
+      !initialize leaf-out counter for next cycle
+      Hours4Leafout_brch(NB,NZ)  = 0.0_r8
+      EnablePlantLeafOut_brch(NB,NZ) = iTrue
+    ENDIF
+  ENDIF
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine DroughtDeciduousPhenology
 
 !----------------------------------------------------------------------------------------------------
   subroutine ColdDroughtDeciduPhenology(I,J,NB,NZ)

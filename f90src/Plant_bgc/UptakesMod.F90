@@ -6,6 +6,7 @@ module UptakesMod
   use abortutils, only : endrun, iulog
   use data_kind_mod , only : r8 => DAT_KIND_R8,yearIJ_type
   use data_const_mod, only: GravAcceleration=>DAT_CONST_G
+  use RootMod, only: RefreshRootHydraulicGeometry
   use StomatesMod,    only: StomatalDynamics, PhotosynsDiag
   use EcoSIMCtrlMod,  only: etimer, ldo_sp_mode, ats_cpl_mode
   use UnitMod,        only: units
@@ -41,7 +42,7 @@ module UptakesMod
   public :: InitUptake
   public :: SolvePassiveCanopyEnergy,PassiveCanopyResult
   public :: CanopyStemThermalCarbon,CanopyExchangeAreaFraction
-  public :: CanopyVaporResistance
+  public :: CanopyVaporResistance,RestoreCanopyWaterPressure
 
 
   type :: PassiveCanopyResult
@@ -104,7 +105,8 @@ module UptakesMod
   real(r8) :: cumPRootH2OUptake,HeatEvapSens
   real(r8) :: CumPlantHeatLoss2Soil,RawH2OAtm2CanopySinkZ_pft,RawHeatAtm2CanopySinkZ_pft
   real(r8) :: FDMP
-  real(r8) :: DeadHeatCapacity,LiveAreaFraction,DeadAreaColumn,PFTArea,PriorTemperature
+  real(r8) :: DeadHeatCapacity,LiveAreaFraction,DeadAreaColumn,PFTArea,PriorTemperature,AcceptedPressure
+  logical  :: SolveAccepted
   logical  :: HydroActivePlant
   logical  :: HydraulicPathAvailable
   logical  :: SoiLayerHasRoot_rvr(pltpar%jroots,JZ1)
@@ -194,6 +196,7 @@ module UptakesMod
 
       IF(IsPlantActive_pft(NZ).EQ.iTrue .AND. PlantPopuLive_pft(NZ).GT.0.0_r8)THEN
         LiveExchange_pft(NZ)=.true.
+        AcceptedPressure=plt_ew%PSICanopy_pft(NZ)
 
         call PhotosynsDiag(yearIJ%I,yearIJ%J,NZ)
 
@@ -206,6 +209,7 @@ module UptakesMod
         RadialMeanLen_rvr=0._r8
         FineRootRadius_rvr=0._r8
         RootEffLen4Absorption_pvr=0._r8
+        if(.not.ldo_sp_mode)call RefreshRootHydraulicGeometry(yearIJ,NZ)
         call UpdateRootProperty(yearIJ,NZ,RadialMeanLen_rvr,FineRootRadius_rvr,AllRootC_vr,FracPRoot4Uptake_pvr,&
           FracSoilLBy1stRoots_pvr,RootEffLen4Absorption_pvr)
         !
@@ -268,7 +272,7 @@ module UptakesMod
             PSICanopy_pft(NZ) = AMIN1(-ppmc,0.667_r8*PSICanopy_pft(NZ))
           else
             !canopy evaporation/condensation can still occur with standing dead
-            PSICanopy_pft(NZ) = TotalSoilPSIMPa_vr(NU)
+            call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr(NU),FDMP)
           endif
           PrecpHeatbyCanopy      = (RainIntcptByCanopy_pft(NZ)*cpw+SnowIntcptByCanopy_pft(NZ)*cps)*TairK
           !
@@ -291,7 +295,7 @@ module UptakesMod
             TotalSoilPSIMPa_vr,CdHeatCanopyAir,DIFF,cumPRootH2OUptake,CumPlantHeatLoss2Soil,&
             HeatEvapSens,FDMP,SoilRootResist4H2O_pvr,FracPRoot4Uptake_pvr,AirMicPore4Fill_vr,&
             WatAvail4Uptake_vr,TKCX,CdH2ORootxSoil,VHeatCapCanopyPrev_pft,PrecpHeatbyCanopy,&
-            PSIGravCanopyHeight,SoiLayerHasRoot_rvr,HydraulicPathAvailable,LiveAreaFraction)
+            PSIGravCanopyHeight,SoiLayerHasRoot_rvr,HydraulicPathAvailable,LiveAreaFraction,SolveAccepted)
           !
           !     IF CONVERGENCE NOT ACHIEVED (RARE), SET DEFAULT
           !     TEMPERATURES, ENERGY FLUXES, WATER POTENTIALS, RESISTANCES
@@ -300,11 +304,13 @@ module UptakesMod
           if (.not.ieee_is_finite(DIFF)) DIFF=1._r8
           if (.not.ieee_is_finite(Transpiration_pft(NZ)-cumPRootH2OUptake)) DIFF=1._r8
           if (CanopyBiomWater_pft(NZ)+Transpiration_pft(NZ)-cumPRootH2OUptake<0._r8) DIFF=MAX(1._r8,DIFF)
-          IF(NN.GE.MaxIterNum .or. DIFF.GE.DIFFY)THEN
+          IF(.not.SolveAccepted .or. DIFF.GE.DIFFY)THEN
             ! Reject unaccepted root exchange, preserving the intentional lag
             ! of earlier transfers. The wet canopy still needs a conservative
             ! thermal solution, rather than zero fluxes and an arbitrary reset.
             DIFF=MAX(DIFF,1._r8)
+            ! A rejected trial must not become the retained seedling pressure.
+            PSICanopy_pft(NZ)=AcceptedPressure
             call HandlingDivergence(yearIJ,NZ,TotalSoilPSIMPa_vr,DIFF,FDMP,cumPRootH2OUptake,HeatEvapSens, &
               CumPlantHeatLoss2Soil)
             TKC_pft(NZ)=TKCX
@@ -335,6 +341,8 @@ module UptakesMod
         Air_Heat_Sens_store_col    = Air_Heat_Sens_store_col+HeatXAir2PCan_pft(NZ)*RawHeatAtm2CanopySinkZ_pft
         TdegCCanopy_pft(NZ)        = units%Kelvin2Celcius(TKC_pft(NZ))
 
+        if(PassiveExchange_pft(NZ)) &
+          call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr(NU),FDMP)
         CanopyDryMatter_pft(NZ)=FDMP
         RadialMeanLen_pvr(:,:,NZ)=RadialMeanLen_rvr
         FineRootRadius_pvr(:,:,NZ)=FineRootRadius_rvr
@@ -805,8 +813,8 @@ module UptakesMod
     LeafArea_node                 => plt_morph%LeafArea_node              ,& !input  :leaf area, [m2 d-2]
     LeafProteinC_node             => plt_biom%LeafProteinC_node           ,& !input  :layer leaf protein N, [g d-2]
     LeafStalkAreaAct_pft          => plt_morph%LeafStalkAreaAct_pft       ,& !input  :plant leaf+stem/stalk area, [m2 d-2]
-    DeadArea                      => plt_morph%StandDeadSurfAreaAct_pft   ,&
-    DeadHeight                    => plt_morph%CanopyHeightDead_pft       ,&
+    DeadArea                      => plt_morph%StandDeadSurfAreaAct_pft   ,& !input  :standing dead plant surface area, [m2 d-2]
+    DeadHeight                    => plt_morph%CanopyHeightDead_pft       ,& !input  :standing dead plant height, [m]
     NP                            => plt_site%NP                          ,& !input  :current number of plant species,[-]
     NumOfBranches_pft             => plt_morph%NumOfBranches_pft          ,& !input  :number of branches,[-]
     RoughnessLength               => plt_ew%RoughnessLength               ,& !input  :canopy surface roughness height, [m]
@@ -854,6 +862,7 @@ module UptakesMod
       ExchangeHeight(NZZ)=(LeafStalkAreaAct_pft(NZZ)*CanopyHeightLive_pft(NZZ) &
         +DeadArea(NZZ)*DeadHeight(NZZ))/ExchangeArea(NZZ)
   enddo
+
   IF(ExchangeArea(NZ).GT.0.0_r8)THEN
     IF(KoppenClimZone.GE.0)THEN
       TFRADP=0.0_r8
@@ -1024,6 +1033,48 @@ module UptakesMod
   end subroutine UpdateRootProperty
 
 !----------------------------------------------------------------------------------------------------
+  subroutine RestoreCanopyWaterPressure(NZ,SeedLayerPressure,FDMP)
+    ! Description:
+    ! Restore a live canopy pressure from its retained inventory after a rejected or disconnected solve.
+    ! Unemerged seedlings use the seed environment. Newly emerged axes with no
+    ! accepted tissue-water inventory retain their previous initialized pressure
+    ! until their first root-water uptake, rather than inventing water or a dry state.
+    integer, intent(in) :: NZ ! PFT slot [-]
+    real(r8), intent(in) :: SeedLayerPressure ! soil pressure used before emergence [MPa]
+    real(r8), intent(out) :: FDMP ! dry mass / symplasmic water ratio [-]
+    real(r8) :: StorageC
+    logical :: Emerged
+    character(len=*), parameter :: subname='RestoreCanopyWaterPressure'
+    call PrintInfo('beg '//subname)
+    associate( &
+      LeafC => plt_biom%CanopyLeafSheathC_pft, & ! input: leaf/sheath storage C [gC/cell]
+      SapwoodC => plt_biom%CanopySapwoodC_pft, & ! input: active stalk C [gC/cell]
+      StemArea => plt_morph%CanopyStemSurfArea_pft, & ! input: stalk area [m2/cell]
+      StemVolume => plt_morph%StemSpecVolume_pft, & ! input: stalk volume per C [m3/gC]
+      Water => plt_ew%CanopyBiomWater_pft, & ! input: retained tissue water [m3/cell]
+      Psi => plt_ew%PSICanopy_pft, & ! output: inventory-consistent canopy potential [MPa]
+      Osmo => plt_ew%PSICanopyOsmo_pft, & ! output: osmotic pressure [MPa]
+      Turgor => plt_ew%PSICanopyTurg_pft, & ! output: turgor [MPa]
+      Osmo0 => plt_ew%OrganOsmoPsi0pt_pft, & ! input: reference osmotic pressure [MPa]
+      Temperature => plt_ew%TKC_pft, & ! input: accepted canopy temperature [K]
+      Nonst => plt_biom%CanopyNonstOMConc_pft, & ! input: nonstructural concentration [g/gC]
+      Main => plt_morph%MainBranchNum_pft, & ! input: main branch index [-]
+      Calendar => plt_pheno%iPlantCalendar_brch) ! input: branch phenology calendar [-]
+      StorageC=MAX(0._r8,LeafC(NZ)+CanopyStemThermalCarbon(SapwoodC(NZ),StemArea(NZ),StemVolume(NZ)))
+      Emerged=ldo_sp_mode
+      if(.not.ldo_sp_mode)then
+        if(Main(NZ)>0)Emerged=Calendar(ipltcal_Emerge,Main(NZ),NZ)/=0
+      endif
+      if(.not.Emerged)then
+        Psi(NZ)=SeedLayerPressure
+      elseif(StorageC>0._r8.and.Water(NZ)>0._r8)then
+        Psi(NZ)=CanopyPressureFromWater(StorageC,Water(NZ))
+      endif
+      call update_osmo_turg_pressure(Psi(NZ),Nonst(NZ),Osmo0(NZ),Temperature(NZ),Osmo(NZ),Turgor(NZ),FDMP)
+    end associate
+    call PrintInfo('end '//subname)
+  end subroutine RestoreCanopyWaterPressure
+!------------------------------------------------------------------------------------------
   subroutine HandlingDivergence(yearIJ,NZ,TotalSoilPSIMPa_vr,DIFF,FDMP,cumPRootH2OUptake,HeatEvapSens, &
     CumPlantHeatLoss2Soil)
   ! Description:
@@ -1099,7 +1150,7 @@ module UptakesMod
       TKC_pft(NZ)         = TairK+DeltaTKC_pft(NZ)
       FTHRM               = EMMC*stefboltz_const*FracPARads2Canopy_pft(NZ)*AREA3(NU)*EMS_Modify_Scalar_col
       LWRadCanopy_pft(NZ) = FTHRM*TKC_pft(NZ)**4
-      PSICanopy_pft(NZ)   = TotalSoilPSIMPa_vr(NGTopRootLayer_pft(NZ))
+      call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr(NGTopRootLayer_pft(NZ)),FDMP)
 
       CCPOLT  = CanopyNonstOMConc_pft(NZ)
 
@@ -1133,7 +1184,7 @@ module UptakesMod
   function CanopyEnergyH2OIter_func(yearIJ,NZ,FracGridPFTCovered,CanopyMassC4H2OStorage,TotalSoilPSIMPa_vr,  &
     CdHeatCanopyAir,DIFF,cumPRootH2OUptake,CumPlantHeatLoss2Soil,HeatEvapSens,FDMP,                       &
     SoilRootResist4H2O_pvr,FracPRoot4Uptake_pvr,AirMicPore4Fill_vr,WatAvail4Uptake_vr,TKCX,CdH2ORootxSoil,&
-    VHeatCapCanopyPrev_pft,PrecpHeatbyCanopy,PSIGravCanopyHeight,SoiLayerHasRoot_rvr,HydraulicPathAvailable,LiveAreaFraction) result(NN)
+    VHeatCapCanopyPrev_pft,PrecpHeatbyCanopy,PSIGravCanopyHeight,SoiLayerHasRoot_rvr,HydraulicPathAvailable,LiveAreaFraction,SolveAccepted) result(NN)
   ! Description:
   !The relationship between plant root water uptake and canopy water storage is approximated using the water tower concept. That is
   !Root at each soil layer interacts directly with the canopy water reservoir
@@ -1192,6 +1243,7 @@ module UptakesMod
 
   real(r8), intent(in) :: LiveAreaFraction ! exposed live / total live+dead surface area [-]
   character(len=*), parameter :: subname='CanopyEnergyH2OIter_func'
+  logical, intent(out) :: SolveAccepted ! true only after accepted water/heat closure [-]
   integer  :: IC
   logical :: LIterationExit
   real(r8) :: DPSI_old,DTKUpdateRate,VHCPYZ,DIFFW
@@ -1281,6 +1333,7 @@ module UptakesMod
     RPlantRootH2OUptk_pvr(:,:,NZ)=0._r8
     RootH2OUptkStress_pvr(:,:,NZ)=0._r8
   endif
+  SolveAccepted=.false.
   DIFF=1._r8
   VHCPYZ                = VHCPYM*AREA3(NU)
   D4000: DO NN=1,MaxIterNum
@@ -1459,6 +1512,7 @@ module UptakesMod
     if (.not.HydraulicPathAvailable) then
       if (ABS(HeatResidual)<CanopyHeatTolerance) then
         DIFF=0._r8
+        SolveAccepted=.true.
         exit D4000
       endif
       cycle D4000
@@ -1592,7 +1646,10 @@ module UptakesMod
       +RadNet2Canopy_pft(NZ)+CanopyEvapTransLHeat_pft(NZ)+HeatEvapSens+PrecpHeatbyCanopy &
       -CumPlantHeatLoss2Soil+CdHeatCanopyAir*(TairK-TKCanopy_pft(NZ))
       IF(DIFF.LT.DIFFY)THEN
-        IF(LIterationExit.and.ABS(HeatResidual)<CanopyHeatTolerance)EXIT
+        IF(LIterationExit.and.ABS(HeatResidual)<CanopyHeatTolerance)then
+          SolveAccepted=.true.
+          EXIT
+        endif
         if(.not.LIterationExit)then
           LIterationExit=.true.
           CALL StomatalDynamics(yearIJ,NZ,RawH2OCanopy2Atm_pft(NZ))
@@ -1952,7 +2009,7 @@ module UptakesMod
 
   FTHRM               = EMMC*stefboltz_const*FracPARads2Canopy_pft(NZ)*AREA3(NU)*EMS_Modify_Scalar_col
   LWRadCanopy_pft(NZ) = FTHRM*TKC_pft(NZ)**4
-  PSICanopy_pft(NZ)   = TotalSoilPSIMPa_vr(NGTopRootLayer_pft(NZ))
+  call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr(NGTopRootLayer_pft(NZ)),FDMP)
   CCPOLT              = CanopyNonstOMConc_pft(NZ)
 
   call update_osmo_turg_pressure(PSICanopy_pft(NZ),CCPOLT,OrganOsmoPsi0pt_pft(NZ),TKC_pft(NZ)&

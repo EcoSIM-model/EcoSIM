@@ -2,6 +2,34 @@
 
 A biogeochemical modeling library spins off the ecosys model.
 
+## Natural annual establishment
+
+Natural annuals (annual growth habit and non-evergreen phenology in the current
+crop convention) can continue mobilizing seed C/N/P beyond the leafout-clock
+window. Perennial reserve mobilization and crop behavior retain their existing
+rules. Transfers remain limited by the available reserves and physiological rates.
+
+False-break removal requires the configured number of consecutive complete warm,
+dry days (ten by default) after
+germination, with no live canopy and seed-zone water potential at or below the
+existing axis-elongation limit. A stationary reserve or an expired leafout clock
+does not imply seedling death. The separate starvation-demand test remains active.
+Both natural-annual failure paths use one litter/reset routine and restore every
+missing seed element to its initial target, retaining any excess. Additions are
+prescribed external seed inputs, not withdrawals from a finite seedbank, and are
+recorded in C/N/P accounting and carbon NBP. Managed termination is not overridden.
+Recovery uses the current day's terminating-disturbance policy and surviving
+species/population flags. Harvest dates left by natural senescence do not block
+it. A recovered cohort keeps the species active, records its internal start date,
+and discards expired cohort harvest dates while retaining future management.
+Root reinitialization during this reset retains the hour's completed uptake,
+nitrogen fixation and exchange fluxes until timestep accounting is finished.
+
+The daily dry-hour accumulator is saved in checkpoints. Legacy checkpoints reset
+the old annual false-break evidence because it used a different criterion.
+Focused checks: `tests/check_annual_establishment.py`,
+`tests/check_false_break_seedbank_default.py`, and `tests/check_seedling_failure.py`.
+
 # Pull requests (for contributors & collaborators)
 
 Before submitting your PR:

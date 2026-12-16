@@ -10,7 +10,7 @@ module SurfaceRadiationMod
   use RadiationDataMod
   use DebugToolMod
   use EcoSimConst
-  use PlantMathFuncMod, only: CanopySnowOptics,CanopyRadiationFractions
+  use PlantMathFuncMod, only: CanopySnowOptics,CanopyRadiationFractions,UsesAnnualLodging
   use EcoSIMConfig
   use PlantAPICommonData
   use PlantSiteAPIData, only : plt_site
@@ -198,6 +198,8 @@ module SurfaceRadiationMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine DeriveCanopyHeightProfile(I,J,SurfAreaZsecDead_lpft)
+  ! Description:
+  ! Distribute standing residue and live canopy area across radiation layers.
   implicit none
   integer, intent(in) :: I,J
   character(len=*), parameter :: subname='DeriveCanopyHeightProfile'
@@ -209,11 +211,15 @@ module SurfaceRadiationMod
   real(r8) :: CanopySurfAreaProfDeadZ_col(NumCanopyLayers1)
   integer :: NZ,L
   !     begin_execution
+  call PrintInfo('beg '//subname)
   associate(                                                            &
+    GrowthHabit                => plt_pheno%iPlantPhenolPattern_pft    ,& !input: annual/perennial class [-, PFT]
+    PhenologyType              => plt_pheno%iPlantPhenolType_pft       ,& !input: evergreen/deciduous class [-, PFT]
+    RootProfile                => plt_pheno%iPlantRootProfile_pft      ,& !input: root profile class [-, PFT]
     NP                         => plt_site%NP                          ,& !input  :current number of plant species,[-]
     ZERO                       => plt_site%ZERO                        ,& !input  :threshold zero for numerical stability, [-]        
     CanopyHeightLive_pft       => plt_morph%CanopyHeightLive_pft       ,& !input  :live plant canopy height, [m]
-    CanopyHeightDead_pft       => plt_morph%CanopyHeightDead_pft       ,& !input  :canopy height for standing dead, [m]
+    CanopyHeightDead_pft       => plt_morph%CanopyHeightDead_pft       ,& !inout: standing residue height [m, PFT]
     CanopyStemAareZ_col        => plt_morph%CanopyStemAareZ_col        ,& !input  :total stem area, [m2 d-2]
     CanopyLeafAareZ_col        => plt_morph%CanopyLeafAareZ_col        ,& !input  :total leaf area, [m2 d-2]
     StemArea_col               => plt_morph%StemArea_col               ,& !input  :grid canopy stem area, [m2 d-2]
@@ -228,7 +234,6 @@ module SurfaceRadiationMod
     CanopySurfAreaProfDead_pft => plt_morph%CanopySurfAreaProfDead_pft ,& !output  :standing dead canopy surface area profile, [m2 d-2]    
     StandDeadStrutElms_pft     => plt_biom%StandDeadStrutElms_pft       & !output :standing dead element, [g d-2]    
   )
-  call PrintInfo('beg '//subname)
   !
   !     DIVISION OF CANOPY INTO NumCanopyLayers LAYERS WITH EQUAL LAI
   !
@@ -243,7 +248,12 @@ module SurfaceRadiationMod
   CanopySurfAreaProfDeadZ_col = 0._r8
   D9670: DO NZ=1,NP
     if(StandDeadStrutElms_pft(ielmc,NZ).GT.ZERO4Groth_pft(NZ) .AND. PlantPopuDead_pft(NZ).GT.ZERO4Groth_pft(NZ))THEN
-      CanopyHeightDead_pft(NZ) = AMAX1(1.e-2_r8,CanopyHeightDead_pft(NZ),CanopyHeightLive_pft(NZ))
+      if(UsesAnnualLodging(GrowthHabit(NZ),PhenologyType(NZ),RootProfile(NZ)))then
+        ! New live growth cannot lift old residue. Only initialize missing height.
+        if(CanopyHeightDead_pft(NZ)<=0._r8)CanopyHeightDead_pft(NZ)=1.e-2_r8
+      else
+        CanopyHeightDead_pft(NZ) = AMAX1(1.e-2_r8,CanopyHeightDead_pft(NZ),CanopyHeightLive_pft(NZ))
+      endif
 
       !stalk radius, assuming cylinderical shape. 
       RSTK                      = SQRT(StemSpecVolume_pft(NZ)*(StandDeadStrutElms_pft(ielmc,NZ)/PlantPopuDead_pft(NZ))/(PICON*CanopyHeightDead_pft(NZ)))
@@ -285,8 +295,8 @@ module SurfaceRadiationMod
 
   call DeriveCanopyHeightZ(SLA, CanopyHeight_col,SLAProfileZ,CanopyHeightZ_col)
 
-  call PrintInfo('end '//subname)
   end associate
+  call PrintInfo('end '//subname)
   end subroutine DeriveCanopyHeightProfile
 
 !----------------------------------------------------------------------------------------------------

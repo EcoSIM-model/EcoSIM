@@ -723,6 +723,7 @@ module InitPlantMod
   !
   CanopyLeafAreaMAX_pft(NZ) = 0._R8
   plt_pheno%Days4FalseBreak_pft(NZ)  = 0
+  plt_pheno%SeedlingDryHours_pft(NZ) = 0
   plt_pheno%HoursSeedlingStarved_pft(NZ) = 0._r8
   plt_pheno%doInitPlant_pft(NZ)      = ifalse
   plt_pheno%isPlantShootAlive_pft(NZ) = iTrue
@@ -1028,9 +1029,13 @@ module InitPlantMod
   end subroutine InitPlantHeatWater
 
 !----------------------------------------------------------------------------------------------------
-  subroutine InitRootMychorMorphoBio(NZ)
+  subroutine InitRootMychorMorphoBio(NZ,PreserveStepFluxes)
+  ! Description:
+  ! Initialize root state. A cohort reset after growth must retain completed
+  ! uptake, fixation and exchange fluxes for the current timestep's balances.
   implicit none
-  integer, intent(in) :: NZ
+  integer, intent(in) :: NZ ! active PFT index, [-]
+  logical, optional, intent(in) :: PreserveStepFluxes ! retain completed current-hour fluxes on cohort reset
   character(len=*), parameter :: subname='InitRootMychorMorphoBio'
 
   integer :: K,L,M,N,NR,idg
@@ -1038,7 +1043,19 @@ module InitPlantMod
   REAL(R8) :: CCO2P
   REAL(R8) :: COXYA
   REAL(R8) :: COXYP
+  logical :: ResetFluxes
+  ResetFluxes=.true.
+  if(present(PreserveStepFluxes))ResetFluxes=.not.PreserveStepFluxes
+  call PrintInfo('beg '//subname)
   associate(                                                                   &
+    NH4Uptake => plt_rbgc%RootNH4Uptake_pft, & ! inout: completed NH4 uptake, [gN cell-1 h-1, PFT]
+    NO3Uptake => plt_rbgc%RootNO3Uptake_pft, & ! inout: completed NO3 uptake, [gN cell-1 h-1, PFT]
+    H2PO4Uptake => plt_rbgc%RootH2PO4Uptake_pft, & ! inout: completed H2PO4 uptake, [gP cell-1 h-1, PFT]
+    HPO4Uptake => plt_rbgc%RootHPO4Uptake_pft, & ! inout: completed HPO4 uptake, [gP cell-1 h-1, PFT]
+    N2Fix => plt_rbgc%RootN2Fix_pft, & ! inout: completed symbiotic N fixation, [gN cell-1 h-1, PFT]
+    WaterUptake => plt_ew%RPlantRootH2OUptk_pvr, & ! inout: completed water uptake, [m3 cell-1 h-1, root type/layer/PFT]
+    NutrientUptake => plt_rbgc%RootNutUptake_pvr, & ! inout: completed nutrient uptake, [g element cell-1 h-1, species/root type/layer/PFT]
+    AirRootFlux => plt_rbgc%trcg_air2root_flx_pvr, & ! inout: completed air-root gas exchange, [g gas cell-1 h-1, gas/root type/layer/PFT]
     ATCA                          => plt_site%ATCA                            ,& !input  :mean annual air temperature, [oC]
     CCO2EI_gperm3                 => plt_site%CCO2EI_gperm3                   ,& !input  :initial atmospheric CO2 concentration, [g m-3]
     CO2EI                         => plt_site%CO2EI                           ,& !input  :initial atmospheric CO2 concentration, [umol mol-1]
@@ -1068,7 +1085,6 @@ module InitPlantMod
     RootProteinC_pvr              => plt_biom%RootProteinC_pvr                ,& !output :root layer protein C, [gC d-2]
     RootProteinConc_rpvr          => plt_biom%RootProteinConc_rpvr             & !output :root layer protein C concentration, [g g-1]
   )
-  call PrintInfo('beg '//subname)
   !
   !     INITIALIZE ROOT(N=1),MYCORRHIZAL(N=2) MORPHOLOGY AND BIOMASS
   !
@@ -1080,11 +1096,13 @@ module InitPlantMod
   NumStructuralRootAxes_pft(NZ)=0
   RootMyco2ndStrutElms_pvr(:,:,:,NZ)=0._r8
   RootNonstOMConc_pvr(:,:,NZ)=0._r8
-  plt_rbgc%RootNH4Uptake_pft(NZ)   = 0._r8
-  plt_rbgc%RootNO3Uptake_pft(NZ)   = 0._r8
-  plt_rbgc%RootH2PO4Uptake_pft(NZ) = 0._r8
-  plt_rbgc%RootHPO4Uptake_pft(NZ)  = 0._r8
-  plt_rbgc%RootN2Fix_pft(NZ)       = 0._r8
+  if(ResetFluxes)then
+    NH4Uptake(NZ)   = 0._r8
+    NO3Uptake(NZ)   = 0._r8
+    H2PO4Uptake(NZ) = 0._r8
+    HPO4Uptake(NZ)  = 0._r8
+    N2Fix(NZ)       = 0._r8
+  endif
   DO NR=1,MaxNumRootAxes
     plt_morph%RootSegBaseDepth_raxes(NR,NZ)                = SeedDepth_pft(NZ)
     plt_morph%Root1stDepz_raxes(NR,NZ)                     = SeedDepth_pft(NZ)
@@ -1094,7 +1112,7 @@ module InitPlantMod
   D20: DO L=1,NL
     D40: DO N=1,pltpar%jroots
       plt_ew%RootH2OUptkStress_pvr(N,L,NZ)                        = 0._r8
-      plt_ew%RPlantRootH2OUptk_pvr(N,L,NZ)                        = 0._r8
+      if(ResetFluxes)WaterUptake(N,L,NZ) = 0._r8
       PSIRoot_pvr(N,L,NZ)                                          = -0.01_r8
       PSIRootOSMO_vr(N,L,NZ)                                       = OrganOsmoPsi0pt_pft(NZ)+PSIRoot_pvr(N,L,NZ)
       PSIRootTurg_vr(N,L,NZ)                                       = AZMAX1(PSIRoot_pvr(N,L,NZ)-PSIRootOSMO_vr(N,L,NZ))
@@ -1117,7 +1135,7 @@ module InitPlantMod
       plt_morph%RootSAreaPerPlant_pvr(N,L,NZ)                  = 0._r8
       plt_morph%Root2ndEffLen4uptk_rpvr(N,L,NZ)                = 1.0E-03
 
-      plt_rbgc%RootNutUptake_pvr(ids_NH4B:ids_nuts_end,N,L,NZ) = 0._r8
+      if(ResetFluxes)NutrientUptake(ids_NH4B:ids_nuts_end,N,L,NZ) = 0._r8
       plt_rbgc%RootO2Dmnd4Resp_pvr(N,L,NZ)                     = 0._r8
       plt_rbgc%RootNH4DmndSoil_pvr(N,L,NZ)                     = 0._r8
       plt_rbgc%RootNH4DmndBand_pvr(N,L,NZ)                     = 0._r8
@@ -1136,7 +1154,7 @@ module InitPlantMod
       ENDDO
       CCO2A                                             = CCO2EI_gperm3
       CCO2P                                             = 0.030*EXP(-2.621_r8-0.0317_r8*ATCA)*CO2EI
-      plt_rbgc%trcg_air2root_flx_pvr(idg_CO2,N,L,NZ)    = 0._r8
+      if(ResetFluxes)AirRootFlux(idg_CO2,N,L,NZ) = 0._r8
       plt_rbgc%trcg_Root_gas2aqu_flx_vr(idg_CO2,N,L,NZ) = 0._r8
       
       COXYA                                             = COXYE
@@ -1164,8 +1182,8 @@ module InitPlantMod
   ENDDO D20
 
   plt_morph%RootLenDensPerPlant_pvr(1:2,NL+1:JZ1,NZ)=0._r8
-  call PrintInfo('end '//subname)
   end associate
+  call PrintInfo('end '//subname)
   end subroutine InitRootMychorMorphoBio
 !----------------------------------------------------------------------------------------------------
   subroutine ApplySeedBank(NZ,I,RootC)

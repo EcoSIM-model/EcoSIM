@@ -2391,7 +2391,13 @@ module PlantBranchMod
   !   iPlantCalendar_brch(ipltcal_EndSeedFill,=date of physiological maturity
   !
   IF(iPlantCalendar_brch(ipltcal_SetSeedNumber,NB,NZ).NE.0)THEN
-    IF(Reserve2GrainE(ielmc).LE.1.0E-09_r8*PlantPopuLive_pft(NZ))THEN
+    IF(IsNaturalAnnual(iPlantPhenolPattern_pft(NZ),iPlantPhenolType_pft(NZ)) .AND. &
+      iPlantCalendar_brch(ipltcal_EndSeedFill,NB,NZ).NE.0)THEN
+      ! After maturity, this checkpointed counter measures elapsed time to
+      ! annual senescence. Later small grain transfers cannot restart it.
+      ! Crop and perennial no-fill clocks retain their existing behavior.
+      HourFailGrainFill_brch(NB,NZ)=MAX(Hours4PhyslMature,HourFailGrainFill_brch(NB,NZ))+1._r8
+    ELSE IF(Reserve2GrainE(ielmc).LE.1.0E-09_r8*PlantPopuLive_pft(NZ))THEN
       HourFailGrainFill_brch(NB,NZ)=HourFailGrainFill_brch(NB,NZ)+1.0
     ELSE
       HourFailGrainFill_brch(NB,NZ)=0._r8
@@ -2810,28 +2816,9 @@ module PlantBranchMod
     !     iDayPlanting_pft,iYearPlanting_pft=day,year of planting
     !     doInitPlant_pft=PFT initialization flag:0=no,1=yes
     !
-    IF(NB.EQ.MainBranchNum_pft(NZ))THEN
-      !deciduous annual plant      
-
-      IF(iPlantPhenolPattern_pft(NZ).EQ.iplt_annual .AND. iPlantPhenolType_pft(NZ).NE.iphenotyp_evgreen)THEN
-        iDayPlantHarvest_pft(NZ)                              = I
-        iYearPlantHarvest_pft(NZ)                             = iYearCurrent
-        iHarvstType_pft(NZ)                                   = iharvtyp_grain
-        jHarvstType_pft(NZ)                                   = jharvtyp_tmareseed !terminate and reseed for annual plants
-        CanopyCutProxy_pft(NZ)                                = 0._r8
-        THIN_pft(NZ)                                          = 0._r8   !do not 
-        FracBiomHarvsted(iHarvst_pft,:,NZ)                    = 1.0_r8  !remove everything from the aboveground plant
-        FracBiomHarvsted(iHarvst_col,iplthvst_leaf,NZ)        = 0._r8   !drop leaf as litter
-        FracBiomHarvsted(iHarvst_col,iplthvst_finenonleaf,NZ) = 1.0_r8  !grain is removed
-        FracBiomHarvsted(iHarvst_col,iplthvst_stalk,NZ)       = 0._r8   !drop stalk as litter
-        FracBiomHarvsted(iHarvst_col,iplthvst_stdead,NZ)      = 0._r8   !drop standing dead as litter
-        iDayPlanting_pft(NZ)                                  = -1E+06
-        iYearPlanting_pft(NZ)                                 = -1E+06
-        doInitPlant_pft(NZ)                                   = itrue
-        Hours4Leafout_brch(NB,NZ)                             = 0
-        Hours4LeafOff_brch(NB,NZ)                             = 0
-      ENDIF
-    ENDIF
+    ! Natural annual senescence is retired by ResetDeadPlant after growth.
+    ! Do not synthesize a cutting operation: that also removes standing dead
+    ! retained from earlier cohorts and overwrites scheduled management.
   ENDIF
   call PrintInfo('end '//subname)
   end associate
@@ -2987,7 +2974,7 @@ module PlantBranchMod
   real(r8) :: ElmXferStore2Shoot(1:NumPlantChemElms)  
   real(r8) :: dTimeIncLeafout,CNonst2Root
   integer :: L,NE
-  logical ::  PlantChk,checkDeciduos
+  logical :: checkDeciduos
   character(len=*), parameter :: subname='DevelopMainBranch'
 
   associate(                                                           &
@@ -3037,10 +3024,10 @@ module PlantBranchMod
 
   dTimeIncLeafout           = ATRPPD*fTCanopyGroth_pft(NZ)*WFNSP
   Hours2LeafOut_brch(NB,NZ) = Hours2LeafOut_brch(NB,NZ)+dTimeIncLeafout
-  PlantChk                  = iPlantPhenolPattern_pft(NZ).EQ.iplt_annual .AND. iPlantPhenolType_pft(NZ).EQ.iphenotyp_evgreen
   CH2OH                     = 0._r8
 
-  IF(Hours2LeafOut_brch(NB,NZ).LE.HourReq2InitSStor4LeafOut(iPlantPhenolPattern_pft(NZ)) .OR. plantChk)THEN
+  IF(SeedReserveMobilizationAllowed(iPlantPhenolPattern_pft(NZ),iPlantPhenolType_pft(NZ), &
+    Hours2LeafOut_brch(NB,NZ)))THEN
     IF(SeasonalNonstElms_pft(ielmc,NZ).GT.ZERO4Groth_pft(NZ))THEN
       !CPOOLT:=total root nonst + branch nonst
       CPOOLT=TotalRootNonstElms(ielmc)+CanopyNonstElms_brch(ielmc,NB,NZ)

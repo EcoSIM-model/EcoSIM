@@ -366,3 +366,16 @@ target_include_directories(SurfaceVaporTest.x PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/Minimath/
   ${CMAKE_BINARY_DIR}/f90src/DebugTools/
   ${CMAKE_BINARY_DIR}/f90src/HydroTherm/PhysData/)
+
+add_ecosim_executable(RootHydraulicGeometryTest.x RootHydraulicGeometryTest.F90)
+target_include_directories(RootHydraulicGeometryTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/
+  ${CMAKE_BINARY_DIR}/f90src/APIData/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_mods/
+  ${CMAKE_BINARY_DIR}/f90src/Plant_bgc/
+  ${CMAKE_BINARY_DIR}/f90src/DebugTools/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/
+  ${CMAKE_BINARY_DIR}/f90src/Modelpars/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/)
+add_test(NAME root_hydraulic_geometry COMMAND RootHydraulicGeometryTest.x)

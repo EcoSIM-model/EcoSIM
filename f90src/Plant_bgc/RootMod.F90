@@ -29,7 +29,7 @@ implicit none
   character(len=*),private, parameter :: mod_filename = &
   __FILE__
 
-  public :: RootBGCModel
+  public :: RootBGCModel,RefreshRootHydraulicGeometry
 
   contains
   ![header]
@@ -1720,18 +1720,61 @@ implicit none
   end associate
   end subroutine GrowRootMycoAxes
 !----------------------------------------------------------------------------------------------------
+  subroutine RefreshRootHydraulicGeometry(yearIJ,NZ)
+    ! Description:
+    ! Rebuild primary presence from retained geometry before hydraulics, including legacy bottom overshoots.
+    type(yearIJ_type), intent(in) :: yearIJ ! current model clock [-]
+    integer, intent(in) :: NZ ! PFT slot [-]
+    integer :: L,NR
+    real(r8) :: Multiplicity,RootC
+    character(len=*), parameter :: subname='RefreshRootHydraulicGeometry'
+    call PrintInfo('beg '//subname)
+    associate( &
+      Counts => plt_morph%Root1stXNumL_pvr, & ! output: population primary axes by layer/PFT [m-2]
+      Axes => plt_morph%NumStructuralRootAxes_pft, & ! input: structural groups by PFT [-]
+      Tips => plt_morph%Root1stDepz_raxes, & ! input: physical tip depths [m]
+      NU => plt_site%NU, & ! input: top soil layer [-]
+      NL => plt_site%MaxNumRootLays, & ! input: bottom rootable layer [-]
+      Bottom => plt_site%CumSoilThickness_vr, & ! input: layer boundaries [m]
+      Population => plt_site%PlantPopuLive_pft, & ! input: live population [m-2]
+      RootMass => plt_biom%RootElms_pft, & ! input: total root element inventory [g/cell]
+      RetainedC => plt_biom%RootBiomCPerPlant_pft, & ! input: retained allometric root C [gC/plant]
+      Habit => plt_pheno%iPlantPhenolPattern_pft, & ! input: annual/perennial enum [-]
+      Profile => plt_pheno%iPlantRootProfile_pft, & ! input: root profile enum [-]
+      Secondary => plt_pheno%iPlant2ndGrothPattern_pft) ! input: secondary growth enum [-]
+      call GetPlantRoot1stDepz(yearIJ,NZ)
+      ! Presence follows retained geometry even when growth or elongation is zero.
+      Counts(:,NZ)=0._r8
+      if(Population(NZ)>0._r8.and.Axes(NZ)>0)then
+        RootC=MAX(RetainedC(NZ),RootMass(ielmc,NZ)/Population(NZ))
+        Multiplicity=PrimaryRootMultiplicity(RootC,Axes(NZ),Habit(NZ),Profile(NZ),Secondary(NZ),lcoarseroot)
+        do NR=1,Axes(NZ)
+          do L=NU,NL
+            if(MIN(Tips(NR,NZ),Bottom(NL))>Bottom(L-1)) &
+              Counts(L,NZ)=Counts(L,NZ)+Multiplicity*Population(NZ)
+          enddo
+        enddo
+      endif
+    end associate
+    call PrintInfo('end '//subname)
+  end subroutine RefreshRootHydraulicGeometry
+!------------------------------------------------------------------------------------------
   subroutine GetPlantRoot1stDepz(yearIJ,NZ)
+  ! Description:
+  ! Diagnose in-column root geometry, retaining bottom-reaching axes from legacy checkpoints.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
   integer, intent(in) :: NZ
   character(len=*), parameter :: subname='GetPlantRoot1stDepz'
-  INTEGER :: N,NR,L
+  INTEGER :: N,NR,L,TipLayer
+  real(r8) :: Depth
   associate(                                                                &
     ZERO                         => plt_site%ZERO                          ,& !input  :threshold zero for numerical stability, [-]  
     NU                           => plt_site%NU                            ,& !input  :current soil surface layer number, [-]
     DLYR3                        => plt_site%DLYR3                         ,& !input  :vertical thickness of soil layer, [m]    
     MaxNumRootLays               => plt_site%MaxNumRootLays                ,& !input  :maximum root layer number,[-]    
     NumStructuralRootAxes_pft    => plt_morph%NumStructuralRootAxes_pft    ,& !input  :number of structural root axes,[-]    
+    NRoot1stTipLay_raxes         => plt_morph%NRoot1stTipLay_raxes, & ! output: deepest valid tip layer [-]
     Root1stDepz_raxes            => plt_morph%Root1stDepz_raxes            ,& !input  :root layer depth, [m]    
     CumSoilThickness_vr          => plt_site%CumSoilThickness_vr           ,& !input  :depth to bottom of soil layer from surface of grid cell, [m]    
     SoilBulkDensity_vr           => plt_soilchem%SoilBulkDensity_vr        ,& !input  :soil bulk density, [Mg m-3]
@@ -1741,26 +1784,21 @@ implicit none
 
   call PrintInfo('beg' //subname)
   N=ipltroot
-  Root1stAxesTipDepz2Surf_pft=0._r8
-  Root1stLenLoc_rpvr = 0._r8
+  Root1stAxesTipDepz2Surf_pft(:,NZ)=0._r8
+  Root1stLenLoc_rpvr(:,:,NZ)=0._r8
   DO NR=1,NumStructuralRootAxes_pft(NZ)
-    DO L=NU,MaxNumRootLays+1
-      !root tip layer
-      IF(Root1stDepz_raxes(NR,NZ).GT.CumSoilThickness_vr(L-1) .AND. Root1stDepz_raxes(NR,NZ).LE.CumSoilThickness_vr(L))THEN
-        IF(SoilBulkDensity_vr(L).GT.ZERO)THEN
-          !in soil
-          Root1stAxesTipDepz2Surf_pft(NR,NZ)=Root1stDepz_raxes(NR,NZ)-CumSoilThickness_vr(0)
-        ELSE
-          !in ponding water
-          Root1stAxesTipDepz2Surf_pft(NR,NZ)=Root1stDepz_raxes(NR,NZ)
-        ENDIF
-        Root1stLenLoc_rpvr(L,NR,NZ)=Root1stDepz_raxes(NR,NZ)-CumSoilThickness_vr(L-1)
-        EXIT
-      !root full layer  
-      elseif(Root1stDepz_raxes(NR,NZ).GT.CumSoilThickness_vr(L-1))then
-        Root1stLenLoc_rpvr(L,NR,NZ)=DLYR3(L)
-      ENDIF
+    ! Project old overshot depths into the valid soil column for diagnostics;
+    ! retained root biomass and physical checkpoint depths are unchanged.
+    Depth=MIN(Root1stDepz_raxes(NR,NZ),CumSoilThickness_vr(MaxNumRootLays))
+    TipLayer=NU
+    DO L=NU,MaxNumRootLays
+      Root1stLenLoc_rpvr(L,NR,NZ)=MAX(0._r8,MIN(DLYR3(L),Depth-CumSoilThickness_vr(L-1)))
+      if(Depth>CumSoilThickness_vr(L-1))TipLayer=L
     ENDDO
+    NRoot1stTipLay_raxes(NR,NZ)=TipLayer
+    Root1stAxesTipDepz2Surf_pft(NR,NZ)=Depth
+    if(SoilBulkDensity_vr(TipLayer)>ZERO) &
+      Root1stAxesTipDepz2Surf_pft(NR,NZ)=Depth-CumSoilThickness_vr(0)
   ENDDO
   call PrintInfo('end '//subname)
   end associate
@@ -1986,6 +2024,12 @@ implicit none
   !     RootMycoNonst4Grow_OUltd(ielmc),RootMycoNonst4Grow_Oltd(ielmc)=root C growth unltd,ltd by O2
   !     RCO2Nonst4Nassim_OUltd,RCO2Nonst4Nassim_Oltd=respiration for N assimilation unltd,ltd by O2
   !
+  ! Reserve-limited growth must also fit the remaining physical rooting depth.
+  ! Apply the limit before growth respiration and structural C/N/P are deducted.
+  RGrowCO2_OUltd=MIN(RGrowCO2_OUltd,PrimaryRootGrowthLimit(Root1stDepz_raxes(NR,NZ), &
+    CumSoilThickness_vr(MaxNumRootLays),DLYR3(Lnext),Num1stAxesPerStructRootXPOP_pft(NZ), &
+    Root1stSpecLen_pft(N,NZ),FracRootElmAllocm(ielmc,k_fine_comp),RootBiomGrosYld_pft(NZ),DMRespEff))
+  RGrowCO2_Oltd=MIN(RGrowCO2_Oltd,RGrowCO2_OUltd)
   RootMycoNonst4GrowC_OUltd       = RGrowCO2_OUltd/DMRespEff
   RootMycoNonst4GrowC_Oltd        = RGrowCO2_Oltd/DMRespEff
 
@@ -2916,6 +2960,12 @@ implicit none
   !     RootMycoNonst4Grow_OUltd(ielmc),RootMycoNonst4Grow_Oltd(ielmc)=root C growth unltd,ltd by O2
   !     RCO2Nonst4Nassim_OUltd,RCO2Nonst4Nassim_Oltd=respiration for N assimilation unltd,ltd by O2
   !
+  ! Reserve-limited growth must also fit the remaining physical rooting depth.
+  ! Apply the limit before growth respiration and structural C/N/P are deducted.
+  RGrowCO2_OUltd=MIN(RGrowCO2_OUltd,PrimaryRootGrowthLimit(Root1stDepz_raxes(NR,NZ), &
+    CumSoilThickness_vr(MaxNumRootLays),DLYR3(Lnext),Num1stAxesPerStructRootXPOP_pft(NZ), &
+    Root1stSpecLen_pft(N,NZ),FracRootElmAllocm(ielmc,k_fine_comp),RootBiomGrosYld_pft(NZ),DMRespEff))
+  RGrowCO2_Oltd=MIN(RGrowCO2_Oltd,RGrowCO2_OUltd)
   RootMycoNonst4GrowC_OUltd       = RGrowCO2_OUltd/DMRespEff
   RootMycoNonst4GrowC_Oltd        = RGrowCO2_Oltd/DMRespEff
 
@@ -4668,6 +4718,9 @@ implicit none
   !     Root1stLenPP_rpvr=primary root length per plant
   !
   Root1stDepz_raxes(NR,NZ) = Root1stDepz_raxes(NR,NZ)+Root1stExtenzPP
+  ! Growth was limited before allocating C/N/P; suppress only roundoff at the boundary.
+  if(Root1stExtenzPP>0._r8)Root1stDepz_raxes(NR,NZ)= &
+    MIN(CumSoilThickness_vr(MaxNumRootLays),Root1stDepz_raxes(NR,NZ))
   if(Root1stExtenzPP.LT.0._r8) &
     Root1stDepz_raxes(NR,NZ)=MAX(SeedDepth_pft(NZ),Root1stDepz_raxes(NR,NZ))
   

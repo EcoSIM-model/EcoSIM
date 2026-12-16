@@ -127,18 +127,24 @@ module grosubsMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine Live2DeadTransformation(yearIJ)
+  ! Description:
+  ! Transfer standing residue to litter once per hour and update plant element budgets.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ  
   character(len=*), parameter :: subname='Live2DeadTransformation'
   integer :: L,K,NZ,M,NE,NB
-  real(r8) :: XFRC,XFRN,XFRP,XFRE
+  real(r8) :: XFRE
+  real(r8), parameter :: StandingDeadKd_annual=1.0E-03_r8  !physical lodging of natural annual herbs [h-1]
   real(r8), parameter :: StandingDeadKd_decid=1.5814E-04_r8  !first-order decay rate of deciduous standing dead biomass to litter
   real(r8), parameter :: StandingDeadKd_other=1.5814E-05_r8  !first-order decay rate of non-deciduous standing dead biomass to litter
-  real(r8) :: StandingDeadKd
+  real(r8) :: FallFraction !fraction of standing residue transferred this hour [-]
 !     begin_execution
 
   call PrintInfo('beg '//subname)
   associate(                                                                    &
+    DeadHeight => plt_morph%CanopyHeightDead_pft, & !inout: standing residue height [m, PFT]
+    GrowthHabit => plt_pheno%iPlantPhenolPattern_pft, & !input: annual/perennial class [-, PFT]
+    PhenologyType => plt_pheno%iPlantPhenolType_pft, & !input: evergreen/deciduous class [-, PFT]
     CanopyGrowEnergyLow_pft => plt_pheno%CanopyGrowEnergyLow_pft ,& !input: low-temperature inactivation, [J mol-1], PFT
     CanopyGrowEnergyHigh_pft => plt_pheno%CanopyGrowEnergyHigh_pft ,& !input: high-temperature inactivation, [J mol-1], PFT
     CH4ByFire_CumYr_pft            => plt_distb%CH4ByFire_CumYr_pft            ,& !input  :plant CH4 emission from fire, [g d-2 ]
@@ -194,10 +200,19 @@ module grosubsMod
       fTCanopyGroth_pft(NZ)=calc_canopy_grow_tempf(real_truncate(TKS_vr(NU)+TempOffset_pft(NZ),1.e-3_r8), &
         CanopyGrowEnergyLow_pft(NZ),CanopyGrowEnergyHigh_pft(NZ))
     endif
-    if(iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. .NOT.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))then
-      StandingDeadKd=StandingDeadKd_decid
+    if(UsesAnnualLodging(GrowthHabit(NZ),PhenologyType(NZ),iPlantRootProfile_pft(NZ)))then
+      ! Lodging moves intact material to surface litter independently of temperature.
+      ! Reducing height and mass together keeps stem radius constant at fixed density.
+      FallFraction=StandingDeadKd_annual
+      if(sum(StandDeadCompKElms_pft(ielmc,:,NZ))>0._r8)then
+        DeadHeight(NZ)=DeadHeight(NZ)*(1._r8-FallFraction)
+      else
+        DeadHeight(NZ)=0._r8
+      endif
+    else if(iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. .NOT.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))then
+      FallFraction=StandingDeadKd_decid*fTCanopyGroth_pft(NZ)
     else
-      StandingDeadKd=StandingDeadKd_other
+      FallFraction=StandingDeadKd_other*fTCanopyGroth_pft(NZ)
     endif
     !
     !     ACTIVATE DORMANT SEEDS
@@ -216,12 +231,11 @@ module grosubsMod
     !
     !     LitrFall FROM STANDING DEAD (i.e. loss of standing dead)
     !
-    !     XFRC,XFRN,XFRP=LitrFall from standing dead
-    !     fTCanopyGroth_pft=temperature function for canopy growth
+    !     XFRE=transfer of one element in one residue fraction
     !    
     D6235: DO M=1,jsken
       DO NE=1,NumPlantChemElms
-        XFRE=StandingDeadKd*fTCanopyGroth_pft(NZ)*StandDeadCompKElms_pft(NE,M,NZ)
+        XFRE=FallFraction*StandDeadCompKElms_pft(NE,M,NZ)
         
         IF(iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. .not.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))THEN
           !grass/bryophyte
@@ -529,23 +543,9 @@ module grosubsMod
   !here it tries to enforce the Shinozaki's pipe model (1964), to some extent (Jinyun Tang)
   RootBiomCPerPlant_pft(NZ)  = AMAX1(dscal*RootBiomCPerPlant_pft(NZ),RootElms_pft(ielmc,NZ)/PlantPopuLive_pft(NZ))
   
-  IF(NumStructuralRootAxes_pft(NZ).GT.0)THEN
-    IF(iPlantPhenolPattern_pft(NZ).EQ.iplt_annual)THEN
-      Num1stAxesPerStructRootX_pft(NZ) = AMAX1(1.0_r8,RootBiomCPerPlant_pft(NZ)**0.833_r8)/NumStructuralRootAxes_pft(NZ)
-    elseif(is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))then
-      if(lcoarseroot)then
-        !for woody vascular, structural root axes is counted by one
-        Num1stAxesPerStructRootX_pft(NZ) = AMIN1(1._R8,AMAX1(1.0_r8,RootBiomCPerPlant_pft(NZ)**0.7143_r8)/NumStructuralRootAxes_pft(NZ))
-      else
-        Num1stAxesPerStructRootX_pft(NZ) = AMAX1(1.0_r8,RootBiomCPerPlant_pft(NZ)**0.7143_r8)/NumStructuralRootAxes_pft(NZ)
-      endif
-    else
-      !for herbaceous plant, **(1./0.95) 
-      Num1stAxesPerStructRootX_pft(NZ) = AMAX1(1.0_r8,RootBiomCPerPlant_pft(NZ)**1.053_r8)/NumStructuralRootAxes_pft(NZ)
-    endif
-  else
-    Num1stAxesPerStructRootX_pft(NZ) = 1._r8
-  ENDIF
+  Num1stAxesPerStructRootX_pft(NZ)=PrimaryRootMultiplicity(RootBiomCPerPlant_pft(NZ), &
+    NumStructuralRootAxes_pft(NZ),iPlantPhenolPattern_pft(NZ),iPlantRootProfile_pft(NZ), &
+    iPlant2ndGrothPattern_pft(NZ),lcoarseroot)
   Num1stAxesPerStructRootXPOP_pft(NZ) = Num1stAxesPerStructRootX_pft(NZ)*PlantPopuLive_pft(NZ)
   Num1stRootAxesPP_pft(NZ)            = Num1stAxesPerStructRootX_pft(NZ)*NumStructuralRootAxes_pft(NZ)
 

@@ -12,7 +12,7 @@ module PlantMathFuncMod
   use MiniMathMod
   use MiniFuncMod
   use ElmIDMod
-  use PlantBGCPars, only: CanopySnowCapacityPerArea,CanopySnowAreaCoeff
+  use PlantBGCPars, only: CanopySnowCapacityPerArea,CanopySnowAreaCoeff,HourReq2InitSStor4LeafOut
 implicit none
   character(len=*), parameter, private :: mod_filename=&
   __FILE__
@@ -30,6 +30,134 @@ implicit none
     real(r8) :: SoluteConcMin       
   end type PlantSoluteUptakeConfig_type
 contains
+
+!------------------------------------------------------------------------------------------
+  function PrimaryRootMultiplicity(RootC,AxisCount,GrowthHabit,RootProfile,SecondaryGrowth,CoarseRoots) result(Multiplicity)
+    ! Description:
+    ! Return population-independent primary axes per structural group for growth and hydraulics.
+    real(r8), intent(in) :: RootC ! retained root carbon per plant [gC/plant]
+    integer, intent(in) :: AxisCount,GrowthHabit,RootProfile,SecondaryGrowth ! structural groups and trait enums [-]
+    logical, intent(in) :: CoarseRoots ! woody-root process enabled [-]
+    real(r8) :: Multiplicity
+    character(len=*), parameter :: subname='PrimaryRootMultiplicity'
+    call PrintInfo('beg '//subname)
+    Multiplicity=1._r8
+    if(AxisCount>0)then
+      if(GrowthHabit==iplt_annual)then
+        Multiplicity=MAX(1._r8,MAX(0._r8,RootC)**0.833_r8)/AxisCount
+      elseif(is_plant_woody_vascular(RootProfile,SecondaryGrowth))then
+        Multiplicity=MAX(1._r8,MAX(0._r8,RootC)**0.7143_r8)/AxisCount
+        if(CoarseRoots)Multiplicity=MIN(1._r8,Multiplicity)
+      else
+        Multiplicity=MAX(1._r8,MAX(0._r8,RootC)**1.053_r8)/AxisCount
+      endif
+    endif
+    call PrintInfo('end '//subname)
+  end function PrimaryRootMultiplicity
+
+!------------------------------------------------------------------------------------------
+  function PrimaryRootGrowthLimit(Depth,Bottom,NextThickness,Axes,SpecificLength,FineFraction,Yield,RespEfficiency) result(Limit)
+    ! Description:
+    ! Limit elongation respiration before reserve consumption so allocated C/N/P fits the rootable column.
+    real(r8), intent(in) :: Depth,Bottom,NextThickness ! tip, rootable bottom and next layer thickness [m]
+    real(r8), intent(in) :: Axes,SpecificLength,FineFraction ! population axis count, [m/gC], fine C fraction [-]
+    real(r8), intent(in) :: Yield,RespEfficiency ! growth C yield and respiration/nonstructural C ratios [-]
+    real(r8) :: Limit,Distance
+    character(len=*), parameter :: subname='PrimaryRootGrowthLimit'
+    call PrintInfo('beg '//subname)
+    Distance=MAX(0._r8,MIN(NextThickness,Bottom-Depth))
+    Limit=huge(1._r8)
+    if(SpecificLength*FineFraction*Yield>0._r8) &
+      Limit=Distance*MAX(0._r8,Axes)*MAX(0._r8,RespEfficiency)/(SpecificLength*FineFraction*Yield)
+    call PrintInfo('end '//subname)
+  end function PrimaryRootGrowthLimit
+
+!------------------------------------------------------------------------------------------
+  function CanopyPressureFromWater(StorageC,Water) result(Pressure)
+    ! Description:
+    ! Invert get_FDM using retained canopy C and tissue water, without adding or removing water.
+    ! Saturated and drier-than-representable inventories use zero and -5000 MPa respectively.
+    real(r8), intent(in) :: StorageC ! carbon represented by the canopy water-storage law [gC/cell]
+    real(r8), intent(in) :: Water ! retained symplasmic water [m3/cell]
+    real(r8) :: Pressure,Ratio,Delta
+    character(len=*), parameter :: subname='CanopyPressureFromWater'
+    call PrintInfo('beg '//subname)
+    if(.not.ieee_is_finite(StorageC).or..not.ieee_is_finite(Water).or.Water<0._r8.or.StorageC<0._r8) &
+      call endrun('Invalid canopy pressure-volume inventory',__LINE__)
+    Pressure=0._r8
+    if(StorageC>0._r8)then
+      Pressure=-5000._r8
+      if(Water>0._r8)then
+        Ratio=1.e-6_r8*StorageC/Water
+        Delta=MAX(0._r8,MIN(get_FDM(-5000._r8),Ratio)-0.16_r8)
+        Pressure=-2._r8*Delta/(0.10_r8-0.05_r8*Delta)
+      endif
+    endif
+    call PrintInfo('end '//subname)
+  end function CanopyPressureFromWater
+
+!------------------------------------------------------------------------------------------
+  logical function IsNaturalAnnual(GrowthHabit,PhenologyType)
+    ! Description:
+    ! Identify natural annuals using the existing annual/non-evergreen crop convention.
+    integer, intent(in) :: GrowthHabit ! annual/perennial enum, [-]
+    integer, intent(in) :: PhenologyType ! evergreen/deciduous enum, [-]
+    character(len=*), parameter :: subname='IsNaturalAnnual'
+
+    call PrintInfo('beg '//subname)
+    IsNaturalAnnual=GrowthHabit.EQ.iplt_annual .AND. PhenologyType.NE.iphenotyp_evgreen
+    call PrintInfo('end '//subname)
+  end function IsNaturalAnnual
+
+!------------------------------------------------------------------------------------------
+  logical function UsesAnnualLodging(GrowthHabit,PhenologyType,RootProfile)
+    ! Description:
+    ! Apply physical lodging to natural annual grasses and grasslike herbs, including clover.
+    integer, intent(in) :: GrowthHabit   ! annual/perennial enum, [-]
+    integer, intent(in) :: PhenologyType ! evergreen/deciduous enum, [-]
+    integer, intent(in) :: RootProfile   ! bryophyte, grasslike or treelike enum, [-]
+    character(len=*), parameter :: subname='UsesAnnualLodging'
+
+    call PrintInfo('beg '//subname)
+    UsesAnnualLodging=IsNaturalAnnual(GrowthHabit,PhenologyType) .AND. RootProfile==iplt_grasslike
+    call PrintInfo('end '//subname)
+  end function UsesAnnualLodging
+
+!------------------------------------------------------------------------------------------
+  logical function AnnualCohortRecoveryAllowed(GrowthHabit,PhenologyType,TerminationType,SpeciesLive,Population)
+    ! Description:
+    ! Permit failed natural-annual recovery only for a living, populated species
+    ! without a terminating disturbance today. Historical harvest dates also
+    ! describe natural senescence and cannot distinguish a management kill.
+    integer, intent(in) :: GrowthHabit ! annual/perennial enum, [-]
+    integer, intent(in) :: PhenologyType ! evergreen/deciduous enum, [-]
+    integer, intent(in) :: TerminationType ! today's no-action/terminate/reseed policy, [-]
+    integer, intent(in) :: SpeciesLive ! species living flag, iTrue/iFalse, [-]
+    real(r8), intent(in) :: Population ! surviving population, [plants cell-1]
+    character(len=*), parameter :: subname='AnnualCohortRecoveryAllowed'
+
+    call PrintInfo('beg '//subname)
+    AnnualCohortRecoveryAllowed=IsNaturalAnnual(GrowthHabit,PhenologyType) &
+      .AND. TerminationType.EQ.jharvtyp_noaction .AND. SpeciesLive.EQ.iTrue .AND. Population.GT.0._r8
+    call PrintInfo('end '//subname)
+  end function AnnualCohortRecoveryAllowed
+
+!------------------------------------------------------------------------------------------
+  logical function SeedReserveMobilizationAllowed(GrowthHabit,PhenologyType,LeafoutClock)
+    ! Description:
+    ! Keep annual seed reserves accessible during establishment, including first
+    ! leaf growth. Preserve the configured leafout window for perennials.
+    integer, intent(in) :: GrowthHabit ! annual/perennial enum, [-]
+    integer, intent(in) :: PhenologyType ! evergreen/deciduous enum, [-]
+    real(r8), intent(in) :: LeafoutClock ! temperature/turgor-weighted leafout time, [h]
+    character(len=*), parameter :: subname='SeedReserveMobilizationAllowed'
+
+    call PrintInfo('beg '//subname)
+    SeedReserveMobilizationAllowed=LeafoutClock.LE.HourReq2InitSStor4LeafOut(GrowthHabit) &
+      .OR. (GrowthHabit.EQ.iplt_annual .AND. PhenologyType.EQ.iphenotyp_evgreen) &
+      .OR. IsNaturalAnnual(GrowthHabit,PhenologyType)
+    call PrintInfo('end '//subname)
+  end function SeedReserveMobilizationAllowed
 
 !------------------------------------------------------------------------------------------
   integer function LeafDevelopmentNode(LeavesAppeared,LeafNumberCap,NodesInitiated) result(NodeIndex)

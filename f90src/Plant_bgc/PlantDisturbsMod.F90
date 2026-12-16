@@ -6,7 +6,7 @@ module PlantDisturbsMod
   use minimathmod,        only: isclose, AZMAX1
   use EcoSIMCtrlDataType, only: DazCurrYear
   use PlantBalMod,        only: SumPlantBranchBiome,SumPlantBiomStates,SumRootBiome,CheckPlantBalanceZ,SumPlantBiome,SumLitfallBlg
-  use LitterFallMod, only : SetDeadPlant
+  use LitterFallMod, only : SetDeadPlant,ResetFailedNaturalAnnual
   use InitPlantMod,  only : InitPlantPhenoMorphoBio,InitRootMychorMorphoBio  
   use PlantDebugMod
   use ElmIDMod
@@ -114,185 +114,65 @@ module PlantDisturbsMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine RemoveDeadAnnual(yearIJ,NZ)
-  !
-  !remove annual plant biomass 
-  implicit none
-  type(yearIJ_type), intent(in) :: yearIJ
-  integer, intent(in) :: NZ
-  character(len=*), parameter :: subname='RemoveDeadAnnual'
-
-  logical :: checkDroughtDeciduos
-  real(r8) :: dshootLoss(NumPlantChemElms)
-  real(r8) :: drootLoss(NumPlantChemElms)
-  integer :: NE,M,NB,L,N
-  associate(                                                               &
-    ifoliar                     => pltpar%ifoliar                         ,& !input  :group id of plant foliar litter    
-    NumOfBranches_pft           => plt_morph%NumOfBranches_pft            ,& !input  :number of branches,[-]    
-    LeafStrutElms_brch          => plt_biom%LeafStrutElms_brch            ,& !input  :branch leaf structural element mass, [g d-2]    
-    PlantElmAllocMat4Litr       => plt_soilchem%PlantElmAllocMat4Litr     ,& !input  :litter kinetic fraction, [-]
-    PetolShethStrutElms_brch    => plt_biom%PetolShethStrutElms_brch      ,& !input  :branch sheath structural element, [g d-2]    
-    StalkStrutElms_brch         => plt_biom%StalkStrutElms_brch           ,& !input  :branch stalk structural element mass, [g d-2]
-    StalkRsrvElms_brch          => plt_biom%StalkRsrvElms_brch            ,& !input  :branch reserve element mass, [g d-2]
-    HuskStrutElms_brch          => plt_biom%HuskStrutElms_brch            ,& !input  :branch husk structural element mass, [g d-2]
-    EarStrutElms_brch           => plt_biom%EarStrutElms_brch             ,& !input  :branch ear structural chemical element mass, [g d-2]
-    GrainStrutElms_brch         => plt_biom%GrainStrutElms_brch           ,& !input  :branch grain structural element mass, [g d-2]    
-    k_fine_comp                 => pltpar%k_fine_comp                     ,& !input  :fine litter complex id    
-    MaxNumRootLays              => plt_site%MaxNumRootLays                ,& !input  :maximum root layer number,[-]        
-    NU                          => plt_site%NU                            ,& !input  :current soil surface layer number, [-]    
-    LitrfallElms_pvr            => plt_bgcr%LitrfallElms_pvr              ,& !inoput :plant LitrFall element, [g d-2 h-1]    
-    SeasonalNonstElms_pft       => plt_biom%SeasonalNonstElms_pft         ,& !input: plant stored nonstructural element at current step, [g d-2]  
-    MainBranchNum_pft           => plt_morph%MainBranchNum_pft            ,& !input  :id number of main branch,[-]    
-    Myco_pft                    => plt_morph%Myco_pft                     ,& !input  :mycorrhizal type (no or yes),[-]    
-    iPlantPhenolPattern_pft     => plt_pheno%iPlantPhenolPattern_pft      ,& !input  :plant growth habit: annual or perennial,[-]    
-    iPlantPhenolType_pft        => plt_pheno%iPlantPhenolType_pft         ,& !input  :climate signal for phenological progress: none, temperature, water stress,[-]    
-    RootNodulStrutElms_rpvr     => plt_biom%RootNodulStrutElms_rpvr       ,& !input  :root layer nodule element, [g d-2]
-    RootNodulNonstElms_rpvr     => plt_biom%RootNodulNonstElms_rpvr       ,& !input  :root layer nonstructural element, [g d-2]
-    RootMyco2ndStrutElms_rpvr   => plt_biom%RootMyco2ndStrutElms_rpvr     ,& !input  :root layer element secondary axes, [g d-2]    
-    RootMyco1stStrutElms_rpvr   => plt_biom%RootMyco1stStrutElms_rpvr     ,& !input  :root layer element primary axes, [g d-2]    
-    NGTopRootLayer_pft          => plt_morph%NGTopRootLayer_pft           ,& !input  :soil layer at planting depth, [-]    
-    NumStructuralRootAxes_pft   => plt_morph%NumStructuralRootAxes_pft    ,& !input  :number of structural root axes,[-]    
-    RootMycoNonstElms_rpvr      => plt_biom%RootMycoNonstElms_rpvr        ,& !inoput :root layer nonstructural element, [g d-2]    
-    CanopyNonstElms_brch        => plt_biom%CanopyNonstElms_brch          ,& !inoput :branch nonstructural element, [g d-2]    
-    Days4FalseBreak_pft         => plt_pheno%Days4FalseBreak_pft          ,& !inoput :accumulated days to singifying false break
-    SeasonalNonstCDayAve_pft    => plt_biom%SeasonalNonstCDayAve_pft       & !inoput: daily average seasonal storage C for annual plant death check, [g d-2]   
-  )
-  call PrintInfo('beg '//subname)
-  checkDroughtDeciduos=iPlantPhenolType_pft(NZ).EQ.iphenotyp_drouhtdecidu .OR. iPlantPhenolType_pft(NZ).EQ.iphenotyp_coldroutdecid
-
-  IF(iPlantPhenolPattern_pft(NZ).EQ.iplt_annual .and. checkDroughtDeciduos)THEN
-    SeasonalNonstCDayAve_pft(NZ)=SeasonalNonstCDayAve_pft(NZ)+SeasonalNonstElms_pft(ielmc,NZ)/24._r8
-    !Evaluate the completed daily mean and count consecutive qualifying days.
-    if(yearIJ%J.EQ.24)then
-      if(eval_annual_false_break_death(yearIJ,NZ))then
-        Days4FalseBreak_pft(NZ)=Days4FalseBreak_pft(NZ)+1
-      else
-        Days4FalseBreak_pft(NZ)=0
-      endif
-    endif
-    
-    if(yearIJ%J.EQ.24 .and. Days4FalseBreak_pft(NZ).GE.Days2CallFalseBreak)then
-      !add CanopyNonstElms_brch to below ground litter at layer NGTopRootLayer_pft(NZ)
-
-      DO M=1,jsken
-        DO  NB=1,NumOfBranches_pft(NZ)
-          DO NE=1,NumPlantChemElms
-            LitrfallElms_pvr(NE,M,k_fine_comp,NGTopRootLayer_pft(NZ),NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,NGTopRootLayer_pft(NZ),NZ)+&
-              (CanopyNonstElms_brch(NE,NB,NZ)+LeafStrutElms_brch(NE,NB,NZ)+PetolShethStrutElms_brch(NE,NB,NZ)+ &
-              StalkStrutElms_brch(NE,NB,NZ)+StalkRsrvElms_brch(NE,NB,NZ)+HuskStrutElms_brch(NE,NB,NZ)+&
-              EarStrutElms_brch(NE,NB,NZ)+GrainStrutElms_brch(NE,NB,NZ))*PlantElmAllocMat4Litr(NE,ifoliar,M,NZ)
-            dshootLoss(NE) =dshootLoss(NE) +(CanopyNonstElms_brch(NE,NB,NZ)+LeafStrutElms_brch(NE,NB,NZ)+PetolShethStrutElms_brch(NE,NB,NZ)+ &
-              StalkStrutElms_brch(NE,NB,NZ)+StalkRsrvElms_brch(NE,NB,NZ) + &
-              HuskStrutElms_brch(NE,NB,NZ)+EarStrutElms_brch(NE,NB,NZ)+GrainStrutElms_brch(NE,NB,NZ))*PlantElmAllocMat4Litr(NE,ifoliar,M,NZ)
-          ENDDO
-        ENDDO
-
-        DO L=NU,MaxNumRootLays
-          DO NE=1,NumPlantChemElms        
-            DO N=1,Myco_pft(NZ)
-              LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)+&
-              (sum(RootMyco2ndStrutElms_rpvr(NE,N,L,1:NumStructuralRootAxes_pft(NZ),NZ)) + &              
-                RootMycoNonstElms_rpvr(NE,N,L,NZ))*PlantElmAllocMat4Litr(NE,ifoliar,M,NZ)
-              drootLoss(NE) =drootLoss(NE)+(sum(RootMyco2ndStrutElms_rpvr(NE,N,L,1:NumStructuralRootAxes_pft(NZ),NZ)) + &              
-                RootMycoNonstElms_rpvr(NE,N,L,NZ))*PlantElmAllocMat4Litr(NE,ifoliar,M,NZ)
-            ENDDO  
-            LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)+&
-              (sum(RootMyco1stStrutElms_rpvr(NE,L,1:NumStructuralRootAxes_pft(NZ),NZ))  &
-              +RootNodulStrutElms_rpvr(NE,L,NZ)+ RootNodulNonstElms_rpvr(NE,L,NZ))*PlantElmAllocMat4Litr(NE,ifoliar,M,NZ)            
-            drootLoss(NE) =drootLoss(NE)+(sum(RootMyco1stStrutElms_rpvr(NE,L,1:NumStructuralRootAxes_pft(NZ),NZ))  &
-              +RootNodulStrutElms_rpvr(NE,L,NZ)+ RootNodulNonstElms_rpvr(NE,L,NZ))*PlantElmAllocMat4Litr(NE,ifoliar,M,NZ)              
-          ENDDO  
-        ENDDO  
-      ENDDO 
-      !      
-      call SetDeadPlant(yearIJ,NZ,NumOfBranches_pft(NZ))
-      !
-      plt_pheno%doReSeed_pft(NZ)=.FALSE.
-
-      call InitPlantPhenoMorphoBio(NZ)
-      !
-      call InitRootMychorMorphoBio(NZ)
-
-      call ReplenishFalseBreakSeedReserve(yearIJ,NZ)
-    endif
-  endif  
-
-  call PrintInfo('end '//subname)
-  end associate    
-  END subroutine RemoveDeadAnnual
-!----------------------------------------------------------------------------------------------------
-  subroutine ReplenishFalseBreakSeedReserve(yearIJ,NZ)
   ! Description:
-  ! Restore a low non-crop annual reserve after false-break death, using a
-  ! prescribed external seedbank subsidy. In the existing model convention,
-  ! crop annuals use evergreen phenology; they and perennials are excluded.
-  ! This default has no input switch and is not a finite seedbank pool. Add
-  ! only missing C/N/P through the existing seed-input and NBP bookkeeping.
+  ! Count complete warm, dry days of a germinated annual without live canopy.
+  ! A whole dry day has no seed-zone axis demand, so no buried-axis elongation
+  ! is possible. Never infer failure from a reserve plateau or a leafout clock.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ ! current model day/hour, [-]
   integer, intent(in) :: NZ ! active PFT index, [-]
-  character(len=*), parameter :: subname='ReplenishFalseBreakSeedReserve'
-  real(r8), parameter :: ReserveFloorFraction=0.5_r8 ! trigger below half the initial seed C allocation, [-]
-  real(r8) :: target(NumPlantChemElms) ! seed-reserve target, [g element d-2]
-  real(r8) :: added(NumPlantChemElms) ! prescribed external seed input, [g element d-2]
-  real(r8) :: oldC ! reserve carbon immediately before supplementation, [gC d-2]
+  character(len=*), parameter :: subname='RemoveDeadAnnual'
+  logical :: DryStalled
+  integer :: LSeed
+  real(r8) :: PSISeed
 
   call PrintInfo('beg '//subname)
-  associate(                                                        &
-    SeasonalNonstElms_pft   => plt_biom%SeasonalNonstElms_pft,      & ! inout: seasonal reserve C/N/P, [g element d-2]
-    SeedPlantedElm_pft      => plt_biom%SeedPlantedElm_pft,         & ! inout: timestep external seed input, [g element d-2]
-    SeedCMass_pft           => plt_morph%SeedCMass_pft,             & ! input: original seed carbon mass,    [gC seed-1]
-    PlantPopuLive_pft       => plt_site%PlantPopuLive_pft,          & ! input: modeled plant population,     [plants d-2]
-    iPlantPhenolPattern_pft => plt_pheno%iPlantPhenolPattern_pft,   & ! input: annual/perennial enum,      [-]
-    iPlantPhenolType_pft    => plt_pheno%iPlantPhenolType_pft,      & ! input: evergreen crop versus deciduous natural phenology, [-]
-    rNCGrain_pft            => plt_allom%rNCGrain_pft,              & ! input: seed N:C ratio,   [gN gC-1]
-    rPCGrain_pft            => plt_allom%rPCGrain_pft,              & ! input: seed P:C ratio,    [gP gC-1]
-    Eco_NBP_CumYr_col       => plt_bgcr%Eco_NBP_CumYr_col           & ! inout: ecosystem annual C balance including seed inputs, [gC d-2]
+  associate( &
+    GrowthHabit => plt_pheno%iPlantPhenolPattern_pft, & ! input: annual/perennial enum, [PFT]
+    PhenologyType => plt_pheno%iPlantPhenolType_pft, & ! input: evergreen/deciduous enum, [PFT]
+    Calendar => plt_pheno%iPlantCalendar_brch, & ! input: cohort developmental dates, [stage/branch/PFT]
+    MainBranch => plt_morph%MainBranchNum_pft, & ! input: main branch index, [PFT]
+    DryHours => plt_pheno%SeedlingDryHours_pft, & ! inout: qualifying hours in the current day, [h, PFT]
+    DryDays => plt_pheno%Days4FalseBreak_pft, & ! inout: consecutive complete qualifying days, [day, PFT]
+    SeedLayer => plt_morph%NGTopRootLayer_pft, & ! input: soil layer containing the seed, [PFT]
+    AxisHeight => plt_morph%HypocotHeight_pft, & ! input: axis height above the seed, [m, PFT]
+    TBase => plt_morph%HypocotTBase_pft, & ! input: seed-zone base growth temperature, [C, PFT]
+    CanopyHeight => plt_morph%CanopyHeightLive_pft, & ! input: live aboveground canopy height, [m, PFT]
+    NumBranches => plt_morph%NumOfBranches_pft, & ! input: started branch count, [PFT]
+    SeedT => plt_ew%TKS_vr, & ! input: soil temperatures, [K, soil layer]
+    SoilPSI => plt_ew%ElvAdjstedSoilH2OPSIMPa_vr, & ! input: elevation-adjusted total water potential, [MPa, soil layer]
+    Elevation => plt_site%ALT & ! input: column elevation, [m]
   )
-  if(iPlantPhenolPattern_pft(NZ).EQ.iplt_annual .and. iPlantPhenolType_pft(NZ).NE.iphenotyp_evgreen)then
-    target        = 0._r8
-    target(ielmc) = SeedCMass_pft(NZ)*PlantPopuLive_pft(NZ)
-    oldC          = SeasonalNonstElms_pft(ielmc,NZ)
-    if(target(ielmc).GT.0._r8 .and. oldC.LT.ReserveFloorFraction*target(ielmc))then
-      target(ielmn)               = rNCGrain_pft(NZ)*target(ielmc)
-      target(ielmp)               = rPCGrain_pft(NZ)*target(ielmc)
-      added                       = max(0._r8,target-SeasonalNonstElms_pft(:,NZ))
-      SeasonalNonstElms_pft(:,NZ) = SeasonalNonstElms_pft(:,NZ)+added
-      SeedPlantedElm_pft(:,NZ)    = SeedPlantedElm_pft(:,NZ)+added
-      Eco_NBP_CumYr_col           = Eco_NBP_CumYr_col+added(ielmc)
-
-      write(iulog,'(A,I3,A,I5,A,I4,A,ES16.8,A,ES16.8,A,3ES16.8)') &
-        ' False-break seedbank: PFT',NZ,' year',plt_site%iYearCurrent,' day',yearIJ%I, &
-        ' oldC=',oldC,' targetC=',target(ielmc),' added C,N,P=',added(ielmc),added(ielmn),added(ielmp)
+  if(IsNaturalAnnual(GrowthHabit(NZ),PhenologyType(NZ)))then
+    ! Negative sentinel means a legacy checkpoint has no daily dry-hour state;
+    ! its old reserve-clock-based day count cannot be reused for this criterion.
+    if(DryHours(NZ)<0)then
+      DryDays(NZ)=0
+      DryHours(NZ)=0
+    endif
+    if(yearIJ%J==1)DryHours(NZ)=0
+    LSeed=SeedLayer(NZ)
+    PSISeed=SoilPSI(LSeed)-mGravAccelerat*Elevation
+    ! False breaks concern establishment. A reproductive annual with a dry,
+    ! leafless canopy must complete senescence instead of being replenished as
+    ! a failed seedling and having its standing stems dropped into litter.
+    DryStalled=NumBranches(NZ)>0 .AND. AxisHeight(NZ)>0._r8 .AND. &
+      Calendar(ipltcal_InitFloral,MainBranch(NZ),NZ).EQ.0 .AND. &
+      isclose(CanopyHeight(NZ),0._r8) .AND. SeedT(LSeed)-TC2K>TBase(NZ) .AND. PSISeed<=SeedlingPSIBase
+    if(DryStalled)DryHours(NZ)=DryHours(NZ)+1
+    if(yearIJ%J==24)then
+      if(DryHours(NZ)==24)then
+        DryDays(NZ)=DryDays(NZ)+1
+      else
+        DryDays(NZ)=0
+      endif
+      if(DryDays(NZ)>=Days2CallFalseBreak)call ResetFailedNaturalAnnual(yearIJ,NZ,'sustained dry seed zone')
     endif
   endif
   end associate
   call PrintInfo('end '//subname)
-  end subroutine ReplenishFalseBreakSeedReserve
-!----------------------------------------------------------------------------------------------------
-  function eval_annual_false_break_death(yearIJ,NZ)result(tokill)
-  implicit none
-  type(yearIJ_type), intent(in) :: yearIJ
-  integer, intent(in) :: NZ
-  logical :: tokill
-  associate(                                                           &
-    CanopyHeightLive_pft       => plt_morph%CanopyHeightLive_pft     , & !inoput :canopy height, [m]    
-    SeasonalNonstCDayAve_pft   => plt_biom%SeasonalNonstCDayAve_pft  , & !input : daily average seasonal storage C for annual plant death check, [g d-2]
-    ZERO4Groth_pft             => plt_biom%ZERO4Groth_pft            , & !input :threshold zero for plang growth calculation, [-]    
-    Hours2LeafOut_brch         => plt_pheno%Hours2LeafOut_brch       , & !inoput:counter for mobilizing nonstructural C during spring leafout/dehardening, [h]    
-    NumOfBranches_pft          => plt_morph%NumOfBranches_pft        , & !input :number of branches,[-]    
-    iPlantPhenolPattern_pft    => plt_pheno%iPlantPhenolPattern_pft  , & !input :plant growth habit: annual or perennial,[-]        
-    SeasonalNonstElms_pft      => plt_biom%SeasonalNonstElms_pft     , & !inoput:plant stored nonstructural element at current step, [g d-2]  
-    CanopyNonstElms_brch       => plt_biom%CanopyNonstElms_brch        & !input :branch nonstructural element, [g d-2]
-  )
-  
-  tokill= any(CanopyNonstElms_brch(ielmc,1:NumOfBranches_pft(NZ),NZ)>0._r8) &
-    .and. isclose(SeasonalNonstCDayAve_pft(NZ),SeasonalNonstElms_pft(ielmc,NZ)) &
-    .and. any(Hours2LeafOut_brch(1:NumOfBranches_pft(NZ),NZ).GT.HourReq2InitSStor4LeafOut(iPlantPhenolPattern_pft(NZ))) &
-    .and. SeasonalNonstElms_pft(ielmc,NZ).GT.ZERO4Groth_pft(NZ) .and. isclose(CanopyHeightLive_pft(NZ),0._r8)
-
-  end associate
-  end function eval_annual_false_break_death
-!----------------------------------------------------------------------------------------------------
+  end subroutine RemoveDeadAnnual
+!------------------------------------------------------------------------------------------
   subroutine RemoveStandingDead(yearIJ,NZ)
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ  

@@ -5,6 +5,7 @@ state. Exercise phenology types 0--5, two turnover classes, C/N/P transfers,
 threshold completion, a new spring/autumn cycle and the cold short-day rearm.
 For combined phenology, check winter cold suppression, pre-floral drought,
 growing-phase/armed/window gates and cold/drought threshold boundaries.
+Check that wet hours preserve accumulated drought stress in annual grass and clover.
 No site run or restart file is used.
 """
 import argparse
@@ -85,7 +86,7 @@ def main():
     branches = (ROOT / 'f90src/Plant_bgc/PlantBranchMod.F90').read_text()
     base = '\n'.join(
         [procedure(phenology, name) for name in
-         ['ColdDroughtDeciduPhenology', 'ColdDeciduousBranchPhenology',
+         ['DroughtDeciduousPhenology', 'ColdDroughtDeciduPhenology', 'ColdDeciduousBranchPhenology',
           'CropEvergreenPhenology', 'branch_specific_phenology']] +
         [procedure(branches, name) for name in
          ['ResetNonAnnualBranch', 'ResetBranchPhenology']])
@@ -148,7 +149,7 @@ program leaf_off_reset_test
   ! Verify seasonal transitions, bounded litterfall and element conservation.
   use fixture
   implicit none
-  integer :: typ, woody, h, ne, life, checks=0
+  integer :: typ, woody, h, ne, life, group, checks=0
   real(r8) :: expected, original(3), remaining(3), litter(3), at_deadline(3)
 
   do typ=0,5
@@ -224,6 +225,30 @@ program leaf_off_reset_test
   call ResetBranchPhenology(300,12,1,1)
   call check(reset_calls==0,'shortening days below 12 h do not rearm a dormant cold type')
   call check(plt_pheno%Hours4LiterfalAftMature_brch(1,1)==101,'short-day dormancy preserves the litterfall clock')
+
+  ! Wet hours between dry spells leave the leaf-off clock unchanged.
+  do group=iembroytyp_Monocots,iembroytyp_Eudicots
+    call reset(iphenotyp_drouhtdecidu,0)
+    plt_pheno%iPlantPhenolPattern_pft=iplt_annual
+    plt_pheno%iEmbryophyteType_pft=group
+    plt_pheno%HourReq4LeafOff_brch=220._r8
+    plt_pheno%Hours4LeafOff_brch(1,1)=218._r8
+    plt_ew%PSICanopy_pft=-2.01_r8
+    call branch_specific_phenology(80,12,1,1)
+    call near(plt_pheno%Hours4LeafOff_brch(1,1),219._r8,'a dry hour adds to the leaf-off clock')
+    plt_ew%PSICanopy_pft=-.1_r8
+    do h=13,23
+      call branch_specific_phenology(80,h,1,1)
+    enddo
+    call near(plt_pheno%Hours4LeafOff_brch(1,1),219._r8,'wet hours preserve accumulated drought stress')
+    plt_ew%PSICanopy_pft=-2._r8
+    call branch_specific_phenology(80,24,1,1)
+    call near(plt_pheno%Hours4LeafOff_brch(1,1),219._r8,'no increment exactly at the threshold')
+    plt_ew%PSICanopy_pft=-2.01_r8
+    call branch_specific_phenology(81,1,1,1)
+    call near(plt_pheno%Hours4LeafOff_brch(1,1),220._r8,'drought accumulation resumes after wet hours')
+    call check(plt_pheno%EnablePlantLeafOut_brch(1,1)==iTrue,'the next dry hour completes leaf-off')
+  enddo
 
   ! Unfinished autumn leaf-off must still finish during lengthening winter days.
   call reset(3,0)
