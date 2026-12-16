@@ -6,6 +6,13 @@ dimensions:
 	ntopou = 1 ;
 	nlevs = 20 ;
 variables:
+	double soil_evap_dmeff(ntopou) ;
+		soil_evap_dmeff:units = "1" ;
+		soil_evap_dmeff:long_name = "Soil evaporation effective-moisture heterogeneity amplitude" ;
+	float fAeroMicb(ngrid) ;
+		fAeroMicb:FillValue = -999.89999999999998 ;
+		fAeroMicb:long_name = "Fraction of bioaerosol depsoition C for microbes" ;
+		fAeroMicb:units = "gC biomass/gC deposition" ;
 	float ALATG(ngrid) ;
 		ALATG:long_name = "Latitude" ;
 		ALATG:units = "degrees north" ;
@@ -406,14 +413,6 @@ variables:
 		RSPmL:FillValue = -999.9 ;
 		RSPmL:long_name = "Initial manure litter P" ;
 		RSPmL:units = "gP m-2" ;
-	float fAeroLiveMB(ngrid) ;
-	    fAeroLiveMB:FillValue = -999.9 ;
-		fAeroLiveMB:long_name = "Fraction of bioaerosol depsoition C for live microbes" ;
-		fAeroLiveMB:units ="gC biomass/gC deposition" ;
-	float fAeroDeadMB(ngrid) ;
-	    fAeroDeadMB:FillValue = -999.9 ;
-		fAeroDeadMB:long_name = "Fraction of bioaerosol depsoition C for dead microbes" ;
-		fAeroDeadMB:units ="gC biomass/gC deposition" ;
 	float fAeroMoss(ngrid) ;
 	    fAeroMoss:FillValue = -999.9 ;
 		fAeroMoss:long_name = "Fraction of bioaerosol depsoition C for moss" ;
@@ -422,14 +421,6 @@ variables:
 	    fAeroLich:FillValue = -999.9 ;
 		fAeroLich:long_name = "Fraction of bioaerosol depsoition C for lichen" ;
 		fAeroLich:units ="gC biomass/gC deposition" ;
-	float fAeroDeadNMB(ngrid) ;
-	    fAeroDeadNMB:FillValue = -999.9 ;
-		fAeroDeadNMB:long_name = "Fraction of bioaerosol depsoition C for dead non microbes" ;
-		fAeroDeadNMB:units ="gC biomass/gC deposition" ;
-	float fAeroDOM(ngrid) ;
-	    fAeroDOM:FillValue = -999.9 ;
-		fAeroDOM:long_name = "Fraction of bioaerosol depsoition C for dissolvable organic matter" ;
-		fAeroDOM:units ="gC biomass/gC deposition" ;
 	int NHW ;
 	int NHE ;
 	int NVN ;
@@ -739,17 +730,13 @@ data:
  RSPmL =
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -999 ;
 
- fAeroLiveMB = 0.1 ;
 
- fAeroDeadMB = 0.6 ;
 
- fAeroMoss = 0.01 ;
+ fAeroMoss = 0.400000006 ;
 
- fAeroLich = 0.01 ;
+ fAeroLich = 0.100000001 ;
 
- fAeroDeadNMB = 0.08 ;
 
- fAeroDOM = 0.2 ;
 
  NHW = 1 ;
 
@@ -758,4 +745,6 @@ data:
  NVN = 1 ;
 
  NVS = 1 ;
+ fAeroMicb = 0.400000006 ;
+ soil_evap_dmeff = 0 ;
 }

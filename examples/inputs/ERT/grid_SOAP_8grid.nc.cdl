@@ -6,6 +6,9 @@ dimensions:
 	ntopou = 8 ;
 	nlevs = 20 ;
 variables:
+	double soil_evap_dmeff(ntopou) ;
+		soil_evap_dmeff:units = "1" ;
+		soil_evap_dmeff:long_name = "Soil evaporation effective-moisture heterogeneity amplitude" ;
 	float ALATG(ngrid) ;
 		ALATG:long_name = "Latitude" ;
 		ALATG:units = "degrees north" ;
@@ -1220,4 +1223,5 @@ data:
  NVN = 1 ;
 
  NVS = 1 ;
+ soil_evap_dmeff = 0, 0, 0, 0, 0, 0, 0, 0 ;
 }
