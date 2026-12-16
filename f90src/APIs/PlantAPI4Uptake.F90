@@ -97,6 +97,13 @@ implicit none
   plt_ew%VPA                       = VPA_col(NY,NX)                    !vapor pressure as climate input
   plt_ew%RIB                       = RIB_col(NY,NX)                    !richardson stability number,  computed in surface radiation model
   plt_site%ZEROS2                  = ZEROS2(NY,NX)                     !numerical threshold
+  !Column values the hydraulic pass reads but only the canopy-radiation send used to set. Without
+  !them every column sees the values left by the last column radiated, which makes results depend on
+  !which columns share a rank: RawIsoTSurf2CanopyHScal_col scales the canopy-to-sink resistance of
+  !each PFT (UpdateCanopyProperty), KoppenClimZone switches that term, ZEROS is a threshold.
+  plt_ew%RawIsoTSurf2CanopyHScal_col = RawIsoTSurf2CanopyHScal_col(NY,NX)
+  plt_site%KoppenClimZone          = KoppenClimZone_col(NY,NX)
+  plt_site%ZEROS                   = ZEROS(NY,NX)
   plt_ew%Air_Heat_Sens_store_col   = Air_Heat_Sens_store_col(NY,NX)    !initialized to zero,  but is needed iterately to update heat source for surface energy balance calculation?
   plt_ew%Air_Heat_Latent_store_col = Air_Heat_Latent_store_col(NY,NX)  !initialized to zero,  but is needed iteratively for surface energy calculation
   plt_ew%EMS_modify_scalar_col     = EMS_modify_scalar_col(NY,NX)             !scaling factor for longwave radiation, should be 1 in the coupling, but needs to be in the API

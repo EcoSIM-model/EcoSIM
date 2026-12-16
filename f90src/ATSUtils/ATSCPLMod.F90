@@ -8,6 +8,8 @@ module ATSCPLMod
   use ATSEcoSIMAdvanceMod
   use EcoContainers_module
   use c_f_interface_module, only : c_f_string_ptr
+  use abortutils, only : endrun
+  use GridConsts, only : JP
   implicit none
 
   public
@@ -85,6 +87,13 @@ contains
   num_cols = env%shortwave_radiation%size
   num_components = env%mole_fraction%components
   num_pfts = sizes%num_pfts
+  !PFT slots must fit the EcoSIM PFT arrays (JP) and the per-column space ATS allocates
+  !for them (one slot per cell of the column): more slots would write into the next column
+  if(num_pfts<1 .or. num_pfts>JP .or. num_pfts>size_col)then
+    write(*,*)'EcoSIM: number of pfts =',num_pfts,'; allowed 1 to',min(JP,size_col), &
+      '(maximum PFTs',JP,', cells per column',size_col,')'
+    call endrun('invalid number of pfts passed from ATS',__LINE__)
+  endif
 
   data_ptr = env%mole_fraction%data
   call c_f_pointer(data_ptr, data3D, [size_col, num_cols, num_components])

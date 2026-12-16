@@ -214,6 +214,7 @@ contains
   plt_site%NK                         = NK_col(NY,NX)
   plt_site%OXYE                       = OXYE_col(NY,NX)
   plt_ew%RawCanopyH2SinkZ_col         = RawCanopyH2SinkZ_col(NY,NX)
+  plt_ew%RawIsoTSurf2CanopyHScal_col  = RawIsoTSurf2CanopyHScal_col(NY,NX)
   plt_ew%RawIsoTAtm2CanopySinkZ_col   = RawIsoTAtm2CanopySinkZ_col(NY,NX)
   plt_ew%RIB                          = RIB_col(NY,NX)
   plt_rad%SineSunInclAnglNxtHour_col  = SineSunInclAnglNxtHour_col(NY,NX)

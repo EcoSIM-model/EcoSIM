@@ -59,6 +59,13 @@ implicit none
   character(len=*), private, parameter :: mod_filename = &
   __FILE__
 
+  !Prescribed-phenology canopy layering: each PFT's leaf and stem area is spread over the
+  !shared canopy layers in proportion to the overlap of the layer with [base, height] of
+  !that PFT, base = frac x height of the PFT. 0 puts the foliage anywhere from the ground
+  !up to the PFT height (no crown base is prescribed); raise it for crown-base trees.
+  real(r8), parameter :: LeafBaseHeightFrac_SP = 0._r8
+  real(r8), parameter :: StemBaseHeightFrac_SP = 0._r8
+
   public :: GetRootProfile
   public :: SetCanopyProfile
   public :: PrescribePhenologyInterp
@@ -216,6 +223,51 @@ implicit none
   end subroutine SetCanopyProfile
 
 !------------------------------------------------------------------------------------------
+  subroutine SpreadAreaOverCanopyLayers(area,zbase,ztop,zgrid,gridok,areaz)
+  ! Description:
+  ! Distribute a PFT's total area over the shared canopy layers by the overlap of each
+  ! layer with the PFT's own vertical extent [zbase, ztop]. The weights sum to 1, so the
+  ! PFT total is conserved. zgrid(0:NumCanopyLayers) holds the layer interfaces, layer 1
+  ! at the bottom. Without a valid grid the area is spread uniformly (the former default).
+  implicit none
+  real(r8), intent(in)  :: area
+  real(r8), intent(in)  :: zbase
+  real(r8), intent(in)  :: ztop
+  real(r8), intent(in)  :: zgrid(0:NumCanopyLayers)
+  logical,  intent(in)  :: gridok
+  real(r8), intent(out) :: areaz(NumCanopyLayers)
+  real(r8) :: ov(NumCanopyLayers)
+  real(r8) :: tot
+  integer  :: L
+
+  areaz = 0._r8
+  if(area<=0._r8)return
+  if(.not.gridok)then
+    areaz = area/real(NumCanopyLayers,kind=r8)
+    return
+  endif
+
+  ov = 0._r8
+  if(ztop-zbase>1.e-6_r8)then
+    DO L=1,NumCanopyLayers
+      ov(L)=AZMAX1(MIN(ztop,zgrid(L))-MAX(zbase,zgrid(L-1)))
+    ENDDO
+  endif
+  tot = sum(ov)
+  if(tot>0._r8)then
+    areaz = area*ov/tot
+  else
+    !no vertical extent (or outside the grid): all area in the layer holding the height
+    DO L=1,NumCanopyLayers
+      if(ztop<zgrid(L) .or. L==NumCanopyLayers)then
+        areaz(L)=area
+        exit
+      endif
+    ENDDO
+  endif
+  end subroutine SpreadAreaOverCanopyLayers
+
+!------------------------------------------------------------------------------------------
   subroutine PrescribePhenologyInterp(I, NHW, NHE, NVN, NVS)
   ! Description:
   ! Interpolate prescribed canopy structure and assign each named PFT's root profile.
@@ -240,7 +292,7 @@ implicit none
   REAL(R8) :: PerPlantRootLen_vr(1:JZ)
 
   if(ats_cpl_mode)then
-    !ATS supplies daily LAI, SAI and height; keep uniform leaf inclination
+    !ATS supplies daily LAI and SAI (height comes from the PFT trait table); keep uniform leaf inclination
     DO NX=NHW,NHE
       DO NY=NVN,NVS
         DO NZ=1,NP_col(NY,NX)
@@ -313,8 +365,6 @@ implicit none
           endif
           StandDeadSurfArea_pft(NZ,NY,NX)=tsai_day_pft(NZ,NY,NX)
           CanopyHeightDead_pft(NZ,NY,NX)=CanopyHeightLive_pft(NZ,NY,NX)
-          CanopySurfAreaProfDead_pft(1:NumCanopyLayers,NZ,NY,NX)= &
-            StandDeadSurfArea_pft(NZ,NY,NX)/real(NumCanopyLayers,r8)
           DeadArea=DeadArea+StandDeadSurfArea_pft(NZ,NY,NX)
           CanopyHeightLive_pft(NZ,NY,NX)=0._r8
           tlai_day_pft(NZ,NY,NX)=0._r8
@@ -330,8 +380,7 @@ implicit none
         if(tlai_day_pft(NZ,NY,NX)+tsai_day_pft(NZ,NY,NX)>ZEROS(NY,NX))then
           CanopyHeight_col(NY,NX)=MAX(CanopyHeight_col(NY,NX),CanopyHeightLive_pft(NZ,NY,NX))
         endif
-        CanopyLeafAreaZ_pft(1:NumCanopyLayers,NZ,NY,NX)=tlai_day_pft(NZ,NY,NX)/real(NumCanopyLayers,kind=r8)
-        CanopyStemSurfAreaZ_pft(1:NumCanopyLayers,NZ,NY,NX)=tsai_day_pft(NZ,NY,NX)/real(NumCanopyLayers,kind=r8)
+        !layer profiles of leaf and stem area follow once the layer grid is known
 
         !per-PFT leaf and stem areas, and the canopy carbon they imply. The carbon
         !sets the plant water storage capacity in RootWaterUptake (CanopyMassC4H2OStorage)
@@ -358,10 +407,6 @@ implicit none
         endif
       ENDDO
 
-      !set vertical desitribution of LAI and
-      CanopyLeafAareZ_col(1:NumCanopyLayers,NY,NX)=CanopyLeafArea_col(NY,NX)/real(NumCanopyLayers,kind=r8)
-      CanopyStemAareZ_col(1:NumCanopyLayers,NY,NX)=StemArea_col(NY,NX)/real(NumCanopyLayers,kind=r8)
-
       !divide canopy height
       CanopyHeightZ_col(NumCanopyLayers,NY,NX) = CanopyHeight_col(NY,NX)+0.01_r8
       ZL1(NumCanopyLayers)                     = CanopyHeightZ_col(NumCanopyLayers,NY,NX)
@@ -376,7 +421,34 @@ implicit none
          DO L=NumCanopyLayers,1,-1
            CanopyHeightZ_col(L-1,NY,NX)=CanopyHeightZ_col(L,NY,NX)-DZL
          ENDDO
+         CanopyHeightZ_col(0,NY,NX)=0._r8
       ENDIF
+
+      !vertical distribution of each PFT's leaf, stem and standing-dead area: weighted by the
+      !overlap of the layer with the PFT's own extent, so a short PFT stays below a tall one.
+      !The column profile is the sum over PFTs.
+      CanopyLeafAareZ_col(1:NumCanopyLayers,NY,NX)=0._r8
+      CanopyStemAareZ_col(1:NumCanopyLayers,NY,NX)=0._r8
+      DO NZ=1,NP_col(NY,NX)
+        call SpreadAreaOverCanopyLayers(tlai_day_pft(NZ,NY,NX), &
+          LeafBaseHeightFrac_SP*CanopyHeightLive_pft(NZ,NY,NX),CanopyHeightLive_pft(NZ,NY,NX), &
+          CanopyHeightZ_col(0:NumCanopyLayers,NY,NX),AreaInterval.GT.ZEROS(NY,NX), &
+          CanopyLeafAreaZ_pft(1:NumCanopyLayers,NZ,NY,NX))
+        call SpreadAreaOverCanopyLayers(tsai_day_pft(NZ,NY,NX), &
+          StemBaseHeightFrac_SP*CanopyHeightLive_pft(NZ,NY,NX),CanopyHeightLive_pft(NZ,NY,NX), &
+          CanopyHeightZ_col(0:NumCanopyLayers,NY,NX),AreaInterval.GT.ZEROS(NY,NX), &
+          CanopyStemSurfAreaZ_pft(1:NumCanopyLayers,NZ,NY,NX))
+        if(StandDeadSurfArea_pft(NZ,NY,NX)>0._r8)then
+          call SpreadAreaOverCanopyLayers(StandDeadSurfArea_pft(NZ,NY,NX), &
+            StemBaseHeightFrac_SP*CanopyHeightDead_pft(NZ,NY,NX),CanopyHeightDead_pft(NZ,NY,NX), &
+            CanopyHeightZ_col(0:NumCanopyLayers,NY,NX),AreaInterval.GT.ZEROS(NY,NX), &
+            CanopySurfAreaProfDead_pft(1:NumCanopyLayers,NZ,NY,NX))
+        endif
+        CanopyLeafAareZ_col(1:NumCanopyLayers,NY,NX)=CanopyLeafAareZ_col(1:NumCanopyLayers,NY,NX) &
+          +CanopyLeafAreaZ_pft(1:NumCanopyLayers,NZ,NY,NX)
+        CanopyStemAareZ_col(1:NumCanopyLayers,NY,NX)=CanopyStemAareZ_col(1:NumCanopyLayers,NY,NX) &
+          +CanopyStemSurfAreaZ_pft(1:NumCanopyLayers,NZ,NY,NX)
+      ENDDO
 
       DO NZ=1,NP_col(NY,NX)
         !empty ATS PFT slot: zero its roots rather than inheriting the

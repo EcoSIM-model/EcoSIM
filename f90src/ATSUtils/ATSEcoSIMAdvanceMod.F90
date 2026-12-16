@@ -411,7 +411,9 @@ implicit none
     !irootType_col(NY,NX) = a_PFT(NY,1)
     !if(ldo_sp_mode) call PlantCanopyRadsModel(I,J,NY,NX,0.0_r8)
     !Fill number of plants from npfts
-    if(a_PFT(1,NY).EQ.0.0)then
+    !A column is bare only if every slot is empty (type 0). Empty slots may sit anywhere,
+    !a leading zero must not hide later PFTs; each empty slot is made inactive below.
+    if(all(a_PFT(1:num_pfts,NY).EQ.0))then
       NP0_col(NY,NX) = 0
       NP_col(NY,NX) = 0
     else
@@ -465,7 +467,7 @@ implicit none
 
             if (a_PlantInit(NY,1) .LT. 0.5_r8) call InitPrescribedPlantState(NZ,NY,NX)
         else
-            !Empty PFT slot (zeros are packed at the end of a_PFT). NP_col still
+            !Empty PFT slot (type 0, anywhere among the slots). NP_col still
             !includes it, so mark it inactive (DATAPI=0) with no canopy or roots
             DATAPI(NZ,NY,NX)               = 0
             tlai_day_pft(NZ,NY,NX)         = 0._r8
