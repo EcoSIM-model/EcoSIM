@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frozen-conductance root–soil water exchange · EcoSIM</title>
+<style>
+:root{--ink:#18352e;--muted:#526860;--green:#146750;--blue:#28758d;--amber:#965324;--line:#d6e1da;--paper:#fff;--bg:#f1f5ef}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.65 system-ui,-apple-system,sans-serif}main{max-width:1120px;margin:auto;padding:44px 26px 64px}header{max-width:940px}.eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:750;color:var(--green)}h1{font-size:clamp(34px,5vw,56px);line-height:1.1;letter-spacing:-.035em;margin:16px 0 24px}h2{font-size:27px;line-height:1.25;margin:0 0 18px}h3{font-size:19px;margin:24px 0 10px}p{margin:0 0 16px}.lead{font-size:21px;line-height:1.55}a{color:var(--green);text-underline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:10px 22px;margin:24px 0}section{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:30px;margin:22px 0;scroll-margin-top:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}.grid>*{min-width:0}.eq{padding:17px 20px;background:#eef4f0;border-radius:8px;margin:18px 0;font:21px/1.8 Georgia,serif;overflow:auto}.eq small{font:14px/1.6 system-ui,sans-serif;color:var(--muted);display:block}.note{border-left:4px solid var(--amber);background:#fff5e9;padding:17px 20px;margin:18px 0}.muted,figcaption{color:var(--muted);font-size:14px}code{font-size:.88em;background:#eef4f0;padding:2px 4px;border-radius:3px;overflow-wrap:anywhere}pre{overflow:auto;background:#eef4f0;padding:18px;border-radius:8px;line-height:1.65}pre code{padding:0}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:12px;text-align:left;vertical-align:top}th{background:#eef4f0}li{margin:10px 0}.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.flow div{padding:16px;border:1px solid var(--line);border-radius:10px;background:#f7faf6}.flow strong{display:block;color:var(--green);margin-bottom:7px}.flow p{margin:0;font-size:14px}.controls label{display:block;font-weight:650;margin:12px 0 2px}input[type=range]{width:100%;accent-color:var(--green)}output{font-variant-numeric:tabular-nums;font-weight:500;color:var(--muted)}button{font:inherit;padding:8px 14px;border:1px solid var(--line);border-radius:7px;background:white;color:var(--green);cursor:pointer}button:hover{background:#eef4f0}.metric{padding:16px;background:#eef4f0;border-radius:10px;margin-bottom:12px}.metric strong{display:block;font-size:28px;line-height:1.4}.track{height:28px;border-radius:6px;overflow:hidden;background:#e5ebe6;display:flex;margin:6px 0 14px}.layer1{background:var(--green)}.layer2{background:var(--blue)}.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-bottom:16px}.key{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px}.numbers{font-variant-numeric:tabular-nums}.result{min-height:66px;margin-top:14px}.warn{color:var(--amber);font-weight:650}.status{font-size:14px;border:1px solid var(--line);padding:12px;border-radius:8px}footer{color:var(--muted);font-size:13px;margin-top:26px}@media(max-width:720px){main{padding:28px 14px}section{padding:22px 17px}.grid,.flow{grid-template-columns:1fr}.eq{font-size:18px;padding:14px}.lead{font-size:19px}th,td{padding:9px}}@media print{body{background:white}main{max-width:none;padding:0}nav,.controls{display:none}section{break-inside:avoid;border-radius:0}.eq{white-space:normal}a{color:inherit}h1{font-size:36px}}
+</style>
+</head>
+<body><main>
+<header>
+<div class="eyebrow">EcoSIM numerical design · 17 December 2026</div>
+<h1>Frozen conductance,<br>conservative root exchange</h1>
+<p class="lead">Use the accepted canopy solve to fix root–soil conductance and the hourly water budget. Let soil pressure change where that water is taken up, while preserving how much water the canopy receives.</p>
+<p>This document describes the solver-independent root exchange interface in this patch, extracted from development of the alternative Richards solver. The canopy’s nonlinear water and energy calculation runs once; soil iterations use its saved fluxes and conductances.</p>
+<div class="status"><strong>Implementation status:</strong> snapshot extraction and the constrained derivative are implemented and tested in the shared root exchange library. The existing WATSUB and ATS drivers retain their current water updates. Production-driver activation and reconciliation of root-carried heat and chemical uptake remain pending.</div>
+</header>
+<nav aria-label="Document sections"><a href="#local">Local derivative</a><a href="#conservation">Conservative derivative</a><a href="#demo">Two-layer example</a><a href="#acceptance">Acceptance</a><a href="#code">Code map</a><a href="#limits">Limits &amp; checks</a></nav>
+<section id="local">
+<h2>1. What is frozen?</h2>
+<p>For one root type, soil layer and PFT, let <i>q</i> be the signed rate <strong>into soil</strong>. Uptake is negative; hydraulic release is positive. A conducting path has the local relation below, with fixed elevation terms absorbed into the effective canopy potential.</p>
+<div class="eq">q = G (Ψ<sub>c,eff</sub> − Ψ<sub>s</sub>), &nbsp; G = 1 / (R<sub>soil</sub> + R<sub>root</sub>)
+<small>q: m³ cell⁻¹ h⁻¹ · G: m³ cell⁻¹ h⁻¹ MPa⁻¹ · Ψ: MPa</small></div>
+<p>The soil perturbation is ΔΨ<sub>s</sub> = Δ(p + Ψ<sub>osm</sub>). Elevation cancels between reference and trial on a fixed mesh. When osmotic potential is held fixed, this is simply the soil water pressure change Δp.</p>
+<div class="grid"><div>
+<h3>Frozen-conductance approximation</h3>
+<div class="eq">∂q / ∂p ≈ −G<br>∂U / ∂p ≈ +G <small>U = −q denotes positive plant uptake on an uptake path. These are the local, unconstrained slopes.</small></div>
+<p>A wetter soil has a higher pressure. At fixed canopy pressure and resistance, it supplies more water to the plant.</p>
+</div><div>
+<h3>Terms omitted from that slope</h3>
+<div class="eq">dq/dp = −G + (Ψ<sub>c,eff</sub> − Ψ<sub>s</sub>) dG/dp<br>+ G dΨ<sub>c,eff</sub>/dp</div>
+<p>This expression assumes dΨ<sub>s</sub>/dp = 1. The approximation drops resistance feedback and the response of the iterated canopy state. It does not differentiate stomatal regulation, transpiration, canopy storage or temperature.</p>
+</div></div>
+<p>In <a href="../f90src/Plant_bgc/UptakesMod.F90"><code>RootWaterUptake</code></a>, the optional snapshot records <code>1 / SoilRootResist4H2O_pvr(N,L)</code> only for nonzero pathways accepted by the canopy. The snapshot preserves root type, layer and PFT. It supplies a linearization coefficient, not the full derivative of the nonlinear, limited canopy calculation.</p>
+</section>
+<section id="conservation">
+<h2>2. Constrain the derivative to preserve canopy water</h2>
+<p>Using −G independently in each layer would change the total uptake after the canopy had already accounted for it. The implementation instead fixes <strong>separate gross uptake and gross release totals for each PFT</strong>. Opposing exchanges cannot cancel before their budgets are set.</p>
+<p>Within one PFT and one direction, index the nonzero root pathways by <i>i</i>. Set s = −1 for uptake or +1 for release; x<sub>i</sub> is a nonnegative volume and Q<sub>i</sub> = s x<sub>i</sub> is the signed soil transfer.</p>
+<div class="eq">w<sub>i</sub> = Δt G<sub>i</sub>, &nbsp; T = Δt ∑<sub>i</sub> |q<sub>i</sub><sup>0</sup>|<br>
+b<sub>i</sub> = Δt |q<sub>i</sub><sup>0</sup>| − s w<sub>i</sub> ΔΨ<sub>i</sub><br>
+x<sub>i</sub> = clip(b<sub>i</sub> + w<sub>i</sub> λ, 0, L<sub>i</sub>), &nbsp; ∑<sub>i</sub> x<sub>i</sub> = T
+<small>Δt is in hours; x, Q, b, L and T are in m³ per cell. w is in m³ per cell per MPa. The last step of the hour uses the remaining gross budget.</small></div>
+<p>The scalar λ is a constraint correction with pressure units. It redistributes the prescribed exchange among available pathways; it is <strong>not a newly solved physiological canopy pressure</strong>. The reference pressure and conductance remain those saved with the hourly canopy solve.</p>
+<h3>The resulting cross-layer derivative</h3>
+<p>Hold the active bounds fixed. For the free pathways, W = ∑w<sub>i</sub> and the budget condition gives dλ = s ∑w<sub>i</sub>dΨ<sub>i</sub>/W. Substitution gives:</p>
+<div class="eq">dQ<sub>i</sub> = −w<sub>i</sub> (dΨ<sub>i</sub> − ∑<sub>j</sub>w<sub>j</sub>dΨ<sub>j</sub>/W)<br>
+J<sub>Q</sub> = ∂Q/∂p = −B, &nbsp; B = diag(w) − w wᵀ/W
+<small>Integrated derivative J<sub>Q</sub>: m³ cell⁻¹ MPa⁻¹. At fixed Δt, divide by Δt for the corresponding rate derivative. Here osmosis is fixed.</small></div>
+<p>Free conductances are aggregated by soil layer before this operator is applied. Each PFT and direction contributes its own B. <a href="../f90src/Plant_bgc/RootExchange/RootWaterExchangeMod.F90"><code>RootPressureProduct</code></a> evaluates the matrix–vector product directly, without constructing a dense matrix.</p>
+<div class="grid"><div><h3>What this guarantees</h3><ul>
+<li><strong>Zero change to the gross budget:</strong> column sums of J<sub>Q</sub> vanish.</li>
+<li><strong>Redistribution:</strong> drying one uptake layer shifts its share toward other free layers.</li>
+<li><strong>Uniform-shift invariance:</strong> a common pressure change produces no redistribution while the same paths remain free.</li>
+</ul></div><div><h3>How it enters the soil equation</h3><div class="eq">R = V<sup>n+1</sup> − V<sup>n</sup> − Q<sub>flow</sub> − Q<sub>root</sub><br>∂R/∂p contains −J<sub>Q</sub> = +B</div><p>B is positive semidefinite and has a common-pressure null mode. It couples layers but does not supply an absolute pressure reference.</p></div></div>
+<h3>Water limits and inactive pathways</h3>
+<p>Uptake limits use beginning-of-step liquid above the protected air-dry minimum; release limits use beginning-of-step unfilled pore space. Root-carbon shares divide access to these inventories. Limits remain fixed during the candidate solve. Bound pathways have zero slope in the selected active set; the remaining free pathways are rebalanced. With fewer than two free layers, the conservative layer derivative is zero. Inactive hourly pathways stay inactive and accepted directions do not reverse.</p>
+<p>If the fixed gross budget cannot fit within these limits, allocation returns <code>RootExchangeInfeasible</code>. It does not silently reduce the canopy demand.</p>
+</section>
+<section id="demo">
+<h2>3. Explore a two-layer uptake allocation</h2>
+<p>One PFT takes up 6 L h⁻¹ from layer 1 and 4 L h⁻¹ from layer 2 at the reference state. Frozen conductances are 0.1 and 0.2 m³ h⁻¹ MPa⁻¹. Both pathways remain uptake pathways. The controls change pressure and the available volume for this candidate step.</p>
+<div class="grid"><div class="controls">
+<label for="dt">Candidate interval <output id="dtValue" for="dt"></output></label><input id="dt" type="range" min="0.05" max="1" step="0.05" value="0.25">
+<label for="dp1">Layer 1 pressure change <output id="dp1Value" for="dp1"></output></label><input id="dp1" type="range" min="-40" max="40" step="1" value="-10">
+<label for="dp2">Layer 2 pressure change <output id="dp2Value" for="dp2"></output></label><input id="dp2" type="range" min="-40" max="40" step="1" value="0">
+<label for="cap1">Layer 1 available water <output id="cap1Value" for="cap1"></output></label><input id="cap1" type="range" min="0" max="10" step="0.1" value="3">
+<label for="cap2">Layer 2 available water <output id="cap2Value" for="cap2"></output></label><input id="cap2" type="range" min="0" max="10" step="0.1" value="3">
+<p class="muted">Pressure changes are relative to the hourly reference; negative means drying. Limits already include the protected water and root share.</p><button id="reset" type="button">Reset example</button>
+</div><div>
+<div class="legend"><span><i class="key layer1"></i>Layer 1</span><span><i class="key layer2"></i>Layer 2</span></div>
+<div class="metric">Prescribed canopy uptake this step<strong id="target">2.500 L</strong></div>
+<div>Reference allocation</div><div class="track" aria-hidden="true"><span class="layer1" style="width:60%"></span><span class="layer2" style="width:40%"></span></div>
+<div class="numbers" id="reference">Layer 1: 1.500 L · Layer 2: 1.000 L</div>
+<div style="margin-top:18px">Constrained trial allocation</div><div class="track" aria-hidden="true"><span id="bar1" class="layer1" style="width:53.3333%"></span><span id="bar2" class="layer2" style="width:46.6667%"></span></div>
+<div class="result numbers" id="result" role="status" aria-live="polite">Layer 1: 1.333 L · Layer 2: 1.167 L. Total: 2.500 L.</div>
+<div class="status numbers" id="tangent">Both layers free. Positive-uptake derivative: B = 0.016667 × [[1, −1], [−1, 1]] m³ MPa⁻¹.</div>
+<p class="muted" id="raw" style="margin-top:14px">Without the budget correction, the pressure predictor would total 2.250 L, changing canopy uptake by −0.250 L.</p>
+</div></div>
+<noscript><p class="note">The static example shows the default result: drying layer 1 by 0.01 MPa shifts 0.167 L to layer 2 during a 0.25-hour step. Enable JavaScript to change the controls.</p></noscript>
+<p class="muted">This illustration solves the two-path bounded allocation analytically. It does not run EcoSIM or model time-dependent canopy physiology. Bars show shares of the prescribed volume; no trial is accepted when the limits are infeasible.</p>
+</section>
+<section id="acceptance">
+<h2>4. Acceptance keeps both water accounts consistent</h2>
+<div class="flow">
+<div><strong>1 · Canopy solve</strong><p>Save accepted hourly rates, path conductances, root shares and protected water.</p></div>
+<div><strong>2 · Soil trials</strong><p>Recompute constrained layer exchange and its derivative as soil pressure changes. Keep the budget unchanged.</p></div>
+<div><strong>3 · Joint acceptance</strong><p>Accept surface and soil together. Commit the final root amounts and elapsed time once.</p></div>
+<div><strong>4 · Close the hour</strong><p>Use the remaining gross uptake and release budgets on the last step. Their totals match the canopy solve.</p></div>
+</div>
+<p style="margin-top:20px">The soil loses exactly the accepted uptake volumes and gains the accepted release volumes. The canopy has already included the corresponding hourly totals in its water update; the soil driver must not add those transfers to canopy storage again. Different layer allocations are allowed, but the per-PFT gross totals are preserved to numerical tolerance.</p>
+<p>The shared library returns an uncommitted <code>RootTrial</code> from <code>roots%evaluate</code>. The owning driver calls <code>roots%commit</code> only after all coupled processes accept; this patch does not provide an adaptive soil driver. A rejected surface–soil attempt discards its candidate. Earlier accepted steps remain committed if a later step fails; the caller must resume the remaining interval or restore a whole-hour checkpoint.</p>
+<div class="note"><strong>Preserve gross exchanges, not just net uptake.</strong> For example, 10 L of uptake and 4 L of hydraulic release represent two budgets. Preserving only their 6 L difference would allow unintended changes to both transfers.</div>
+</section>
+<section id="code">
+<h2>5. Where the implementation lives</h2>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Responsibility</th></tr></thead><tbody>
+<tr><td><a href="../f90src/Plant_bgc/UptakesMod.F90">UptakesMod.F90</a><br><code>RootWaterUptake</code></td><td>Extracts accepted nonzero-path conductances as inverse soil-plus-root resistance and exports the hydraulic snapshot.</td></tr>
+<tr><td><a href="../f90src/APIData/RootHydraulicDataMod.F90">RootHydraulicDataMod.F90</a></td><td>Defines flux, conductance and share arrays in root-type × active-layer × PFT order, plus protected layer water and a consistency flag.</td></tr>
+<tr><td><a href="../f90src/APIs/PlantHydraulicMod.F90">PlantHydraulicMod.F90</a></td><td><code>PlantHydraulicsWithRoots</code> obtains the snapshot from the existing hourly plant solve.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/RootExchange/RootWaterBudgetMod.F90">RootWaterBudgetMod.F90</a></td><td>Stores the reference pressure plus osmosis, accepted transfers and elapsed time; commits only accepted candidates.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/RootExchange/RootWaterExchangeMod.F90">RootWaterExchangeMod.F90</a></td><td><code>SemiImplicitRootExchange</code> builds pressure predictors, separate gross targets, path limits and aggregated free-layer weights.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/RootExchange/RootWaterProjectionMod.F90">RootWaterProjectionMod.F90</a></td><td><code>ProjectRootBudget</code> solves the bounded allocation and zeros weights at binding limits.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/RootExchange/RootWaterExchangeMod.F90">RootWaterExchangeMod.F90 · pressure product</a></td><td><code>RootPressureProduct</code> applies B to a pressure increment, or supplies its diagonal for preconditioning.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/RootExchange/RootExchangeStatusMod.F90">RootExchangeStatusMod.F90</a></td><td>Defines success, invalid-input and infeasible-allocation return codes independently of any soil solver.</td></tr>
+</tbody></table></div>
+<p style="margin-top:18px">Roots end at the snapshot’s rooted depth; deeper packed cells have zero root transfer. Do not also include root exchange in the solver’s independent source/rate input. See the <a href="../f90src/Plant_bgc/RootExchange/README.md">shared-library README</a> for initialization and calling conventions.</p>
+</section>
+<section id="limits">
+<h2>6. What this approximation can and cannot establish</h2>
+<p>The conductance gives a useful local pressure response without repeating canopy iterations. The budget projection then makes that response compatible with the already-computed canopy exchange. This is a conservation-constrained approximation to coupled physiology, even when its own discrete water budget closes exactly within solver tolerances.</p>
+<ul>
+<li><strong>No conductance refresh within the saved hour.</strong> Strong drying, wetting or changing root resistance can make the frozen coefficient inaccurate. Smaller steps can improve nonlinear convergence, but do not supply the missing physiological feedback.</li>
+<li><strong>Piecewise derivative.</strong> B applies for a fixed active set and fixed candidate-step limits. At a bound transition, the derivative can change discontinuously; the allocation and free weights are reevaluated.</li>
+<li><strong>No new pathways or reversal within the snapshot.</strong> A zero hourly pathway remains inactive, and uptake/release directions remain those accepted by the canopy.</li>
+<li><strong>No automatic demand correction.</strong> If soil availability cannot satisfy the prescribed canopy budget, retry or driver-level canopy rollback/recalculation is needed.</li>
+<li><strong>Water conservation does not settle heat or chemistry.</strong> Redistributing uptake changes donor temperatures and layer-specific chemical exchange. Those consumers must use reconciled accepted transfers when the production coupled driver is completed.</li>
+</ul>
+<h3>Existing checks</h3>
+<p><a href="../drivers/tools/RootWaterExchangeTest.F90">Root exchange tests</a> compare the pressure product with central finite differences and check zero total derivative, opposing directions, availability limits, unequal accepted steps, discarded trials and exhausted budgets. <a href="../drivers/tools/RootUptakeSplitTest.F90">Plant interface tests</a> exercise the optional snapshot and separation of hydraulic and chemical updates. These checks validate the implemented approximation; they do not establish that frozen conductance matches fully coupled canopy physiology.</p>
+<pre><code>ctest --test-dir build/Darwin-arm64-double-Release \
+  -R 'root_water_(exchange|chemical)' --output-on-failure</code></pre>
+</section>
+<footer>Adapted for the solver-independent derivative patch from the EcoSIM implementation reviewed on 17 December 2026. Source links are relative to this document in <code>ecosim_knowledge/</code>. Self-contained HTML: equations, styles and interactive example require no external service.</footer>
+</main>
+<script>
+'use strict';
+const defaults={dt:0.25,dp1:-10,dp2:0,cap1:3,cap2:3};
+const el=id=>document.getElementById(id);
+function allocateTwo(dt,dp1,dp2,cap1,cap2){
+  const w1=dt*0.1,w2=dt*0.2,target=dt*0.01;
+  const b1=dt*0.006+w1*dp1,b2=dt*0.004+w2*dp2;
+  const raw=b1+b2;
+  if(cap1+cap2<target-1e-14)return {feasible:false,target,raw};
+  const lambda=(target-raw)/(w1+w2);
+  const lower=Math.max(0,target-cap2),upper=Math.min(cap1,target);
+  const x1=Math.max(lower,Math.min(upper,b1+w1*lambda)),x2=target-x1;
+  const free=x1>1e-12&&x1<cap1-1e-12&&x2>1e-12&&x2<cap2-1e-12;
+  return {feasible:true,target,raw,x1,x2,free,beta:free?w1*w2/(w1+w2):0};
+}
+function update(){
+  const v=Object.fromEntries(Object.keys(defaults).map(k=>[k,Number(el(k).value)]));
+  el('dtValue').textContent=`${v.dt.toFixed(2)} h`;
+  ['dp1','dp2'].forEach(k=>el(k+'Value').textContent=`${v[k]>0?'+':''}${v[k]} kPa`);
+  ['cap1','cap2'].forEach(k=>el(k+'Value').textContent=`${v[k].toFixed(1)} L`);
+  const a=allocateTwo(v.dt,v.dp1/1000,v.dp2/1000,v.cap1/1000,v.cap2/1000);
+  const litres=x=>(x*1000).toFixed(3);
+  el('target').textContent=litres(a.target)+' L';
+  el('reference').textContent=`Layer 1: ${litres(v.dt*.006)} L · Layer 2: ${litres(v.dt*.004)} L`;
+  el('raw').textContent=`Without the budget correction, the pressure predictor would total ${litres(a.raw)} L, changing canopy uptake by ${a.raw-a.target>=0?'+':''}${litres(a.raw-a.target)} L. This predictor is before availability and direction limits.`;
+  el('result').classList.toggle('warn',!a.feasible);
+  if(!a.feasible){
+    el('bar1').style.width='0%';el('bar2').style.width='0%';
+    el('result').textContent=`Infeasible: ${(v.cap1+v.cap2).toFixed(3)} L available for ${litres(a.target)} L prescribed uptake. Reject the candidate; no accepted transfer.`;
+    el('tangent').textContent='No feasible allocation or accepted derivative for this candidate.';
+    return;
+  }
+  el('bar1').style.width=`${100*a.x1/a.target}%`;el('bar2').style.width=`${100*a.x2/a.target}%`;
+  el('result').textContent=`Layer 1: ${litres(a.x1)} L · Layer 2: ${litres(a.x2)} L. Total: ${litres(a.x1+a.x2)} L.`;
+  el('tangent').textContent=a.free?`Both layers free. Positive-uptake derivative: B = ${a.beta.toFixed(6)} × [[1, −1], [−1, 1]] m³ MPa⁻¹. Signed soil-transfer derivative: −B.`:'A path is at a bound. With at most one free layer, the conservative layer derivative is zero for this active set.';
+}
+Object.keys(defaults).forEach(k=>el(k).addEventListener('input',update));
+el('reset').addEventListener('click',()=>{Object.entries(defaults).forEach(([k,v])=>el(k).value=v);update();});
+update();
+</script>
+</body></html>
