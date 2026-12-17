@@ -104,9 +104,6 @@ implicit none
   real(r8) :: dTexp, Tfinal
   real(r8), PARAMETER :: TSNOW=-0.25_r8  !oC, threshold temperature for snowfall
   real(r8), PARAMETER :: surf_e_max=0.1_r8
-  !Soil evaporation stops when the top-cell liquid saturation falls to the residual saturation of the
-  !ATS water retention model plus this margin [-] (0.1 on the 0.2 residual of the pft_tests soil gave
-  !the earlier fixed floor of 0.3)
   real(r8), PARAMETER :: evap_sat_margin=0.1_r8
   !k_rel*k/mu comes from ATS in [m2 Pa-1 s-1]; EcoSIM's soil conductivity is in [m2 MPa-1 h-1]
   real(r8), PARAMETER :: ats_cond2ecosim=1.0e6_r8*3600._r8
@@ -126,14 +123,10 @@ implicit none
   !All the necessary sizes are taken from GridConsts
   !real(r8) :: LeafAreaZsecLive_lpft(NumLeafInclinationClasses,NumCanopyLayers,JP)
   !real(r8) :: StemAreaZsecLive_lpft(NumLeafInclinationClasses,NumCanopyLayers,JP)
-
-  allocate(a_VEG_test(5))
   
   NHW=1;NHE=1;NVN=1;NVS=NYS
   !clock from ATS: day of year I (1-365) and hour J (1-24); EcoSIM's hour J
-  !covers [J-1, J) h, here the hour starting at this call. The sun position
-  !(PrepHourlyWeather) and the plant model use them; they were fixed at I=1,
-  !J=1 (sun always below the horizon, no shortwave) before.
+  !covers [J-1, J) h.
   I=current_day+1;J=current_hour+1
   NPH_Test=1
   NX=1
@@ -155,15 +148,8 @@ implicit none
   !NK_col(NX,1) = 14
 
   do NY=1, NYS
-    !Hourly reset of the canopy column totals. extracts (ExtractCanopyFluxes)
-    !rebuilds these every hour by adding the per-PFT values to them. Standalone
-    !EcoSIM zeroes them every hour in SetHourlyDiagnostics (Hour1Mod.F90),
-    !which the ATS coupling (prescribed phenology) does not call; without this
-    !block they become running totals. This block replaces that missing reset,
-    !at the same point of the hour (before the canopy radiation and the plant
-    !model). SnowOnCanopy_col is read by the canopy radiation (effective LAI);
-    !the others are diagnostics or outputs. The per-PFT state (e.g.
-    !SnowOnCanopy_pft, WatHeldOnCanopy_pft) is not reset.
+    !Hourly reset of the canopy column totals. Standalone EcoSIM zeroes them
+    !every hour in SetHourlyDiagnostics (Hour1Mod.F90). Not called here.
     QVegET_col(NY,NX)            = 0._r8
     CanopyBiomWater_col(NY,NX)   = 0._r8
     WatHeldOnCanopy_col(NY,NX)   = 0._r8
@@ -175,8 +161,6 @@ implicit none
     Eco_Heat_GrndSurf_col(NY,NX) = 0._r8
     CanopyHeatStor_col(NY,NX)    = 0._r8
     HeatFlx2Canopy_col(NY,NX)    = 0._r8
-    !outputs summed over PFTs at the end of the advance; zeroed so they hold
-    !this hour's value (a_EvapCan was previously never reset, a running total)
     a_Transpiration(NY) = 0._r8
     a_EvapCan(NY)       = 0._r8
     call SetHourlyAccumulatorsATS(NY,NX)
@@ -190,10 +174,7 @@ implicit none
   write(*,*) "(ATS-EcoSIM Advance) Day: ", current_day, " Year: ", current_year
 
   !Weather from ATS: PrepHourlyWeather takes the IWTHR=-999 branch and starts
-  !from the ATS incident shortwave of each column, which CalcRadiation splits into
-  !direct/diffuse with the sun position (and the canopy model then between canopy
-  !and ground). IWTHR is otherwise unset in ATS mode, which selected the
-  !hourly-file branch (no data, zero shortwave) and overwrote the ATS value.
+  !from the ATS incident shortwave of each column.
   IWTHR = -999
   do NY=1,NYS
     RadSWATS_col(NY,NX) = swrad(NY)*0.0036_r8   !W m-2 to MJ m-2 h-1
@@ -235,11 +216,7 @@ implicit none
     SnowDepth_col(NY,NX) = surf_snow_depth(NY)
     !call InitSnowLayers(NY,NX) 
     
-    !EMM = 2.445 !There is a more elaborate calcuation of sky emissivity but I don't think we'll need that yet
-    !EMM = 0.684
-    !Incoming longwave: use the ATS value (sunrad, [W m-2]) when present, as
-    !standalone EcoSIM does for longwave from the weather file. Otherwise
-    !estimate it as in WthrMod; cloudiness is unknown here, so CLD = 0.2 (clear)
+    !cloudiness is unknown here, so CLD = 0.2 (clear)
     CLD = 0.2_r8
     EMM = 0.625_r8*AMAX1(1.0_r8,(1.0E+03_r8*VPK_col(NY,NX)/TairK_col(NY,NX))**0.131_r8)
     EMM = EMM*(1.0_r8+0.242_r8*CLD**0.583_r8)
@@ -264,21 +241,13 @@ implicit none
       !Convert ATS units (mols) to EcoSIM units (mH2O)
       VLWatMicP1_vr(L,NY,NX)       = a_WC(L,NY)/a_LDENS(L,NY)     !m3 of the cell, as VGeomLayer_vr below
 
-      !Ice from the ATS ice saturation (fraction of the pore volume). EcoSIM's VLiceMicP is the ice
-      !volume [m3]; SurfPhysMod rebuilds the air volume, the pore fractions, the ground albedo and the
-      !heat capacity from VLiceMicP_vr. The air volume is set here too, for what reads it before that.
+      !Ice from the ATS ice saturation (fraction of the pore volume).
       VLiceMicP_vr(L,NY,NX)        = a_ISAT(L,NY)*a_PORO(L,NY)*a_Volume(L,NY)
       VLiceMicP1_vr(L,NY,NX)       = VLiceMicP_vr(L,NY,NX)
       VLairMicP1_vr(L,NY,NX)       = AZMAX1(a_PORO(L,NY)*a_Volume(L,NY)-VLWatMicP1_vr(L,NY,NX)-VLiceMicP1_vr(L,NY,NX))
       TKSoil1_vr(L,NY,NX)          = a_TEMP(L,NY)
       TKS_vr(L,NY,NX)              = a_TEMP(L,NY)
-      !Water vapor diffusivity in the soil air [m2 h-1]. The standalone model sets this every hour in
-      !Prep4PlantMicrobeUptake; the coupled advance does not call that, so it stayed 0. A zero closes the
-      !snow-to-soil vapor flux (SnowPhysMod, VapCond2) and forces the litter-to-soil fallback conductance.
       WVapDifusvitySoil_vr(L,NY,NX) = WGSG*TEFGASDIF(TKS_vr(L,NY,NX))
-      !VHeatCapacity1_vr(L,NY,NX)   = heat_capacity  ! constant scalar from plist [MJ mol-1 K-1], mismatched units
-      ! Volumetric heat capacity [MJ m-3 K-1]: liquid + ice + rock contributions
-      ! cv_liq  = 7.53e-5 MJ mol-1 K-1 (water); cv_ice = 2.0974e-3 MJ kg-1 K-1; cv_rock = 8.0e-4 MJ kg-1 K-1 (mineral soil)
       VHeatCapacity1_vr(L,NY,NX)   = a_PORO(L,NY) * a_LSAT(L,NY) * a_LDENS(L,NY) * 7.53e-5_r8 &
                                     + a_PORO(L,NY) * a_ISAT(L,NY) * a_IDENS(L,NY) * cv_ice &
                                     + (1._r8 - a_PORO(L,NY)) * a_RDENS(L,NY) * 8.0e-4_r8
@@ -298,8 +267,7 @@ implicit none
 
       !Soil hydraulic conductivity for root water uptake from the ATS water retention model:
       !k_rel * k / mu with ATS's relative permeability, permeability (mean of horizontal and vertical)
-      !and liquid viscosity. A cell with no relative permeability has no conductivity, so it is not
-      !counted as rooted (UptakesMod).
+      !and liquid viscosity.
       if(a_VISC(L,NY).GT.0._r8)then
         HYCDMicP4RootUptake_vr(L,NY,NX) = a_RELPERM(L,NY)*a_PERM(L,NY)/a_VISC(L,NY)*ats_cond2ecosim
       else
@@ -307,13 +275,7 @@ implicit none
       endif
       THETW_vr(L,NY,NX) = a_LSAT(L,NY) !relative Saturation of soil micropores in layerL
 
-      !Parameters needed for water balance after phenology is added:
-      !Do I need to compute VGeom or is it already there
-      !Volume basis as in the native model (readimod): FracSoiAsMicP is the fraction of the cell that is
-      !micropore soil (not rock or macropore), so VLSoilPoreMicP = VLSoilMicP is the whole cell and the pore
-      !volume VLMicP is porosity times it. The porosity must not be applied here as well: it would make
-      !VLSoilMicP = phi*V, so water/VLSoilMicP is a saturation rather than a volumetric content, VLMicP =
-      !phi^2*V (air volume clipped to zero above saturation phi), and the soil mass phi too small
+      !Parameters needed for water balance after phenology is added.
       FracSoiAsMicP_vr(L,NY,NX)  = SoilFracAsMicP_vr(L,NY,NX)
       VGeomLayer_vr(L,NY,NX)     = AREA_3D(3,L,NY,NX)*DLYR_3D(3,L,NY,NX)
       VLSoilPoreMicP_vr(L,NY,NX) = VGeomLayer_vr(L,NY,NX)*FracSoiAsMicP_vr(L,NY,NX)
@@ -334,23 +296,9 @@ implicit none
       LOGPSIFLD_col(NY,NX)          = LOG(-pressure_at_field_capacity)
       LOGPSIMXD_col(NY,NX)          = LOGPSIFLD_col(NY,NX)-LOGPSIAtSat(NY,NX)
 
-      !Top layer water volume:
-      !Only the top-cell water above evap_sat_floor (the residual saturation of
-      !the ATS retention curve plus a margin) can evaporate within the hour, so
-      !the hourly sink sent to ATS cannot dry the cell into the steep,
-      !near-residual end of its retention curve
       evap_sat_floor = a_SRES(NU_col(NY,NX),NY)+evap_sat_margin
       TopLayWatVol_col(NY,NX) = VLWatMicP1_vr(NU_col(NY,NX),NY,NX) &
         *AZMAX1(1._r8-evap_sat_floor/AMAX1(a_LSAT(NU_col(NY,NX),NY),1.e-6_r8))
-
-      !Adapting from SoilHydroParaMod.F90 for the no organic matter in soil case
-      !THETF=AMIN1(POROS_vr(L,NY,NX),EXP((LOGPSIAtSat(NY,NX)-LOG(0.033_r8)) &
-      !  *(LOGPOROS_vr(L,NY,NX)-LOGFldCapacity_vr(L,NY,NX))/LOGPSIMXD_col(NY,NX)+LOGPOROS_vr(L,NY,NX)))
-      !HYCDMicP4RootUptake_vr(L,NY,NX)=1.54_r8*((POROS_vr(L,NY,NX)-THETF)/THETF)**2
-
-      !Root2ndMaxRadius_pft(1,L) = 0.0002_r8
-      !Root2ndMaxRadius_pft(2,L) = 5.0e-06_r8
-      !call SetColdRunSoilStates(I,J,L,NY,NX)
 
       IF(VLTSoiPore.GT.ZEROS2(NY,NX))THEN
         !fraction as water
@@ -368,19 +316,12 @@ implicit none
 
     !The surface energy balance (longwave emission, sensible heat, soil vapor
     !pressure, snow-soil conduction) reads the top soil layer temperature. Use
-    !the ATS surface temperature there instead of the top subsurface cell
-    !temperature, which can be much deeper than the surface and does not see the
-    !cooling or warming applied to the surface by surf_e_source.
+    !the ATS surface temperature.
     if(a_TSURF(NY) > 0._r8)then
       TKSoil1_vr(NU_col(NY,NX),NY,NX) = a_TSURF(NY)
       TKS_vr(NU_col(NY,NX),NY,NX)     = a_TSURF(NY)
     endif
 
-    !Setting the snow, if passed as total precipitation do full temp calc, else
-    !Just set snow and rain to their given values
-    !5/16 - I don't think we need to account for area here at all
-    !       I am switching out PrecAsRain and just directly substituting
-    !       with RainFalPrec
     if(p_bool)then
       IF(TCA_col(NY,NX).GT.TSNOW)THEN
         RainFalPrec_col(NY,NX)=p_total(NY)*3600.0*AREA_3D(3,NU_col(NY,NX),NY,NX) !convert from m/s to m/hr
@@ -398,21 +339,9 @@ implicit none
     PrecRainAndIrrig_col = RainFalPrec_col
     RainPrecThrufall_col = RainFalPrec_col
 
-
-    !RainFalPrec_col(NY,NX)=PrecAsRain(NY,NX)*AREA(3,NU_col(NY,NX),NY,NX)
-    !SnoFalPrec_col(NY,NX)=PrecAsSnow(NY,NX)*AREA(3,NU_col(NY,NX),NY,NX)
     POROS_vr(0,NY,NX) = 1.0
 
-    !Fill in column-wise values needed for prescribed phenology
-    !CanopyHeight_col(NY,NX) = 17.0
-    !CanopyHeightLive_pft(1,NY,NX) = 17.0
-    !tlai_day_pft(1,NY,NX) = a_LAI(NY)
-    !tsai_day_pft(1,NY,NX) = a_SAI(NY)
-    !irootType_col(NY,NX) = a_PFT(NY,1)
-    !if(ldo_sp_mode) call PlantCanopyRadsModel(I,J,NY,NX,0.0_r8)
     !Fill number of plants from npfts
-    !A column is bare only if every slot is empty (type 0). Empty slots may sit anywhere,
-    !a leading zero must not hide later PFTs; each empty slot is made inactive below.
     if(all(a_PFT(1:num_pfts,NY).EQ.0))then
       NP0_col(NY,NX) = 0
       NP_col(NY,NX) = 0
@@ -421,19 +350,8 @@ implicit none
       NP_col(NY,NX) = num_pfts
     endif
     
-    !if(ldo_sp_mode) call startq(NHW,NHE,NVN,NVS,1,num_pfts)
-
-    !Fortran is case-insensitive: the loop variable must not be I, the day of year of this advance
-    do iveg=1,5
-      a_VEG_test(iveg) = 1
-    enddo
-    a_VEG_test(1) = a_VEG(1)
-    
     !prescribed phenology. Every hour: the canopy structure prescribed by ATS
-    !and the plant traits (parameters only). The plant water/energy state
-    !(canopy water potential, canopy temperatures, canopy heat storage, plant
-    !water) is initialized once, at the first advance, and then carried from
-    !hour to hour as in standalone EcoSIM; it is no longer reset every hour.
+    !and the plant traits (parameters only).
     if (ldo_sp_mode) then
       DO NZ=1,num_pfts
         if (a_PFT(NZ,NY) .GT. 0.0) then
@@ -480,17 +398,12 @@ implicit none
     endif
   ENDDO
   
-  !Run precribe phenology interpolation which sets necessary variables
-  !To do the phenology
+  !Run precribe phenology interpolation
   if(ldo_sp_mode) call PrescribePhenologyInterp(I, NHW, NHE, NVN, NVS)
 
   !PlantCanopyRadsModel processes the input radiation into radiation to
   !ground and to canopy, and computes the boundary layer resistance from
-  !the log wind profile.  A bare-ground guard in CanopyConditionModel
-  !skips the dynamic phenology routines when no plants are present, so
-  !this call is safe for both phenology and no-phenology cases.
-  !Match ATS surface-balance parameters (wind speed reference height,
-  !bare-ground roughness).  TODO: pass these through the coupling interface.
+  !the log wind profile.
   do NY=1,NYS
     WindMesureHeight_col(NY,NX) = wind_speed_ref_height
     SoilSurfRoughness_col(NY,NX) = soil_surface_roughness
@@ -502,11 +415,11 @@ implicit none
     if(ldo_sp_mode)then
       call CanopyInterceptprecip(NY,NX)
     else
+      ! No canopy interception: rain and snow set to thrufall
+      ! rain reaches the ground at air temperature.
       SnowPrecThrufall_col(NY,NX) = SnoFalPrec_col(NY,NX)
       RainPrecThrufall_col(NY,NX) = RainFalPrec_col(NY,NX)
       TKSnowThrufall_col(NY,NX) = TairK_col(NY,NX)
-      ! No canopy interception: rain reaches the ground at air temperature.
-      ! Without this the rain heat is cpw*0 K (the array is only set in CanopyInterceptprecip).
       TKRainThrufall_col(NY,NX) = TairK_col(NY,NX)
     endif
   enddo
@@ -520,8 +433,6 @@ implicit none
     HeatInfl2Soil(NY,NX)=0.0_r8
     Qinflx2Soil_col(NY,NX)=0.0_r8
     HeatFlx2Grnd_col(NY,NX)=0.0_r8
-    ! The ATS pond only reduces the exposed-soil cover (SurfLitterPhysMod,
-    ! PartLitSoilFractionM). Its depth is held fixed for this EcoSIM step.
     XVLPondATS_col(NY,NX)=0._r8
     if(ats_pond_aware) &
       XVLPondATS_col(NY,NX)=AZMAX1(a_POND0(NY))*column_area(NY)
@@ -562,13 +473,9 @@ implicit none
     do NY=1, NYS
       HeatFlx2Grnd_col(NY,NX) = HeatFlx2Grnd_col(NY,NX)+HeatInfl2Soil(NY,NX)
       ! Native EcoSIM linearizes exposed-soil longwave and sensible exchange.
-      ! Accumulate its step-integrated slope using the same area as the heat.
-      ! Water/latent, snow, and litter transfers remain in the reference flux.
       surf_e_source_dtemperature(NY)=surf_e_source_dtemperature(NY) &
         +dLWRaddTKsoi1(NY,NX)/ATSSurfaceArea(NY)
       Qinflx2Soil_col(NY,NX)  = Qinflx2Soil_col(NY,NX)+Qinfl2MicP_col(NY,NX)
-      !EVAPW_col/EVAPS_col are reset at every substep (InitSnowAccumsM), so
-      !add them over the substeps to get the hourly snow evaporation/sublimation
       a_EvapSnow(NY)          = a_EvapSnow(NY)+EVAPW_col(NY,NX)
       a_Sublim(NY)            = a_Sublim(NY)+EVAPS_col(NY,NX)
     enddo
@@ -582,9 +489,7 @@ implicit none
   do NY=1,NYS
     call SnowMassUpdate(I,J,NY,NX,Qinfl2MicPM(NY,NX),Hinfl2SoilM(NY,NX))
     !Relayer the snowpack every hour, as standalone EcoSIM does in redist()
-    !(RedistMod), which is not called in ATS mode. Without it all snow stays in
-    !layer 1 (grown far beyond its 0.05 m reference thickness), which changes
-    !snow compaction and the snow heat budget relative to standalone EcoSIM.
+    !(RedistMod), which is not called in ATS mode.
     call SnowpackLayering(I,J,NY,NX)
   ENDDO
 
@@ -593,8 +498,6 @@ implicit none
   if(ldo_sp_mode)call PlantHydraulicModel(yearIJ,NHW,NHE,NVN,NVS)
 
   !Add surface heat/vapor exchange to canopy air stores (RedistMod:232-233).
-  !redist() is not called in ATS mode; without this the canopy air temperature
-  !is only heated by canopy leaves and never cooled by heat loss to the ground.
   do NY=1,NYS
     Air_Heat_Sens_store_col(NY,NX) = Air_Heat_Sens_store_col(NY,NX) &
       + HeatSensAir2Surf_col(NY,NX) * RawTAtm2CanopySinkZ_col(NY,NX)
@@ -604,17 +507,7 @@ implicit none
   enddo
 
   DO NY=1,NYS
-    !for every column send the top layer to the transfer var
-    !Convert heat and water flux flux from the subcycled value
-    !The ATS units for water flux is m/s for energy it is MW/m^2
-    !As EcoSIM is an hourly model, the conversion is done in ATS
-    !write(*,*) "dts_HeatWatTP: ", dts_HeatWatTP
-    !surf_e_source(NY) = (HeatFlx2Grnd_col(NY,1)-HeatFlowSno2SoiByWat_col(NY,1)) / (column_area(NY))
-    !surf_e_source(NY) = MIN(HeatFlx2Grnd_col(NY,1) / (column_area(NY)), surf_e_max)
-    !EcoSIM advects heat with water as cpw*T*Q (T in K, zero at 0 K) while ATS
-    !internal energy is zero at TFice (IEM reference temperature, must match the
-    !ATS input). Shift the energy of the exported water Qinflx2Soil_col to the
-    !ATS reference, otherwise each m3 of infiltration adds ~cpw*273 MJ of heat.
+    !Collect final surface and subsurface fluxes.
     flux_per_area = (HeatFlx2Grnd_col(NY,1) - cpw*TFice*Qinflx2Soil_col(NY,1)) / ATSSurfaceArea(NY)
 
     surf_e_source(NY) = flux_per_area
@@ -648,18 +541,12 @@ implicit none
 
     a_EvapGrnd(NY) = TEvapXAir2Toplay_col(NY,NX) !bare ground evaporation
     a_EvapLitr(NY) = TEvapXAir2LitR_col(NY,NX) !litter evaporation
-    !a_EvapSnow, a_Sublim: added over the substeps in the M loop above
-    !DO LS=1,JS
-    !  a_TS(LS,L) = TKSnow1_snvr(LS,NY,NX)
-    !ENDDO
     DO L=NU_col(NY,NX),NL_col(NY,NX)
       DO NZ=1,num_pfts
         a_SSWS(L,NY) = a_SSWS(L,NY) + RPlantRootH2OUptk_pvr(1,L,NZ,NY,NX)
       ENDDO
     ENDDO
   ENDDO
-
-  call destroy(a_VEG_test)
   
   !end associate
   end subroutine RunEcoSIMSurfaceBalance

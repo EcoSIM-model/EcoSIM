@@ -380,14 +380,8 @@ implicit none
         if(tlai_day_pft(NZ,NY,NX)+tsai_day_pft(NZ,NY,NX)>ZEROS(NY,NX))then
           CanopyHeight_col(NY,NX)=MAX(CanopyHeight_col(NY,NX),CanopyHeightLive_pft(NZ,NY,NX))
         endif
-        !layer profiles of leaf and stem area follow once the layer grid is known
 
-        !per-PFT leaf and stem areas, and the canopy carbon they imply. The carbon
-        !sets the plant water storage capacity in RootWaterUptake (CanopyMassC4H2OStorage)
-        !  leaf + sheath C = leaf area / specific leaf area SLA1 [m2 gC-1]
-        !  sapwood C = stem area x sapwood thickness (2.5 mm, as assumed in
-        !             UptakesMod) / specific stalk volume [m3 gC-1]
-
+        !per-PFT leaf and stem areas, and the canopy carbon they imply. 
         CanopyLeafArea_pft(NZ,NY,NX)     = tlai_day_pft(NZ,NY,NX)
         CanopyStemSurfArea_pft(NZ,NY,NX) = tsai_day_pft(NZ,NY,NX)
         if(SLA1_pft(NZ,NY,NX).GT.0._r8)then
@@ -400,8 +394,7 @@ implicit none
         else
           CanopySapwoodC_pft(NZ,NY,NX) = 0._r8
         endif
-        !plant tissue water not yet set: start it in equilibrium with the leaf
-        !carbon and the canopy water potential, as StartqMod does for the full model
+        !plant tissue water not yet set
         if(CanopyBiomWater_pft(NZ,NY,NX).LE.0._r8 .and. CanopyLeafSheathC_pft(NZ,NY,NX).GT.0._r8)then
           CanopyBiomWater_pft(NZ,NY,NX) = ppmc*CanopyLeafSheathC_pft(NZ,NY,NX)/get_FDM(PSICanopy_pft(NZ,NY,NX))
         endif
@@ -424,9 +417,7 @@ implicit none
          CanopyHeightZ_col(0,NY,NX)=0._r8
       ENDIF
 
-      !vertical distribution of each PFT's leaf, stem and standing-dead area: weighted by the
-      !overlap of the layer with the PFT's own extent, so a short PFT stays below a tall one.
-      !The column profile is the sum over PFTs.
+      !vertical distribution of each PFT's leaf, stem and standing-dead area.
       CanopyLeafAareZ_col(1:NumCanopyLayers,NY,NX)=0._r8
       CanopyStemAareZ_col(1:NumCanopyLayers,NY,NX)=0._r8
       DO NZ=1,NP_col(NY,NX)
@@ -451,8 +442,7 @@ implicit none
       ENDDO
 
       DO NZ=1,NP_col(NY,NX)
-        !empty ATS PFT slot: zero its roots rather than inheriting the
-        !profile left in PerPlantRoot*_vr by the previous slot
+        !empty ATS PFT slot: zero its roots.
         if((ats_cpl_mode .and. DATAPI(NZ,NY,NX).EQ.0) .or. &
           (.not.ats_cpl_mode .and. PlantPopuLive_pft(NZ,NY,NX)==0._r8))then
           DO L=NU_col(NY,NX),NL_col(NY,NX)
@@ -489,10 +479,6 @@ implicit none
             PerPlantRootLen_vr,PopulationDensity,sp_popdens_pft(NZ,NY,NX))
         endif
 
-        !number of primary root axes, by the pipe-model allometry of the full plant
-        !model (GrosubsMod): max(1, root C per plant**b) x population. Each layer
-        !gets the axes that reach it: the total scaled by the share of root C at
-        !or below the layer.
         RootCPerPlant = sum(PerPlantFineRootC_vr(NU_col(NY,NX):NL_col(NY,NX)))
 
         IF(iPlantPhenolPattern_pft(NZ,NY,NX).EQ.iplt_annual)THEN
@@ -509,8 +495,6 @@ implicit none
           RootLenDensPerPlant_pvr(ipltroot,L,NZ,NY,NX)   = PerPlantRootLen_vr(L)/DLYR_3D(3,L,NY,NX)
           PopuRootMycoC_pvr(ipltroot,L,NZ,NY,NX)         = PerPlantFineRootC_vr(L)*PopulationDensity
 
-          ! Map all prescribed live fine-root C to secondary structural C.
-          ! gC plant-1 x plants m-2 x m2 cell-1 = gC cell-1.
           RootMyco2ndStrutElms_pvr(ielmc,ipltroot,L,NZ,NY,NX) = &
             PerPlantFineRootC_vr(L)*PopulationDensity*AREA_3D(3,NU_col(NY,NX),NY,NX)
           RootAbsorbLenPerPlant_pvr(ipltroot,L,NZ,NY,NX) = PerPlantRootLen_vr(L)

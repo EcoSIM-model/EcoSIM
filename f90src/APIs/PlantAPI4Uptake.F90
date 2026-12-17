@@ -97,10 +97,6 @@ implicit none
   plt_ew%VPA                       = VPA_col(NY,NX)                    !vapor pressure as climate input
   plt_ew%RIB                       = RIB_col(NY,NX)                    !richardson stability number,  computed in surface radiation model
   plt_site%ZEROS2                  = ZEROS2(NY,NX)                     !numerical threshold
-  !Column values the hydraulic pass reads but only the canopy-radiation send used to set. Without
-  !them every column sees the values left by the last column radiated, which makes results depend on
-  !which columns share a rank: RawIsoTSurf2CanopyHScal_col scales the canopy-to-sink resistance of
-  !each PFT (UpdateCanopyProperty), KoppenClimZone switches that term, ZEROS is a threshold.
   plt_ew%RawIsoTSurf2CanopyHScal_col = RawIsoTSurf2CanopyHScal_col(NY,NX)
   plt_site%KoppenClimZone          = KoppenClimZone_col(NY,NX)
   plt_site%ZEROS                   = ZEROS(NY,NX)

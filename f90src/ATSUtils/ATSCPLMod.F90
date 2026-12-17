@@ -87,8 +87,7 @@ contains
   num_cols = env%shortwave_radiation%size
   num_components = env%mole_fraction%components
   num_pfts = sizes%num_pfts
-  !PFT slots must fit the EcoSIM PFT arrays (JP) and the per-column space ATS allocates
-  !for them (one slot per cell of the column): more slots would write into the next column
+  !PFT slots must fit the EcoSIM PFT arrays (JP)
   if(num_pfts<1 .or. num_pfts>JP .or. num_pfts>size_col)then
     write(*,*)'EcoSIM: number of pfts =',num_pfts,'; allowed 1 to',min(JP,size_col), &
       '(maximum PFTs',JP,', cells per column',size_col,')'
@@ -154,7 +153,6 @@ contains
   call c_f_pointer(data_ptr, data2D, [size_col, num_cols])
   a_HCOND = data2D(:,:)
 
-  ! soil hydraulics of the ATS water retention model, and ice
   call c_f_pointer(env%relative_permeability%data, data2D, [size_col, num_cols])
   a_RELPERM = data2D(:,:)
 

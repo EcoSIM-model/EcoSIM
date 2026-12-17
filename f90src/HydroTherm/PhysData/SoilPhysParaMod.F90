@@ -149,8 +149,7 @@ implicit none
   )
 
   DO L=NM+1,JZ
-    ! The coupled path is given the depth to the bottom of every layer by ATS; extrapolating the first
-    ! layers down would replace them (all deeper layers would take the thickness of layer 2).
+    ! The coupled path is given the depth to the bottom of every layer by ATS.
     if(.not.(ats_cpl_mode .and. L.LE.NL_col(NY,NX))) &
       CumDepz2LayBottom_vr(L,NY,NX) = 2.0_r8*CumDepz2LayBottom_vr(L-1,NY,NX)-1.0_r8*CumDepz2LayBottom_vr(L-2,NY,NX)
     SoiBulkDensityt0_vr(L,NY,NX)  = SoiBulkDensityt0_vr(L-1,NY,NX)
