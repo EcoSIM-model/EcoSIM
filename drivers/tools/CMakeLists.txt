@@ -366,3 +366,12 @@ target_include_directories(SurfaceVaporTest.x PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/Minimath/
   ${CMAKE_BINARY_DIR}/f90src/DebugTools/
   ${CMAKE_BINARY_DIR}/f90src/HydroTherm/PhysData/)
+
+# This target tests the shared root interface without linking a soil solver.
+add_executable(RootWaterExchangeTest.x RootWaterExchangeTest.F90)
+target_link_libraries(RootWaterExchangeTest.x PRIVATE RootWaterExchange)
+target_include_directories(RootWaterExchangeTest.x PRIVATE ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype)
+foreach(mode tangent limits lifecycle)
+  add_test(NAME root_water_exchange_${mode} COMMAND RootWaterExchangeTest.x ${mode})
+  set_tests_properties(root_water_exchange_${mode} PROPERTIES PASS_REGULAR_EXPRESSION "RootWaterExchangeTest passed")
+endforeach()

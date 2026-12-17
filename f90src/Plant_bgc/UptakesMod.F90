@@ -27,6 +27,7 @@ module UptakesMod
   use PlantSoilChemistryAPIData, only : plt_soilchem
   use PlantBiomassAPIData, only : plt_biom
   use PlantEnergyWaterAPIData, only : plt_ew
+  use RootHydraulicDataMod, only: RootHydraulicSnapshot
   use PlantRootBGCAPIData, only : plt_rbgc
   use PlantMathFuncMod
   use ElmIDMod, only : itrue
@@ -66,7 +67,8 @@ module UptakesMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine RootWaterUptake(yearIJ,LiveExchange_pft,PassiveExchange_pft,CanopyDryMatter_pft, &
-    RadialMeanLen_pvr,FineRootRadius_pvr,FracPRoot4Uptake_pvr,FracSoilLBy1stRoots_pvr,RootEffLen4Absorption_rpvr)
+    RadialMeanLen_pvr,FineRootRadius_pvr,FracPRoot4Uptake_pvr,FracSoilLBy1stRoots_pvr,RootEffLen4Absorption_rpvr, &
+    snapshot)
   ! Description:
   ! Compute canopy atmospheric exchange and root water/energy transfers. Live
   ! exchange follows biological/hydraulic eligibility; standing dead exchanges
@@ -83,8 +85,12 @@ module UptakesMod
   real(r8), intent(out) :: FracSoilLBy1stRoots_pvr(JZ1,JP1)                  ! rooted layer fraction [-], layer/PFT
   real(r8), intent(out) :: RootEffLen4Absorption_rpvr(pltpar%jroots,JZ1,JP1) ! effective absorption length [m], root type/layer/PFT
 
+  type(RootHydraulicSnapshot), optional, intent(out) :: snapshot ! accepted hourly hydraulic data for this column
+
   character(len=*), parameter :: subname='RootWaterUptake'
-  integer :: NN,NZ
+  real(r8) :: conductance(pltpar%jroots,JZ1,JP1),protected_water(JZ1)
+  logical :: consistent
+  integer :: NN,NZ,L,N
   real(r8) :: FracGridPFTCovered
   real(r8) :: CdHeatCanopyAir
   real(r8) :: CanopyMassC4H2OStorage                 !Canopy C mass, g/m2
@@ -111,6 +117,9 @@ module UptakesMod
 !     begin_execution
   call PrintInfo('beg '//subname)
   associate(                                                        &
+    NK                        => plt_site%NK                       ,& ! input: bottom soil layer index [-]
+    flux                      => plt_ew%RPlantRootH2OUptk_pvr      ,& ! input: root flux (type,layer,PFT) [m3/h]
+    inventory                 => plt_site%VLWatMicPM_vr            ,& ! input: water (substep,layer) [m3/cell]
     HeatSensVapAir2Canopy_col => plt_ew%HeatSensVapAir2Canopy_col  ,& ! output: canopy vapor enthalpy [MJ/cell/hour]
     HeatPrecAir2Canopy_col    => plt_ew%HeatPrecAir2Canopy_col     ,& ! output: intercepted precipitation enthalpy [MJ/cell/hour]
     AREA3                     => plt_site%AREA3                    ,& !input  :soil cross section area (vertical plane defined by its normal direction), [m2]
@@ -173,6 +182,11 @@ module UptakesMod
   call ZeroRootWaterUptake
 
   call PrepRootWaterUptake(TotalSoilPSIMPa_vr,AllRootC_vr,AirMicPore4Fill_vr,WatAvail4Uptake_vr)
+  if(present(snapshot))then
+    conductance=0._r8
+    protected_water(NU:NK)=max(0._r8,inventory(NPH,NU:NK)-WatAvail4Uptake_vr(NU:NK))
+    consistent=.true.
+  endif
   !
   !     IF PLANT SPECIES EXISTS
   if(NP.GT.0)THEN
@@ -313,6 +327,16 @@ module UptakesMod
           else
             call UpdatePlantWaterVars(NZ,CdHeatCanopyAir,CanopyMassC4H2OStorage,TotalSoilPSIMPa_vr,SoilResist4H2O_rvr,SoilRootResist4H2O_pvr,&
               TKCX,VHeatCapCanopyPrev_pft,PrecpHeatbyCanopy,cumPRootH2OUptake,CumPlantHeatLoss2Soil,HeatEvapSens,SoiLayerHasRoot_rvr,DeadHeatCapacity)
+            if(present(snapshot))then
+              ! Retain only paths accepted by the canopy, including mycorrhizae.
+              do L=NU,NK
+                do N=1,size(flux,1)
+                  if(flux(N,L,NZ)/=0._r8)conductance(N,L,NZ)=1._r8/SoilRootResist4H2O_pvr(N,L)
+                enddo
+              enddo
+              consistent=consistent.and.abs(sum(flux(:,NU:NK,NZ))-cumPRootH2OUptake)<= &
+                128._r8*epsilon(1._r8)*sum(abs(flux(:,NU:NK,NZ)))
+            endif
             HeatSensVapAir2Canopy_col=HeatSensVapAir2Canopy_col+HeatEvapSens
             HeatPrecAir2Canopy_col=HeatPrecAir2Canopy_col+PrecpHeatbyCanopy
           endif
@@ -355,6 +379,8 @@ module UptakesMod
     ENDDO
   ENDIF
 
+  if(present(snapshot))snapshot=RootHydraulicSnapshot(flux(:,NU:NK,:NP),conductance(:,NU:NK,:NP), &
+    FracPRoot4Uptake_pvr(:,NU:NK,:NP),protected_water(NU:NK),consistent)
   end associate
   call PrintInfo('end '//subname)
   END subroutine RootWaterUptake

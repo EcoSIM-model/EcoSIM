@@ -8,12 +8,14 @@ program RootUptakeSplitTest
   use PlantAPIData
   use TracerIDMod, only: InitTracerIDs
   use UptakesMod, only: InitUptake,RootWaterUptake,RootChemicalUptake
+  use RootHydraulicDataMod, only: RootHydraulicSnapshot
   use EcoSIMCtrlMod, only: ldo_sp_mode
   use EcoSIMSolverPar, only: NPH
   use DebugToolMod, only: PrintInfo
   use abortutils, only: iulog
   implicit none
   type(yearIJ_type) :: yearIJ
+  type(RootHydraulicSnapshot) :: snapshot
   logical, allocatable :: Live(:),Passive(:)
   real(r8), allocatable :: DryMatter(:),Path(:,:,:),Radius(:,:,:),Share(:,:,:),Depth(:,:),Length(:,:,:)
 
@@ -41,7 +43,9 @@ program RootUptakeSplitTest
   plt_ew%RPlantRootH2OUptk_pvr=-.01_r8
   plt_ew%TWaterPlantRoot2Soil_vr=99._r8
   plt_ew%THeatLossRoot2Soil_vr=999._r8
-  call RootWaterUptake(yearIJ,Live,Passive,DryMatter,Path,Radius,Share,Depth,Length)
+  call RootWaterUptake(yearIJ,Live,Passive,DryMatter,Path,Radius,Share,Depth,Length,snapshot)
+  call check('bare soil snapshot',snapshot%consistent.and.all(shape(snapshot%flux)==[2,2,0]))
+  call check('protected soil water',all(abs(snapshot%minimum-0.01_r8)<1.e-14_r8))
   call check('water step preserves nutrient uptake',all(plt_rbgc%RootNutUptake_pvr==7._r8))
   call check('water step preserves previous O2 demand',all(plt_rbgc%RootO2Dmnd4Resp_pvr==11._r8))
   call check('water step preserves CO2 debt',all(plt_rbgc%RootSoilCO2Debt_vr==13._r8))

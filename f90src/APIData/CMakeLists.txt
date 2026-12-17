@@ -1,4 +1,5 @@
 set(APIDATA_SOURCES
+  RootHydraulicDataMod.F90
   PlantSiteAPIData.F90
   PlantPhotosynthesisAPIData.F90
   PlantRadiationAPIData.F90

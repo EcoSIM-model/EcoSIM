@@ -11,6 +11,7 @@ module PlantHydraulicMod
   use EcoSIMCtrlMod,      only: ldo_sp_mode
   use PlantMod,           only: PreparePlantColumn
   use PlantDisturbMod,    only: PrepLandscapeGrazing
+  use RootHydraulicDataMod, only: RootHydraulicSnapshot
   use UptakesMod, only: RootWaterUptake
   use ExtractsMod, only: ExtractRootWaterHeat,ExtractCanopyEnergyWater,ExtractCanopyInventory
   use PlantPhaseWorkMod  
@@ -18,16 +19,29 @@ module PlantHydraulicMod
   private
   character(len=*),private, parameter :: mod_filename = &
   __FILE__  
-  public :: PlantHydraulicModel
+  public :: PlantHydraulicModel,PlantHydraulicsWithRoots
 contains
 !------------------------------------------------------------------------------------------
   subroutine PlantHydraulicModel(yearIJ,NHW,NHE,NVN,NVS)
+    ! Description:
+    ! Retain the WATSUB and ATS callback signature without allocating root records.
+    type(yearIJ_type), intent(in) :: yearIJ ! current model year, day and hour
+    integer, intent(in) :: NHW,NHE,NVN,NVS ! horizontal column bounds [-]
+    character(len=*), parameter :: subname='PlantHydraulicModel'
+
+    call PrintInfo('beg '//subname)
+    call PlantHydraulicsWithRoots(yearIJ,NHW,NHE,NVN,NVS)
+    call PrintInfo('end '//subname)
+  end subroutine PlantHydraulicModel
+!------------------------------------------------------------------------------------------
+  subroutine PlantHydraulicsWithRoots(yearIJ,NHW,NHE,NVN,NVS,snapshots)
     ! Description:
     ! Solve one hourly canopy/root exchange and aggregate only water/energy.
     ! Full mode retains prepared column state for its later chemical/BGC phase.
     type(yearIJ_type), intent(in) :: yearIJ ! model year, day of year and hour [-]
     integer, intent(in) :: NHW,NHE,NVN,NVS ! active west/east/north/south column bounds [-]
-    character(len=*), parameter :: subname='PlantHydraulicModel'
+    type(RootHydraulicSnapshot), optional, intent(out) :: snapshots(NVN:NVS,NHW:NHE) ! column data (row,column)
+    character(len=*), parameter :: subname='PlantHydraulicsWithRoots'
     logical :: LiveExchange(JP1)
     logical :: PassiveExchange(JP1)
     real(r8) :: CanopyDryMatter_pft(JP1)                          ! accepted dry-matter fraction [-]
@@ -58,8 +72,14 @@ contains
           call SwapPlantPhaseColumn(NY,NX)
           call PreparePlantColumn(yearIJ,NY,NX)
         endif
-        call RootWaterUptake(yearIJ,LiveExchange,PassiveExchange,CanopyDryMatter_pft, &
-          RadialMeanLen_pvr,FineRootRadius_pvr,FracPRoot4Uptake_pvr,FracSoilLBy1stRoots_pvr,RootEffLen4Absorption_rpvr)
+        if(present(snapshots))then
+          call RootWaterUptake(yearIJ,LiveExchange,PassiveExchange,CanopyDryMatter_pft, &
+            RadialMeanLen_pvr,FineRootRadius_pvr,FracPRoot4Uptake_pvr,FracSoilLBy1stRoots_pvr,RootEffLen4Absorption_rpvr, &
+            snapshots(NY,NX))
+        else
+          call RootWaterUptake(yearIJ,LiveExchange,PassiveExchange,CanopyDryMatter_pft, &
+            RadialMeanLen_pvr,FineRootRadius_pvr,FracPRoot4Uptake_pvr,FracSoilLBy1stRoots_pvr,RootEffLen4Absorption_rpvr)
+        endif
 
         do NZ=1,NP
           if(LiveExchange(NZ))call ExtractRootWaterHeat(NZ)
@@ -84,5 +104,5 @@ contains
     enddo
     end associate
     call PrintInfo('end '//subname)
-  end subroutine PlantHydraulicModel
+  end subroutine PlantHydraulicsWithRoots
 end module PlantHydraulicMod
