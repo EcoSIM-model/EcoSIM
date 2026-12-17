@@ -61,6 +61,7 @@ implicit none
   use BalanceCheckDataType, only : InitBalanceCheckData
   use PlantBGCPars          , only : InitPlantTraitTable
   use MLDataDiagType        , only : InitMLDataType
+  use PlantChemDataType     , only : InitPlantChemData
   use GridConsts  
   implicit none
   
@@ -124,6 +125,8 @@ implicit none
   call InitEcoSimSum
 
   call InitRootData(2)
+
+  call InitPlantChemData(pltpar%jroots)
 
   call InitClimForcData
 

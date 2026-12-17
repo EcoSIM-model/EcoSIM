@@ -16,6 +16,7 @@ set(IOUTILS_SOURCES
     HistData/HistUpdateColumn.F90
     HistData/HistUpdateSoil.F90
     HistData/HistUpdatePlant.F90
+    HistData/HistPlantChem.F90
     MicrobeInfoMod.F90
     HistFileMod.F90
     restUtilMod.F90

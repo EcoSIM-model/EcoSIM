@@ -149,6 +149,7 @@ contains
   use EcoSIMHistMod  , only : DATAC
   use readsmod       , only : clim_var  
   use MicrobeConfigMod,only : ReadMicrobeNamelist
+  use PlantChemConfigMod,only : ReadPlantChemNamelist,NumPlantChems
   use SoilHydraulicSchemeMod, only: InitializeSoilHydraulicScheme
   use SoilPropertyDataType, only: DefaultDMeff,DMeff_initial,DMeff_col
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -362,6 +363,12 @@ contains
   if(allocated(DMeff_col))DMeff_col=soil_evap_dmeff
   call InitializeSoilHydraulicScheme()
   call ReadMicrobeNamelist(nml_buffer)
+  call ReadPlantChemNamelist(nml_buffer)
+  ! Plant chemical uptake runs in the plant BGC phase, which prescribed
+  ! phenology and plant-free runs do not execute.
+  if(NumPlantChems>0 .and. (ldo_sp_mode .or. .not.plant_model .or. .not.soichem_model))then
+    call endrun('plant_chem requires plant_model and soichem_model, and is unavailable with ldo_sp_mode')
+  endif
 
 end subroutine readnamelist
 ! ----------------------------------------------------------------------

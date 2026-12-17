@@ -679,6 +679,11 @@ module HistDataType
   real(r8),pointer   :: h2D_Root2ndAxesNumL_pvr(:,:)
   real(r8),pointer   :: h2D_Root2ndMeanLen_pvr(:,:) !mean secondary plant-root axis length by PFT/layer [m]
   REAL(R8),pointer   :: h2D_RootKond2H2O_pvr(:,:)
+  real(r8),pointer   :: h2D_SoilChemDisol_col(:,:)   !dissolved plant chemical in soil, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_SoilChemPrecip_col(:,:)  !precipitated plant chemical in soil, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_RootChem_col(:,:)        !root nonstructural plant chemical, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_ShootChem_col(:,:)       !shoot plant chemical, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_RootChemUptk_col(:,:)    !root uptake of plant chemical, (column,chem), [g m-2 h-1]
   contains
     procedure, public :: Init  => init_hist_data
     procedure, public :: hist_update
@@ -748,6 +753,16 @@ module HistDataType
       class(histdata_type) :: this
       integer, intent(in) :: I,J,NY,NX,ncol
     end subroutine update_hist_plants
+
+    module subroutine register_hist_plant_chem(this,bounds)
+      class(histdata_type) :: this
+      type(bounds_type), intent(in) :: bounds
+    end subroutine register_hist_plant_chem
+
+    module subroutine update_hist_plant_chem(this,NY,NX,ncol)
+      class(histdata_type) :: this
+      integer, intent(in) :: NY,NX,ncol
+    end subroutine update_hist_plant_chem
   end interface
 
 contains
@@ -765,6 +780,8 @@ contains
     call register_hist_plants(this,bounds)
     call register_hist_soil_bgc(this,bounds)
     call register_hist_soil_phys_root(this,bounds)
+    ! Registered last so that existing field indices are unchanged.
+    call register_hist_plant_chem(this,bounds)
   end subroutine init_hist_data
 
 end module HistDataType

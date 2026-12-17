@@ -28,6 +28,7 @@ module UptakesMod
   use PlantBiomassAPIData, only : plt_biom
   use PlantEnergyWaterAPIData, only : plt_ew
   use PlantRootBGCAPIData, only : plt_rbgc
+  use PlantChemUptakeMod, only : PlantChemUptake
   use PlantMathFuncMod
   use ElmIDMod, only : itrue
   implicit none
@@ -405,6 +406,8 @@ module UptakesMod
         RootO2Dmnd4Resp_pvr(:,:,NZ)=0._r8
       endif
     enddo
+    ! Passive uptake of plant chemicals other than C, N and P.
+    call PlantChemUptake(LiveExchange_pft(1:NP))
     end associate
     call PrintInfo('end '//subname)
   end subroutine RootChemicalUptake

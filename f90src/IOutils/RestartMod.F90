@@ -56,6 +56,8 @@ module RestartMod
   use SedimentDataType
   use GridDataType
   use fileUtil
+  use PlantChemConfigMod, only: NumPlantChems, PlantChemName
+  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, ShootChem_pft
 implicit none
   private
   save
@@ -5359,8 +5361,38 @@ implicit none
   call restartnc_soil_caches(ncid,flag)
   call restartnc_accumulators(ncid,flag)
   call restartnc_daily_irrigation(ncid,flag)
+  call restartnc_plant_chem(ncid,flag)
 
   end subroutine restartnc
+!------------------------------------------------------------------------------------------
+  subroutine restartnc_plant_chem(ncid,flag)
+  ! Description:
+  ! Read or write the soil and plant pools of each simulated plant chemical,
+  ! one variable per chemical and pool. Pools missing from a checkpoint keep
+  ! their current values.
+  implicit none
+  character(len=*) , intent(in) :: flag       !'read' or 'write', [-]
+  type(file_desc_t), intent(inout) :: ncid    !restart file handle, [-]
+  character(len=*), parameter :: subname='restartnc_plant_chem'
+  integer :: ic
+  logical :: complete
+  character(len=32) :: suffix
+
+  call PrintInfo('beg '//subname)
+  DO ic=1,NumPlantChems
+    suffix='_'//trim(PlantChemName(ic))
+    complete=.true.
+    call restart_soil_profile_cache(ncid,flag,'SoilChemDisol_vr'//trim(suffix),SoilChemDisol_vr(ic,:,:,:), &
+      'dissolved plant chemical in soil water','g d-2',complete)
+    call restart_soil_profile_cache(ncid,flag,'SoilChemPrecip_vr'//trim(suffix),SoilChemPrecip_vr(ic,:,:,:), &
+      'precipitated plant chemical in soil','g d-2',complete)
+    if(.not.complete)write(iulog,*)'Restart lacks soil pools of plant chemical ',trim(PlantChemName(ic)), &
+      '; retaining their current values'
+    call restart_root_layer_memory(ncid,flag,'RootChemNonst_rpvr'//trim(suffix),RootChemNonst_rpvr(ic,:,:,:,:,:),'g d-2')
+    call restart_pft_memory(ncid,flag,'ShootChem_pft'//trim(suffix),ShootChem_pft(ic,:,:,:),'g d-2')
+  ENDDO
+  call PrintInfo('end '//subname)
+  end subroutine restartnc_plant_chem
 !------------------------------------------------------------------------------------------
   subroutine restartnc_soil_hydraulic_scheme(ncid,flag)
   ! Description:

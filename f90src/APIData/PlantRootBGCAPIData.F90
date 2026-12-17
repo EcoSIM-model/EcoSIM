@@ -3,6 +3,7 @@ module PlantRootBGCAPIData
   ! Owns the rootbgc API type, instance and lifecycle procedures.
   use DebugToolMod, only: PrintInfo
   use PlantAPICommonData
+  use PlantChemConfigMod, only: NumPlantChems
   implicit none
   private
   public :: plt_rootbgc_init, plt_rootbgc_destroy
@@ -96,6 +97,10 @@ module PlantRootBGCAPIData
   real(r8), pointer :: RootCO2Ar2RootX_rpvr(:,:,:)       => null()  !root/myco respiration released to root/myco,                    [gC d-2 h-1]
   real(r8), pointer :: trcs_deadroot2soil_pvr(:,:,:)     => null()  !gases released to soil upong dying roots,                       [g d-2 h-1]
   real(r8), pointer :: GroSrcRootStress_pvr(:,:)        => null()  !root growth stress due to nutrient and water, [-]
+  real(r8), pointer :: RootChemNonst_rpvr(:,:,:,:)      => null()  !root/mycorrhizal nonstructural plant chemical, (chem,root type,layer,PFT), [g d-2]
+  real(r8), pointer :: RootChemUptk_pvr(:,:,:,:)        => null()  !root uptake of plant chemical, (chem,root type,layer,PFT), [g d-2 h-1]
+  real(r8), pointer :: RootChemUptk_vr(:,:)             => null()  !root uptake of plant chemical summed over plants, (chem,layer), [g d-2 h-1]
+  real(r8), pointer :: ShootChemXylem_pft(:,:)          => null()  !root-to-shoot xylem transport of plant chemical, (chem,PFT), [g d-2 h-1]
   contains
     procedure, public :: Init => plt_rootbgc_init
     procedure, public :: Destroy  => plt_rootbgc_destroy
@@ -200,6 +205,10 @@ contains
   allocate(this%RCO2Emis2Root_rpvr(jroots,JZ1,JP1));this%RCO2Emis2Root_rpvr=spval
   allocate(this%RootO2Uptk_pvr(jroots,JZ1,JP1));this%RootO2Uptk_pvr=spval
   allocate(this%RootUptkSoiSol_pvr(idg_beg:idg_end,jroots,JZ1,JP1));this%RootUptkSoiSol_pvr=0._r8
+  allocate(this%RootChemNonst_rpvr(NumPlantChems,jroots,JZ1,JP1));this%RootChemNonst_rpvr=0._r8
+  allocate(this%RootChemUptk_pvr(NumPlantChems,jroots,JZ1,JP1));this%RootChemUptk_pvr=0._r8
+  allocate(this%RootChemUptk_vr(NumPlantChems,JZ1));this%RootChemUptk_vr=0._r8
+  allocate(this%ShootChemXylem_pft(NumPlantChems,JP1));this%ShootChemXylem_pft=0._r8
   end subroutine plt_rootbgc_init
 
   subroutine plt_rootbgc_destroy(this)
@@ -295,6 +304,10 @@ contains
   if(associated(this%RootCO2Ar2RootX_rpvr))deallocate(this%RootCO2Ar2RootX_rpvr);nullify(this%RootCO2Ar2RootX_rpvr)
   if(associated(this%trcs_deadroot2soil_pvr))deallocate(this%trcs_deadroot2soil_pvr);nullify(this%trcs_deadroot2soil_pvr)
   if(associated(this%GroSrcRootStress_pvr))deallocate(this%GroSrcRootStress_pvr);nullify(this%GroSrcRootStress_pvr)
+  if(associated(this%RootChemNonst_rpvr))deallocate(this%RootChemNonst_rpvr);nullify(this%RootChemNonst_rpvr)
+  if(associated(this%RootChemUptk_pvr))deallocate(this%RootChemUptk_pvr);nullify(this%RootChemUptk_pvr)
+  if(associated(this%RootChemUptk_vr))deallocate(this%RootChemUptk_vr);nullify(this%RootChemUptk_vr)
+  if(associated(this%ShootChemXylem_pft))deallocate(this%ShootChemXylem_pft);nullify(this%ShootChemXylem_pft)
   call PrintInfo('end '//subname)
   end subroutine plt_rootbgc_destroy
 end module PlantRootBGCAPIData

@@ -1,5 +1,6 @@
 set(GEOCHEML_SOURCES
   SoluteMod.F90
+  SoilPlantChemMod.F90
 )
 include(add_ecosim_library)
 add_ecosim_library(Layers_chem ${GEOCHEML_SOURCES})

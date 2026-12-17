@@ -43,6 +43,7 @@ module PlantColumnTransferMod
   use SoilBGCDataType
   use PlantMgmtDataType
   use PlantAPICommonData
+  use PlantChemDataType, only: SoilChemDisol_vr, RootChemUptk_vr, RootChemNonst_rpvr, ShootChem_pft, ShootChemXylem_pft
   implicit none
   private
   public :: ReceivePlantColumns
@@ -135,6 +136,9 @@ contains
     ENDDO
   ENDDO
 
+  ! Hourly uptake is received only for active layers; clear the rest so the
+  ! soil side never removes a stale flux.
+  RootChemUptk_vr(:,:,NY,NX)=0._r8
   DO L=1,NK_col(NY,NX)
     TWaterPlantRoot2Soil_vr(L,NY,NX)              = plt_ew%TWaterPlantRoot2Soil_vr(L)
     totRootLenDens_vr(L,NY,NX)                    = plt_morph%totRootLenDens_vr(L)
@@ -144,6 +148,7 @@ contains
     RUptkRootO2_vr(L,NY,NX)                       = plt_bgcr%RUptkRootO2_vr(L)
     RootO2_TotSink_vr(L,NY,NX)                    = plt_bgcr%RootO2_TotSink_vr(L)
     trcs_Soil2plant_uptake_vr(ids_beg:ids_end,L,NY,NX) =plt_rbgc%trcs_Soil2plant_uptake_vr(ids_beg:ids_end,L)
+    RootChemUptk_vr(:,L,NY,NX)                    = plt_rbgc%RootChemUptk_vr(:,L)
 
     associate(RootSoilCO2Debt_vr => plt_rbgc%RootSoilCO2Debt_vr)
       ! Materialize the predictor loan with equal aqueous mass and debt.
@@ -405,6 +410,7 @@ contains
     plt_bgcr%RootCO2Emis2Root_vr(L)                  = RootCO2Emis2Root_vr(L,NY,NX)
     plt_bgcr%RUptkRootO2_vr(L)                       = RUptkRootO2_vr(L,NY,NX)
     plt_bgcr%RootO2_TotSink_vr(L)                    = RootO2_TotSink_vr(L,NY,NX)
+    plt_soilchem%SoilChemDisol_vr(:,L)               = SoilChemDisol_vr(:,L,NY,NX)
     DO  K=1,jcplx
       plt_bgcr%tRootMycoExud2Soil_vr(1:NumPlantChemElms,K,L)=tRootMycoExud2Soil_vr(1:NumPlantChemElms,K,L,NY,NX)
     ENDDO

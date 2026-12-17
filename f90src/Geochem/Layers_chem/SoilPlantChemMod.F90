@@ -1,0 +1,178 @@
+module SoilPlantChemMod
+  ! Description:
+  ! Soil inorganic pools of plant chemicals other than C, N and P. Each soil
+  ! layer holds a dissolved pool in micropore water and a precipitated pool,
+  ! partitioned instantaneously by the chemical's solubility. The pools are
+  ! local to each layer: transport and geochemical reactions are not yet
+  ! represented. The module also removes plant root uptake from the dissolved
+  ! pools and checks that soil plus plant inventories are conserved across
+  ! the plant chemistry step.
+  use data_kind_mod,        only: r8 => DAT_KIND_R8
+  use abortutils,           only: endrun, iulog
+  use DebugToolMod,         only: PrintInfo
+  use GridConsts,           only: JZ, JP
+  use GridDataType,         only: NU_col, NL_col
+  use SoilWaterDataType,    only: VLWatMicP_vr
+  use SoilPropertyDataType, only: VLSoilMicP_vr
+  use PlantChemConfigMod,   only: NumPlantChems, PlantChemName, PlantChemSolubility, PlantChemSoilInit
+  use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemUptk_vr, &
+                                  RootChemNonst_rpvr, ShootChem_pft
+  implicit none
+  private
+  character(len=*),private, parameter :: mod_filename = &
+  __FILE__
+
+  real(r8), parameter :: RelTolChemBal = 1.e-10_r8   !relative tolerance of the plant chemical balance, [-]
+
+  public :: InitSoilPlantChem
+  public :: EquilibrateSoilPlantChem
+  public :: ApplySoilPlantChemUptake
+  public :: PlantChemInventory
+  public :: CheckPlantChemBalance
+contains
+!------------------------------------------------------------------------------------------
+  subroutine InitSoilPlantChem(NY,NX)
+  ! Description:
+  ! Cold-start initialization: place the configured content of each chemical
+  ! in every soil layer and partition it between dissolved and precipitated.
+  implicit none
+  integer, intent(in) :: NY,NX   !grid row and column indices, [-]
+
+  character(len=*), parameter :: subname='InitSoilPlantChem'
+  integer :: ic,L
+
+  call PrintInfo('beg '//subname)
+  associate(                                     &
+    NU                => NU_col(NY,NX)         , & !input  :top soil layer index, [-]
+    NL                => NL_col(NY,NX)         , & !input  :bottom soil layer index, [-]
+    SoilVolume_vr     => VLSoilMicP_vr         , & !input  :soil volume with micropores, (layer,row,column), [m3 d-2]
+    SoilChemDisol     => SoilChemDisol_vr      , & !output :dissolved chemical, (chem,layer,row,column), [g d-2]
+    SoilChemPrecip    => SoilChemPrecip_vr       & !output :precipitated chemical, (chem,layer,row,column), [g d-2]
+  )
+  SoilChemDisol(:,:,NY,NX)  = 0._r8
+  SoilChemPrecip(:,:,NY,NX) = 0._r8
+  DO L=NU,NL
+    DO ic=1,NumPlantChems
+      SoilChemPrecip(ic,L,NY,NX)=PlantChemSoilInit(ic)*max(0._r8,SoilVolume_vr(L,NY,NX))
+    ENDDO
+  ENDDO
+  end associate
+  call EquilibrateSoilPlantChem(NY,NX)
+  call PrintInfo('end '//subname)
+  end subroutine InitSoilPlantChem
+!------------------------------------------------------------------------------------------
+  subroutine EquilibrateSoilPlantChem(NY,NX)
+  ! Description:
+  ! Partition each layer's chemical between solution and precipitate: the
+  ! dissolved mass is the total, capped at solubility times micropore water.
+  ! The partitioning conserves the layer total.
+  implicit none
+  integer, intent(in) :: NY,NX   !grid row and column indices, [-]
+
+  character(len=*), parameter :: subname='EquilibrateSoilPlantChem'
+  integer  :: ic,L
+  real(r8) :: ChemTot          !dissolved plus precipitated chemical, [g d-2]
+  real(r8) :: ChemDisolMax     !dissolved chemical at saturation, [g d-2]
+
+  call PrintInfo('beg '//subname)
+  associate(                                     &
+    NU                => NU_col(NY,NX)         , & !input  :top soil layer index, [-]
+    NL                => NL_col(NY,NX)         , & !input  :bottom soil layer index, [-]
+    VLWatMicP         => VLWatMicP_vr          , & !input  :soil micropore water, (layer,row,column), [m3 d-2]
+    SoilChemDisol     => SoilChemDisol_vr      , & !inoput :dissolved chemical, (chem,layer,row,column), [g d-2]
+    SoilChemPrecip    => SoilChemPrecip_vr       & !inoput :precipitated chemical, (chem,layer,row,column), [g d-2]
+  )
+  DO L=NU,NL
+    DO ic=1,NumPlantChems
+      ChemTot                    = SoilChemDisol(ic,L,NY,NX)+SoilChemPrecip(ic,L,NY,NX)
+      ChemDisolMax               = PlantChemSolubility(ic)*max(0._r8,VLWatMicP(L,NY,NX))
+      SoilChemDisol(ic,L,NY,NX)  = min(ChemTot,ChemDisolMax)
+      SoilChemPrecip(ic,L,NY,NX) = ChemTot-SoilChemDisol(ic,L,NY,NX)
+    ENDDO
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine EquilibrateSoilPlantChem
+!------------------------------------------------------------------------------------------
+  subroutine ApplySoilPlantChemUptake(NY,NX)
+  ! Description:
+  ! Remove this hour's root uptake, summed over plants, from the soil
+  ! dissolved pools. Uptake was limited by the same dissolved mass, so any
+  ! negative remainder beyond round-off is an error.
+  implicit none
+  integer, intent(in) :: NY,NX   !grid row and column indices, [-]
+
+  character(len=*), parameter :: subname='ApplySoilPlantChemUptake'
+  integer  :: ic,L
+  real(r8) :: ChemLeft         !dissolved chemical after uptake, [g d-2]
+
+  call PrintInfo('beg '//subname)
+  associate(                                     &
+    RootChemUptk      => RootChemUptk_vr       , & !input  :root uptake summed over plants, (chem,layer,row,column), [g d-2 h-1]
+    SoilChemDisol     => SoilChemDisol_vr        & !inoput :dissolved chemical, (chem,layer,row,column), [g d-2]
+  )
+  DO L=1,JZ
+    DO ic=1,NumPlantChems
+      ChemLeft=SoilChemDisol(ic,L,NY,NX)-RootChemUptk(ic,L,NY,NX)
+      IF(ChemLeft.LT.-RelTolChemBal*max(RootChemUptk(ic,L,NY,NX),tiny(1._r8)))THEN
+        write(iulog,*)'plant chemical uptake exceeds dissolved mass: ',trim(PlantChemName(ic)), &
+          ' layer ',L,' dissolved ',SoilChemDisol(ic,L,NY,NX),' uptake ',RootChemUptk(ic,L,NY,NX)
+        call endrun('stopped in '//trim(mod_filename), __LINE__)
+      ENDIF
+      SoilChemDisol(ic,L,NY,NX)=max(0._r8,ChemLeft)
+    ENDDO
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ApplySoilPlantChemUptake
+!------------------------------------------------------------------------------------------
+  subroutine PlantChemInventory(NY,NX,ChemInv)
+  ! Description:
+  ! Sum each chemical over soil dissolved and precipitated pools, root
+  ! nonstructural pools and shoot pools of all plant slots in a grid cell.
+  implicit none
+  integer, intent(in)   :: NY,NX         !grid row and column indices, [-]
+  real(r8), intent(out) :: ChemInv(:)    !chemical inventory, (chem), [g d-2]
+
+  character(len=*), parameter :: subname='PlantChemInventory'
+  integer :: ic
+
+  call PrintInfo('beg '//subname)
+  associate(                                     &
+    SoilChemDisol     => SoilChemDisol_vr      , & !input  :dissolved chemical, (chem,layer,row,column), [g d-2]
+    SoilChemPrecip    => SoilChemPrecip_vr     , & !input  :precipitated chemical, (chem,layer,row,column), [g d-2]
+    RootChemNonst     => RootChemNonst_rpvr    , & !input  :root nonstructural chemical, (chem,root type,layer,PFT,row,column), [g d-2]
+    ShootChem         => ShootChem_pft           & !input  :shoot chemical, (chem,PFT,row,column), [g d-2]
+  )
+  DO ic=1,NumPlantChems
+    ChemInv(ic)=sum(SoilChemDisol(ic,1:JZ,NY,NX))+sum(SoilChemPrecip(ic,1:JZ,NY,NX)) &
+      +sum(RootChemNonst(ic,:,1:JZ,1:JP,NY,NX))+sum(ShootChem(ic,1:JP,NY,NX))
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine PlantChemInventory
+!------------------------------------------------------------------------------------------
+  subroutine CheckPlantChemBalance(NY,NX,ChemInvBeg)
+  ! Description:
+  ! Stop if a chemical's soil plus plant inventory changed across the plant
+  ! chemistry step, which has no external sources or sinks.
+  implicit none
+  integer, intent(in)  :: NY,NX          !grid row and column indices, [-]
+  real(r8), intent(in) :: ChemInvBeg(:)  !inventory before the step, (chem), [g d-2]
+
+  character(len=*), parameter :: subname='CheckPlantChemBalance'
+  real(r8) :: ChemInvEnd(NumPlantChems)  !inventory after the step, (chem), [g d-2]
+  integer  :: ic
+
+  call PrintInfo('beg '//subname)
+  call PlantChemInventory(NY,NX,ChemInvEnd)
+  DO ic=1,NumPlantChems
+    IF(abs(ChemInvEnd(ic)-ChemInvBeg(ic)).GT.RelTolChemBal*max(abs(ChemInvBeg(ic)),tiny(1._r8)))THEN
+      write(iulog,*)'plant chemical balance error: ',trim(PlantChemName(ic)),' NY,NX ',NY,NX, &
+        ' begin ',ChemInvBeg(ic),' end ',ChemInvEnd(ic)
+      call endrun('stopped in '//trim(mod_filename), __LINE__)
+    ENDIF
+  ENDDO
+  call PrintInfo('end '//subname)
+  end subroutine CheckPlantChemBalance
+end module SoilPlantChemMod

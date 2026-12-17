@@ -4,6 +4,7 @@ set(ECOSIM_CONFG_SOURCES
   EcoSIMConfig.F90
   ElmIDMod.F90
   TracerIDMod.F90
+  PlantChemConfigMod.F90
 )
 include(add_ecosim_library)
 add_ecosim_library(modelconfig ${ECOSIM_CONFG_SOURCES})
