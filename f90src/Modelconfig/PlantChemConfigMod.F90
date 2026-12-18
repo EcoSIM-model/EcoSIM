@@ -21,6 +21,16 @@ module PlantChemConfigMod
   integer, parameter, public :: ichem_nlike    = 2        !follows organic N pathways; remobilized at senescence
   integer, parameter, public :: ichem_mobile   = 3        !moves with phloem and transpiration only
 
+  ! shoot organ classes holding plant chemical, beside the shoot nonstructural pool
+  integer, parameter, public :: ichemorg_leaf    = 1      !leaf
+  integer, parameter, public :: ichemorg_sheath  = 2      !petiole and sheath
+  integer, parameter, public :: ichemorg_stalk   = 3      !stalk
+  integer, parameter, public :: ichemorg_reserve = 4      !stalk reserve
+  integer, parameter, public :: ichemorg_huskear = 5      !husk and ear
+  integer, parameter, public :: ichemorg_grain   = 6      !grain
+  integer, parameter, public :: ichemorg_stdead  = 7      !standing dead
+  integer, parameter, public :: NumShootChemOrgs = 7      !number of shoot organ classes, [-]
+
   integer, public :: NumPlantChems = 0                    !number of simulated plant chemicals, [-]
   character(len=16), public :: PlantChemName(MaxPlantChems)      !chemical name used in output, [-]
   integer, public  :: PlantChemGroup(MaxPlantChems)              !plant-mobility group, [-]

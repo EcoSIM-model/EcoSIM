@@ -682,7 +682,7 @@ module HistDataType
   real(r8),pointer   :: h2D_SoilChemDisol_col(:,:)   !dissolved plant chemical in soil, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_SoilChemPrecip_col(:,:)  !precipitated plant chemical in soil, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_RootChem_col(:,:)        !root nonstructural plant chemical, (column,chem), [g m-2]
-  real(r8),pointer   :: h2D_ShootChem_col(:,:)       !shoot plant chemical, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_ShootChem_col(:,:)       !live shoot plant chemical (nonstructural and organs), (column,chem), [g m-2]
   real(r8),pointer   :: h2D_RootChemUptk_col(:,:)    !root uptake of plant chemical, (column,chem), [g m-2 h-1]
   real(r8),pointer   :: h2D_SoilChemErosCum_col(:,:) !cumulative net plant chemical gained by erosion (<0 loss), (column,chem), [g m-2]
   real(r8),pointer   :: h2D_LitrChem_col(:,:)        !plant chemical in surface litter solid organic matter, (column,chem), [g m-2]
@@ -692,6 +692,8 @@ module HistDataType
   real(r8),pointer   :: h2D_DOMChemLossCum_col(:,:)  !cumulative dissolved organic plant chemical carried out of the domain by water, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_LitrChemInorg_col(:,:)   !dissolved plus precipitated plant chemical in the surface litter layer, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_DisolChemLossCum_col(:,:) !cumulative dissolved inorganic plant chemical carried out of the domain by water, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_GrainChem_col(:,:)       !plant chemical in grain, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_StandDeadChem_col(:,:)   !plant chemical in standing dead, (column,chem), [g m-2]
   contains
     procedure, public :: Init  => init_hist_data
     procedure, public :: hist_update

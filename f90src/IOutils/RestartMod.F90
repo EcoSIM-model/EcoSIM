@@ -56,8 +56,8 @@ module RestartMod
   use SedimentDataType
   use GridDataType
   use fileUtil
-  use PlantChemConfigMod, only: NumPlantChems, PlantChemName
-  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, ShootChem_pft, &
+  use PlantChemConfigMod, only: NumPlantChems, PlantChemName, NumShootChemOrgs
+  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, RootChemStrut_rpvr, ShootChem_pft, ShootChemOrg_pft, &
                                 SoilChemErosCum_col, SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, &
                                 DOMChemLossCum_col, DisolChemLossCum_col
   use SoilPlantChemMod,   only: InitSoilChemProfile
@@ -5402,9 +5402,9 @@ implicit none
   character(len=*) , intent(in) :: flag       !'read' or 'write', [-]
   type(file_desc_t), intent(inout) :: ncid    !restart file handle, [-]
   character(len=*), parameter :: subname='restartnc_plant_chem'
-  integer :: ic,NY,NX
+  integer :: ic,io,NY,NX
   logical :: complete
-  character(len=32) :: suffix
+  character(len=32) :: suffix,orgsuffix
 
   call PrintInfo('beg '//subname)
   DO ic=1,NumPlantChems
@@ -5425,6 +5425,13 @@ implicit none
     endif
     call restart_root_layer_memory(ncid,flag,'RootChemNonst_rpvr'//trim(suffix),RootChemNonst_rpvr(ic,:,:,:,:,:),'g d-2')
     call restart_pft_memory(ncid,flag,'ShootChem_pft'//trim(suffix),ShootChem_pft(ic,:,:,:),'g d-2')
+    ! Structural and organ pools; a checkpoint without them held all plant chemical in the
+    ! nonstructural pools.
+    call restart_root_layer_memory(ncid,flag,'RootChemStrut_rpvr'//trim(suffix),RootChemStrut_rpvr(ic,:,:,:,:,:),'g d-2')
+    DO io=1,NumShootChemOrgs
+      write(orgsuffix,'(a,i0)')'_org',io
+      call restart_pft_memory(ncid,flag,'ShootChemOrg_pft'//trim(orgsuffix)//trim(suffix),ShootChemOrg_pft(ic,io,:,:,:),'g d-2')
+    ENDDO
     call restart_column_memory(ncid,flag,'SoilChemErosCum_col'//trim(suffix),SoilChemErosCum_col(ic,:,:),'g d-2')
     ! Organic pools; a checkpoint without them held no organic plant chemical.
     call restart_som_chem(ncid,flag,'SolidOMChem_vr'//trim(suffix),SolidOMChem_vr(ic,:,:,:,:,:))

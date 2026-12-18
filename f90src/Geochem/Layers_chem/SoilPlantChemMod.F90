@@ -22,7 +22,7 @@ module SoilPlantChemMod
   use SoilPropertyDataType, only: VLSoilMicP_vr
   use PlantChemConfigMod,   only: NumPlantChems, PlantChemName, PlantChemSolubility, PlantChemSoilInit
   use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemUptk_vr, &
-                                  RootChemNonst_rpvr, ShootChem_pft, SolidOMChem_vr, DOMChem_vr, &
+                                  RootChemNonst_rpvr, RootChemStrut_rpvr, ShootChem_pft, ShootChemOrg_pft, SolidOMChem_vr, DOMChem_vr, &
                                   LitrfallChem_vr, ChemRemov_col, ChemRemovCum_col, &
                                   SoilChemErosCum_col, DOMChemLossCum_col, DisolChemLossCum_col, ChemLatGain_col, &
                                   ChemInvHourBeg_col, ChemLossCumHourBeg_col
@@ -191,7 +191,8 @@ contains
   ! Sum each chemical over dissolved and precipitated pools (soil layers and
   ! surface litter water), organic
   ! pools (solid and dissolved, including the surface litter layer), root
-  ! nonstructural pools and shoot pools of all plant slots in a grid cell.
+  ! nonstructural and structural pools, and shoot nonstructural and organ
+  ! pools of all plant slots in a grid cell.
   implicit none
   integer, intent(in)   :: NY,NX         !grid row and column indices, [-]
   real(r8), intent(out) :: ChemInv(:)    !chemical inventory, (chem), [g d-2]
@@ -204,14 +205,17 @@ contains
     SoilChemDisol     => SoilChemDisol_vr      , & !input  :dissolved chemical, (chem,layer 0:JZ,row,column), [g d-2]
     SoilChemPrecip    => SoilChemPrecip_vr     , & !input  :precipitated chemical, (chem,layer 0:JZ,row,column), [g d-2]
     RootChemNonst     => RootChemNonst_rpvr    , & !input  :root nonstructural chemical, (chem,root type,layer,PFT,row,column), [g d-2]
-    ShootChem         => ShootChem_pft         , & !input  :shoot chemical, (chem,PFT,row,column), [g d-2]
+    RootChemStrut     => RootChemStrut_rpvr    , & !input  :root structural chemical, (chem,root type,layer,PFT,row,column), [g d-2]
+    ShootChem         => ShootChem_pft         , & !input  :shoot nonstructural chemical, (chem,PFT,row,column), [g d-2]
+    ShootChemOrg      => ShootChemOrg_pft      , & !input  :shoot organ chemical, (chem,organ class,PFT,row,column), [g d-2]
     SolidOMChem       => SolidOMChem_vr        , & !input  :chemical bound in solid organic matter, (chem,component,complex,layer 0:JZ,row,column), [g d-2]
     DOMChem           => DOMChem_vr              & !input  :chemical in dissolved and sorbed organic matter, (chem,layer 0:JZ,row,column), [g d-2]
   )
   DO ic=1,NumPlantChems
     ChemInv(ic)=sum(SoilChemDisol(ic,0:JZ,NY,NX))+sum(SoilChemPrecip(ic,0:JZ,NY,NX)) &
       +sum(SolidOMChem(ic,:,:,0:JZ,NY,NX))+sum(DOMChem(ic,0:JZ,NY,NX)) &
-      +sum(RootChemNonst(ic,:,1:JZ,1:JP,NY,NX))+sum(ShootChem(ic,1:JP,NY,NX))
+      +sum(RootChemNonst(ic,:,1:JZ,1:JP,NY,NX))+sum(RootChemStrut(ic,:,1:JZ,1:JP,NY,NX)) &
+      +sum(ShootChem(ic,1:JP,NY,NX))+sum(ShootChemOrg(ic,:,1:JP,NY,NX))
   ENDDO
   end associate
   call PrintInfo('end '//subname)

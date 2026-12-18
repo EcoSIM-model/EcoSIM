@@ -28,10 +28,10 @@ module PlantMod
   use PlantCanAPI
   use ExtractsMod
   use PlantBalMod
-  use PlantChemConfigMod, only: MaxPlantChems
+  use PlantChemConfigMod, only: MaxPlantChems, NumPlantChems
   use SoilPlantChemMod,   only: EquilibrateSoilPlantChem, ApplySoilPlantChemUptake, &
                                 ApplyPlantChemLitterfall, PlantChemInventory, CheckPlantChemBalance
-  use PlantChemUptakeMod, only: PlantChemLitterfall
+  use PlantChemUptakeMod, only: SnapPlantChemCarriers, PlantChemTissueDynamics
 implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
@@ -65,11 +65,12 @@ implicit none
       call RootChemicalUptake(yearIJ,WaterLive_pft(:,NY,NX),WaterDryMatter_pft(:,NY,NX), &
         WaterPath_pvr(:,:,:,NY,NX),WaterRadius_pvr(:,:,:,NY,NX),WaterRootShare_pvr(:,:,:,NY,NX), &
         WaterRootDepth_pvr(:,:,NY,NX),WaterRootLength_pvr(:,:,:,NY,NX))
+      if(NumPlantChems>0)call SnapPlantChemCarriers(NP0_col(NY,NX))
       call GrowPlants(yearIJ)
       call extracts(yearIJ,WaterLive_pft(:,NY,NX),WaterPassive_pft(:,NY,NX),HydraulicsApplied=.true.)
       call ReSeedPlants(yearIJ,NP_col(NY,NX))
       call ExitPlantBalance(yearIJ,NP0_col(NY,NX))
-      call PlantChemLitterfall(NP0_col(NY,NX))
+      if(NumPlantChems>0)call PlantChemTissueDynamics(NP0_col(NY,NX))
       call PlantAPIRecv(yearIJ%I,yearIJ%J,NY,NX)
       PlantElemntStoreLandscape(:)=plt_site%PlantElemntStoreLandscape(:)
       call ClosePlantBGCColumn(NY,NX)

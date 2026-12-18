@@ -3,7 +3,7 @@ module PlantBiomassAPIData
   ! Owns the biomass API type, instance and lifecycle procedures.
   use DebugToolMod, only: PrintInfo
   use PlantAPICommonData
-  use PlantChemConfigMod, only: NumPlantChems
+  use PlantChemConfigMod, only: NumPlantChems, NumShootChemOrgs
   implicit none
   private
   public :: plt_biom_init, plt_biom_destroy
@@ -12,7 +12,8 @@ module PlantBiomassAPIData
   real(r8), pointer :: TotBegVegE_pft(:,:)                  => null()    !total vegetation biomass at the beginning of time step, [g d-2]
   real(r8), pointer :: TotEndVegE_pft(:,:)                  => null()    !total vegetation biomass at the end of time step, [g d-2]
   real(r8), pointer :: StomatalStress_pft(:)                => null()    !stomatal stress from root turgor (0-1),             [-]
-  real(r8), pointer :: ShootChem_pft(:,:)                   => null()    !shoot plant chemical, (chem,PFT),                   [g d-2]
+  real(r8), pointer :: ShootChem_pft(:,:)                   => null()    !shoot nonstructural plant chemical, (chem,PFT),     [g d-2]
+  real(r8), pointer :: ShootChemOrg_pft(:,:,:)              => null()    !shoot organ plant chemical, (chem,organ class,PFT), [g d-2]
   real(r8), pointer :: RootMycoMassElm_pvr(:,:,:,:)         => null()    !root biomass in chemical elements,                  [g d-2]
   real(r8), pointer :: StandingDeadStrutElms_col(:)         => null()    !total standing dead biomass chemical element,       [g d-2]
   real(r8), pointer :: ZERO4LeafVar_pft(:)                  => null()    !threshold zero for leaf calculation,                [-]
@@ -244,6 +245,7 @@ contains
   allocate(this%ShootWoodyElms_pft(NumPlantChemElms,JP1));       this%ShootWoodyElms_pft=0._r8
   allocate(this%ShootLeafElms_pft(NumPlantChemElms,JP1)); this%ShootLeafElms_pft=0._r8
   allocate(this%ShootChem_pft(NumPlantChems,JP1)); this%ShootChem_pft=0._r8
+  allocate(this%ShootChemOrg_pft(NumPlantChems,NumShootChemOrgs,JP1)); this%ShootChemOrg_pft=0._r8
   end subroutine plt_biom_init
 
   subroutine plt_biom_destroy(this)
@@ -358,6 +360,7 @@ contains
   if(associated(this%ShootWoodyElms_pft))deallocate(this%ShootWoodyElms_pft);nullify(this%ShootWoodyElms_pft)
   if(associated(this%ShootLeafElms_pft))deallocate(this%ShootLeafElms_pft);nullify(this%ShootLeafElms_pft)
   if(associated(this%ShootChem_pft))deallocate(this%ShootChem_pft);nullify(this%ShootChem_pft)
+  if(associated(this%ShootChemOrg_pft))deallocate(this%ShootChemOrg_pft);nullify(this%ShootChemOrg_pft)
   call PrintInfo('end '//subname)
   end subroutine plt_biom_destroy
 end module PlantBiomassAPIData

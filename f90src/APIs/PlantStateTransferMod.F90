@@ -43,7 +43,7 @@ module PlantStateTransferMod
   use SoilBGCDataType
   use PlantMgmtDataType
   use PlantAPICommonData
-  use PlantChemDataType, only: ShootChem_pft, ShootChemXylem_pft
+  use PlantChemDataType, only: ShootChem_pft, ShootChemOrg_pft, ShootChemXylem_pft
   implicit none
   private
   public :: ReceivePlantState
@@ -268,6 +268,7 @@ contains
     SpecificLeafArea_pft(NZ,NY,NX)             = plt_biom%SpecificLeafArea_pft(NZ)
     Root1stTipSinkWeight_pft(NZ,NY,NX)         = plt_morph%Root1stTipSinkWeight_pft(NZ)
     ShootChem_pft(:,NZ,NY,NX)                  = plt_biom%ShootChem_pft(:,NZ)
+    ShootChemOrg_pft(:,:,NZ,NY,NX)             = plt_biom%ShootChemOrg_pft(:,:,NZ)
     ShootChemXylem_pft(:,NZ,NY,NX)             = plt_rbgc%ShootChemXylem_pft(:,NZ)
   end subroutine ReceivePlantState
 !----------------------------------------------------------------------------------------------------
@@ -472,5 +473,6 @@ contains
     plt_morph%CanopyHeightLive_pft(NZ)  = CanopyHeightLive_pft(NZ,NY,NX)
     plt_morph%StalkHeight_pft(NZ)   = StalkHeight_pft(NZ,NY,NX)
     plt_biom%ShootChem_pft(:,NZ)    = ShootChem_pft(:,NZ,NY,NX)
+    plt_biom%ShootChemOrg_pft(:,:,NZ) = ShootChemOrg_pft(:,:,NZ,NY,NX)
   end subroutine SendPlantState
 end module PlantStateTransferMod

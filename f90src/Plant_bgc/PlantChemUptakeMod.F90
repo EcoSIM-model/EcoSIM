@@ -7,25 +7,33 @@ module PlantChemUptakeMod
   ! stream concentration factor (TSCF), limited by the dissolved mass in each
   ! layer and shared among competing roots in proportion to demand. Xylem
   ! transport carries root-sap chemical upward with the same water flow.
-  ! Plant chemical leaves the plant in proportion to the plant C lost each
-  ! hour: shoot chemical with aboveground litterfall and off-site removal
-  ! (harvest, grazing, fire), root chemical with belowground litterfall.
-  ! Litter chemical is split among litter components and complexes like the
-  ! litter C. The N-like group keeps a configured fraction of what would fall
-  ! as litter. Exudation, phloem transport and organ assimilation are not
-  ! yet represented.
+  ! Plant chemical then moves among tissues following each hour's net change
+  ! in tissue element mass: shoot organ classes (leaf, petiole and sheath,
+  ! stalk, stalk reserve, husk and ear, grain, standing dead) and root
+  ! structural pools draw chemical from the nonstructural pools as they grow,
+  ! phloem carries the N-like and mobile groups with the shoot-root
+  ! nonstructural exchange, and tissue losing C loses chemical to litter,
+  ! off-site removal or standing dead, or back to the nonstructural pool,
+  ! by group. Litter chemical is split among litter components and complexes
+  ! like the litter C. Exudation is not represented.
   use data_kind_mod,      only: r8 => DAT_KIND_R8
   use DebugToolMod,       only: PrintInfo
   use PlantChemConfigMod, only: NumPlantChems, PlantChemTSCF, PlantChemGroup, PlantChemRemob, &
-                                ichem_nlike
+                                ichem_immobile, ichem_nlike, ichem_mobile, NumShootChemOrgs, &
+                                ichemorg_leaf, ichemorg_sheath, ichemorg_stalk, ichemorg_reserve, &
+                                ichemorg_huskear, ichemorg_grain, ichemorg_stdead
   use PlantAPIData
   implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
   __FILE__
 
+  integer,  parameter :: ishootns = NumShootChemOrgs+1   !index of the shoot nonstructural pool among shoot carriers, [-]
+  real(r8), parameter :: TinyC    = 1.e-12_r8            !tissue C below which the tissue is treated as gone, [g d-2]
+
   public :: PlantChemUptake
-  public :: PlantChemLitterfall
+  public :: SnapPlantChemCarriers
+  public :: PlantChemTissueDynamics
 contains
 !------------------------------------------------------------------------------------------
   subroutine PlantChemUptake(LiveExchange_pft)
@@ -111,118 +119,529 @@ contains
   call PrintInfo('end '//subname)
   end subroutine PlantChemUptake
 !------------------------------------------------------------------------------------------
-  subroutine PlantChemLitterfall(NP)
+  subroutine SnapPlantChemCarriers(NP)
   ! Description:
-  ! Remove plant chemical lost with this hour's litterfall and off-site
-  ! removal, after plant growth and disturbance have been computed.
-  ! Shoot chemical leaves in the fraction of shoot plus standing-dead C lost
-  ! aboveground, LossFrac = loss/(remaining+loss); its litter share goes
-  ! where the shoot litter falls and its off-site share is returned as
-  ! removal. Root chemical leaves in the fraction of root C lost as soil
-  ! litter and goes where the root litter falls. A tissue whose C is gone
-  ! loses all its chemical. The N-like group keeps the fraction
-  ! PlantChemRemob of its shoot litter share while shoot tissue remains.
+  ! Record, before plant growth, the element mass of each plant's shoot organ
+  ! classes, shoot nonstructural pool, and root structural and nonstructural
+  ! pools by root type and layer, together with the shoot-root nonstructural
+  ! exchange accumulated so far this hour. PlantChemTissueDynamics compares
+  ! them with the masses after growth to move plant chemical among tissues.
   implicit none
   integer, intent(in) :: NP   !number of plant species in the column, [-]
 
-  character(len=*), parameter :: subname='PlantChemLitterfall'
-  real(r8), parameter :: TinyC=1.e-12_r8   !plant C below which a tissue is treated as gone, [g d-2]
-  integer  :: ic,L,N,NZ,NL,NLit
-  real(r8) :: LayerLitrC(0:size(plt_rbgc%LitrfallChem_vr,4)-1)   !litterfall C of one plant by layer, (layer 0:JZ), [g d-2 h-1]
-  real(r8) :: RootLossL(size(plt_rbgc%RootChemNonst_rpvr,3))     !root chemical leaving the plant by layer, (layer), [g d-2 h-1]
-  real(r8) :: SoilLitrC          !soil litterfall C of one plant, [g d-2 h-1]
-  real(r8) :: RemovC             !off-site removal C, [g d-2 h-1]
-  real(r8) :: ShootC             !shoot plus standing-dead C after the step, [g d-2]
-  real(r8) :: RootC              !root C after the step, [g d-2]
-  real(r8) :: ShootLossFrac      !fraction of shoot chemical leaving the plant, [-]
-  real(r8) :: RootLossFrac       !fraction of root chemical leaving the plant, [-]
-  real(r8) :: ShootLoss          !shoot chemical leaving the plant, [g d-2 h-1]
-  real(r8) :: ShootLitr          !shoot chemical going to litter, [g d-2 h-1]
-  real(r8) :: Retained           !N-like chemical kept by the plant, [g d-2 h-1]
+  character(len=*), parameter :: subname='SnapPlantChemCarriers'
+  integer :: NZ
+
+  call PrintInfo('beg '//subname)
+  associate(                                                           &
+    RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr          , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
+    ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft       , & !output :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
+    ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr  , & !output :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
+    ChemRootNonstCarrBeg_rpvr => plt_rbgc%ChemRootNonstCarrBeg_rpvr  , & !output :root nonstructural element mass before growth, (element,root type,layer,PFT), [g d-2]
+    ChemRootShootExchBeg_pvr  => plt_rbgc%ChemRootShootExchBeg_pvr     & !output :shoot-to-root exchange accumulated before growth, (element,layer,PFT), [g d-2 h-1]
+  )
+  DO NZ=1,NP
+    call ShootCarriers(NZ,ChemShootCarrBeg_pft(:,:,NZ))
+    call RootCarriers(NZ,ChemRootStrutCarrBeg_rpvr(:,:,:,NZ),ChemRootNonstCarrBeg_rpvr(:,:,:,NZ))
+    ChemRootShootExchBeg_pvr(:,:,NZ)=RootShootExch_pvr(:,:,NZ)
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine SnapPlantChemCarriers
+!------------------------------------------------------------------------------------------
+  subroutine ShootCarriers(NZ,Carr)
+  ! Description:
+  ! Element mass of plant NZ in each shoot organ class, summed over branches,
+  ! and in the shoot nonstructural pool (branch nonstructural pools, canopy
+  ! nodules and seasonal storage), clipped at zero.
+  implicit none
+  integer,  intent(in)  :: NZ          !plant species index, [-]
+  real(r8), intent(out) :: Carr(:,:)   !element mass, (element,organ class+1 with the last the nonstructural pool), [g d-2]
+
+  character(len=*), parameter :: subname='ShootCarriers'
+  integer :: NE
 
   call PrintInfo('beg '//subname)
   associate(                                                       &
-    ShootElms_pft          => plt_biom%ShootElms_pft             , & !input  :shoot element mass, (element,PFT), [g d-2]
-    StandDeadStrutElms_pft => plt_biom%StandDeadStrutElms_pft    , & !input  :standing dead element mass, (element,PFT), [g d-2]
-    RootElms_pft           => plt_biom%RootElms_pft              , & !input  :root element mass, (element,PFT), [g d-2]
-    LitrfallElms_pvr       => plt_bgcr%LitrfallElms_pvr          , & !input  :plant litterfall element, (element,component,complex,layer 0:JZ,PFT), [g d-2 h-1]
-    PlantElmDistLoss_pft   => plt_distb%PlantElmDistLoss_pft     , & !input  :plant element removed off site by disturbance, (element,PFT), [g d-2 h-1]
-    ShootChem_pft          => plt_biom%ShootChem_pft             , & !inoput :shoot chemical, (chem,PFT), [g d-2]
-    RootChemNonst_rpvr     => plt_rbgc%RootChemNonst_rpvr        , & !inoput :root nonstructural chemical, (chem,root type,layer,PFT), [g d-2]
-    LitrfallChem_vr        => plt_rbgc%LitrfallChem_vr           , & !output :chemical in litterfall summed over plants, (chem,component,complex,layer 0:JZ), [g d-2 h-1]
-    ChemRemov              => plt_rbgc%ChemRemov                   & !output :chemical removed off site, (chem), [g d-2 h-1]
+    LeafStrutElms_brch        => plt_biom%LeafStrutElms_brch       , & !input  :branch leaf structural element, (element,branch,PFT), [g d-2]
+    PetolShethStrutElms_brch  => plt_biom%PetolShethStrutElms_brch , & !input  :branch petiole and sheath structural element, (element,branch,PFT), [g d-2]
+    StalkStrutElms_brch       => plt_biom%StalkStrutElms_brch      , & !input  :branch stalk structural element, (element,branch,PFT), [g d-2]
+    StalkRsrvElms_brch        => plt_biom%StalkRsrvElms_brch       , & !input  :branch stalk reserve element, (element,branch,PFT), [g d-2]
+    HuskStrutElms_brch        => plt_biom%HuskStrutElms_brch       , & !input  :branch husk structural element, (element,branch,PFT), [g d-2]
+    EarStrutElms_brch         => plt_biom%EarStrutElms_brch        , & !input  :branch ear structural element, (element,branch,PFT), [g d-2]
+    GrainStrutElms_brch       => plt_biom%GrainStrutElms_brch      , & !input  :branch grain structural element, (element,branch,PFT), [g d-2]
+    StandDeadStrutElms_pft    => plt_biom%StandDeadStrutElms_pft   , & !input  :standing dead element, (element,PFT), [g d-2]
+    CanopyNonstElms_brch      => plt_biom%CanopyNonstElms_brch     , & !input  :branch nonstructural element, (element,branch,PFT), [g d-2]
+    CanopyNodulStrutElms_brch => plt_biom%CanopyNodulStrutElms_brch, & !input  :branch nodule structural element, (element,branch,PFT), [g d-2]
+    CanopyNodulNonstElms_brch => plt_biom%CanopyNodulNonstElms_brch, & !input  :branch nodule nonstructural element, (element,branch,PFT), [g d-2]
+    SeasonalNonstElms_pft     => plt_biom%SeasonalNonstElms_pft      & !input  :seasonal storage element, (element,PFT), [g d-2]
+  )
+  DO NE=1,NumPlantChemElms
+    Carr(NE,ichemorg_leaf)    = sum(LeafStrutElms_brch(NE,:,NZ))
+    Carr(NE,ichemorg_sheath)  = sum(PetolShethStrutElms_brch(NE,:,NZ))
+    Carr(NE,ichemorg_stalk)   = sum(StalkStrutElms_brch(NE,:,NZ))
+    Carr(NE,ichemorg_reserve) = sum(StalkRsrvElms_brch(NE,:,NZ))
+    Carr(NE,ichemorg_huskear) = sum(HuskStrutElms_brch(NE,:,NZ))+sum(EarStrutElms_brch(NE,:,NZ))
+    Carr(NE,ichemorg_grain)   = sum(GrainStrutElms_brch(NE,:,NZ))
+    Carr(NE,ichemorg_stdead)  = StandDeadStrutElms_pft(NE,NZ)
+    Carr(NE,ishootns)         = sum(CanopyNonstElms_brch(NE,:,NZ))+sum(CanopyNodulStrutElms_brch(NE,:,NZ)) &
+      +sum(CanopyNodulNonstElms_brch(NE,:,NZ))+SeasonalNonstElms_pft(NE,NZ)
+  ENDDO
+  Carr=max(0._r8,Carr)
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ShootCarriers
+!------------------------------------------------------------------------------------------
+  subroutine RootCarriers(NZ,StrutCarr,NonstCarr)
+  ! Description:
+  ! Element mass of plant NZ in the root structural and nonstructural pools
+  ! of each root type and layer, clipped at zero. Primary and medium axes and
+  ! root nodules belong to the root type ipltroot.
+  implicit none
+  integer,  intent(in)  :: NZ               !plant species index, [-]
+  real(r8), intent(out) :: StrutCarr(:,:,:) !root structural element mass, (element,root type,layer), [g d-2]
+  real(r8), intent(out) :: NonstCarr(:,:,:) !root nonstructural element mass, (element,root type,layer), [g d-2]
+
+  character(len=*), parameter :: subname='RootCarriers'
+  integer :: NE,N,L,NRax
+
+  call PrintInfo('beg '//subname)
+  associate(                                                          &
+    NU                        => plt_site%NU                        , & !input  :top soil layer index, [-]
+    NK                        => plt_site%NK                        , & !input  :bottom hydrologically active layer index, [-]
+    Myco_pft                  => plt_morph%Myco_pft                 , & !input  :number of root/mycorrhizal types, (PFT), [-]
+    NumStructuralRootAxes_pft => plt_morph%NumStructuralRootAxes_pft, & !input  :number of structural root axes, (PFT), [-]
+    RootMyco1stStrutElms_rpvr => plt_biom%RootMyco1stStrutElms_rpvr , & !input  :primary root axis element, (element,layer,axis,PFT), [g d-2]
+    RootMediumStructElms_rpvr => plt_biom%RootMediumStructElms_rpvr , & !input  :medium root axis element, (element,layer,axis,PFT), [g d-2]
+    RootMyco2ndStrutElms_rpvr => plt_biom%RootMyco2ndStrutElms_rpvr , & !input  :secondary root/mycorrhizal axis element, (element,root type,layer,axis,PFT), [g d-2]
+    RootMycoNonstElms_rpvr    => plt_biom%RootMycoNonstElms_rpvr    , & !input  :root/mycorrhizal nonstructural element, (element,root type,layer,PFT), [g d-2]
+    RootNodulStrutElms_rpvr   => plt_biom%RootNodulStrutElms_rpvr   , & !input  :root nodule structural element, (element,layer,PFT), [g d-2]
+    RootNodulNonstElms_rpvr   => plt_biom%RootNodulNonstElms_rpvr     & !input  :root nodule nonstructural element, (element,layer,PFT), [g d-2]
+  )
+  StrutCarr=0._r8
+  NonstCarr=0._r8
+  NRax=NumStructuralRootAxes_pft(NZ)
+  DO L=NU,NK
+    DO NE=1,NumPlantChemElms
+      DO N=1,Myco_pft(NZ)
+        StrutCarr(NE,N,L)=sum(RootMyco2ndStrutElms_rpvr(NE,N,L,1:NRax,NZ))
+        NonstCarr(NE,N,L)=RootMycoNonstElms_rpvr(NE,N,L,NZ)
+      ENDDO
+      StrutCarr(NE,ipltroot,L)=StrutCarr(NE,ipltroot,L)+sum(RootMyco1stStrutElms_rpvr(NE,L,1:NRax,NZ)) &
+        +sum(RootMediumStructElms_rpvr(NE,L,1:NRax,NZ))+RootNodulStrutElms_rpvr(NE,L,NZ)
+      NonstCarr(NE,ipltroot,L)=NonstCarr(NE,ipltroot,L)+RootNodulNonstElms_rpvr(NE,L,NZ)
+    ENDDO
+  ENDDO
+  StrutCarr=max(0._r8,StrutCarr)
+  NonstCarr=max(0._r8,NonstCarr)
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine RootCarriers
+!------------------------------------------------------------------------------------------
+  subroutine PlantChemTissueDynamics(NP)
+  ! Description:
+  ! Move plant chemical among tissues and out of the plant following this
+  ! hour's net change in tissue element mass, after plant growth and
+  ! disturbance. Each tissue is compared with its mass before growth.
+  ! Carrier element: N for the N-like group, C otherwise.
+  ! Phloem: the N-like and mobile groups move with the shoot-root
+  ! nonstructural exchange of their carrier at the donor's chemical to
+  ! carrier ratio; the immobile group has no phloem transport.
+  ! Growth: a shoot organ or root structural pool that gained carrier draws
+  ! chemical from its nonstructural source (the shoot pool, or the root pool
+  ! of the same type and layer) in the ratio Q/(V+Q), where Q is the gain
+  ! and V the source carrier after the step; the shared form never draws
+  ! more than the source holds. The immobile group reaches only the
+  ! xylem-fed leaf, sheath and stalk; the mobile group stays nonstructural.
+  ! Loss: tissue losing C loses that fraction of its chemical. Its share
+  ! exported from the plant is the C leaving as litterfall, off-site removal
+  ! or standing-dead gain, attributed first to structural tissues, then to
+  ! nonstructural pools, and any remainder in proportion to all remaining
+  ! C. Shoot removal C is attributed to the organ classes the harvest takes
+  ! (grain for a grain harvest, the harvested fraction of each class
+  ! otherwise, every class alike for grazing and fire), and litterfall and
+  ! standing-dead gain to the rest of the decrease. The N-like group keeps
+  ! the fraction PlantChemRemob of what goes to litter or standing dead. The rest of the
+  ! lost share stays in the organ for the immobile group (except the stalk
+  ! reserve, which returns it to the nonstructural pool) and returns to the
+  ! nonstructural pool for the N-like group. Chemical left in a tissue whose
+  ! C is gone moves to the nonstructural pool, or to litter if none remains.
+  ! Shoot litter chemical falls where the shoot litter falls; root litter
+  ! chemical falls in the layer of the root that lost it.
+  implicit none
+  integer, intent(in) :: NP   !number of plant species in the column, [-]
+
+  character(len=*), parameter :: subname='PlantChemTissueDynamics'
+  integer  :: ic,io,L,N,NZ,NL,NLit,Ec
+  real(r8) :: aS(NumPlantChemElms,ishootns)       !shoot element mass after the step, (element,organ class+1), [g d-2]
+  real(r8) :: bS(NumPlantChemElms,ishootns)       !shoot element mass before growth, (element,organ class+1), [g d-2]
+  real(r8) :: aRS(NumPlantChemElms,size(plt_rbgc%RootChemStrut_rpvr,2),size(plt_rbgc%RootChemStrut_rpvr,3)) !root structural element mass after the step, (element,root type,layer), [g d-2]
+  real(r8) :: aRN(NumPlantChemElms,size(plt_rbgc%RootChemStrut_rpvr,2),size(plt_rbgc%RootChemStrut_rpvr,3)) !root nonstructural element mass after the step, (element,root type,layer), [g d-2]
+  real(r8) :: Exch(NumPlantChemElms,size(plt_rbgc%RootChemStrut_rpvr,3))  !shoot-to-root nonstructural exchange this hour, (element,layer), [g d-2 h-1]
+  real(r8) :: LayerLitrC(0:size(plt_rbgc%LitrfallChem_vr,4)-1)   !litterfall C of one plant by layer, (layer 0:JZ), [g d-2 h-1]
+  real(r8) :: dS(NumShootChemOrgs)   !shoot organ C decrease, (organ class), [g d-2]
+  real(r8) :: Wt(NumShootChemOrgs)   !weight of each organ class in off-site removal, (organ class), [-]
+  real(r8) :: RemC(NumShootChemOrgs) !off-site removal C attributed to each organ class, (organ class), [g d-2 h-1]
+  real(r8) :: LSC(NumShootChemOrgs)  !litter and standing-dead C attributed to each organ class, (organ class), [g d-2 h-1]
+  real(r8) :: FracLS(3)              !split of litter-bound export to litter, removal (none) and standing dead, [-]
+  real(r8) :: FracRes(3)             !split of export not met by organ decrease to litter, removal and standing dead, [-]
+  real(r8) :: ResRemC                !removal C not met by organ decrease, [g d-2 h-1]
+  real(r8) :: ResLSC                 !litter and standing-dead C not met by organ decrease, [g d-2 h-1]
+  real(r8) :: Xrem                   !organ chemical removed off site, [g d-2 h-1]
+  real(r8) :: Xdest(3)               !shoot chemical exported to litter, removal and standing dead, [g d-2 h-1]
+  real(r8) :: SoilLitrC              !soil litterfall C of one plant, [g d-2 h-1]
+  real(r8) :: RemovC                 !off-site removal C, [g d-2 h-1]
+  real(r8) :: SDGainC                !standing-dead C gain, [g d-2 h-1]
+  real(r8) :: ExportC                !C leaving the live shoot or a root layer, [g d-2 h-1]
+  real(r8) :: DecrC                  !summed C decrease of structural tissues, [g d-2 h-1]
+  real(r8) :: ExpFrac                !exported share of the root structural C decrease, [-]
+  real(r8) :: ResidC                 !exported C not met by structural decrease, [g d-2 h-1]
+  real(r8) :: NsDecrC                !C decrease of nonstructural pools, [g d-2 h-1]
+  real(r8) :: NsExpC                 !exported C met by nonstructural decrease, [g d-2 h-1]
+  real(r8) :: NsFrac                 !fraction of shoot nonstructural chemical exported, [-]
+  real(r8) :: AllFrac                !fraction of all tissue chemical exported for the remainder, [-]
+  real(r8) :: ShootAlive             !live shoot C after the step, [g d-2]
+  real(r8) :: Remob                  !retained fraction of litter-bound chemical, [-]
+  real(r8) :: Gain                   !carrier gain of a growing tissue, [g d-2]
+  real(r8) :: Up                     !root-to-shoot phloem carrier flux, [g d-2 h-1]
+  real(r8) :: Den                    !source carrier after the step plus its sinks, [g d-2]
+  real(r8) :: Xsrc                   !chemical in a nonstructural source pool, [g d-2]
+  real(r8) :: Xlost                  !chemical associated with lost tissue C, [g d-2 h-1]
+  real(r8) :: Xexp                   !chemical exported from the plant, [g d-2 h-1]
+  real(r8) :: Retained               !N-like chemical kept from litter-bound export, [g d-2 h-1]
+  real(r8) :: XlitL                  !root chemical to litter in one layer, [g d-2 h-1]
+  real(r8) :: ShareC                 !C decrease of one root tissue or its export share, [g d-2 h-1]
+  real(r8) :: Down(size(plt_rbgc%RootChemStrut_rpvr,3))   !shoot-to-root phloem chemical, (layer), [g d-2 h-1]
+  real(r8) :: Grow(NumShootChemOrgs)                       !shoot organ carrier gain, (organ class), [g d-2]
+
+  call PrintInfo('beg '//subname)
+  associate(                                                            &
+    NU                        => plt_site%NU                          , & !input  :top soil layer index, [-]
+    NK                        => plt_site%NK                          , & !input  :bottom hydrologically active layer index, [-]
+    Myco_pft                  => plt_morph%Myco_pft                   , & !input  :number of root/mycorrhizal types, (PFT), [-]
+    LitrfallElms_pvr          => plt_bgcr%LitrfallElms_pvr            , & !input  :plant litterfall element, (element,component,complex,layer 0:JZ,PFT), [g d-2 h-1]
+    PlantElmDistLoss_pft      => plt_distb%PlantElmDistLoss_pft       , & !input  :plant element removed off site by disturbance, (element,PFT), [g d-2 h-1]
+    RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr           , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
+    iHarvstType_pft           => plt_distb%iHarvstType_pft            , & !input  :type of harvest, (PFT), [-]
+    ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft        , & !input  :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
+    ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr   , & !input  :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
+    ChemRootNonstCarrBeg_rpvr => plt_rbgc%ChemRootNonstCarrBeg_rpvr   , & !input  :root nonstructural element mass before growth, (element,root type,layer,PFT), [g d-2]
+    ChemRootShootExchBeg_pvr  => plt_rbgc%ChemRootShootExchBeg_pvr    , & !input  :shoot-to-root exchange accumulated before growth, (element,layer,PFT), [g d-2 h-1]
+    ShootChem_pft             => plt_biom%ShootChem_pft               , & !inoput :shoot nonstructural chemical, (chem,PFT), [g d-2]
+    ShootChemOrg_pft          => plt_biom%ShootChemOrg_pft            , & !inoput :shoot organ chemical, (chem,organ class,PFT), [g d-2]
+    RootChemNonst_rpvr        => plt_rbgc%RootChemNonst_rpvr          , & !inoput :root nonstructural chemical, (chem,root type,layer,PFT), [g d-2]
+    RootChemStrut_rpvr        => plt_rbgc%RootChemStrut_rpvr          , & !inoput :root structural chemical, (chem,root type,layer,PFT), [g d-2]
+    LitrfallChem_vr           => plt_rbgc%LitrfallChem_vr             , & !output :chemical in litterfall summed over plants, (chem,component,complex,layer 0:JZ), [g d-2 h-1]
+    ChemRemov                 => plt_rbgc%ChemRemov                     & !output :chemical removed off site, (chem), [g d-2 h-1]
   )
   LitrfallChem_vr = 0._r8
   ChemRemov       = 0._r8
-  NL=size(RootLossL)
+  NL=size(plt_rbgc%RootChemStrut_rpvr,3)
   ! Litterfall is defined only down to the deepest root layer; below it the array is not reset.
   NLit=min(plt_site%MaxNumRootLays,NL)
   DO NZ=1,NP
+    ! Tissue masses before and after, and this hour's phloem exchange.
+    call ShootCarriers(NZ,aS)
+    bS=ChemShootCarrBeg_pft(:,:,NZ)
+    call RootCarriers(NZ,aRS,aRN)
+    Exch=0._r8
+    DO L=NU,NK
+      Exch(:,L)=RootShootExch_pvr(:,L,NZ)-ChemRootShootExchBeg_pvr(:,L,NZ)
+    ENDDO
+
+    ! C leaving the plant: litterfall by layer and off-site removal.
     LayerLitrC=0._r8
     DO L=0,NLit
       LayerLitrC(L)=sum(max(0._r8,LitrfallElms_pvr(ielmc,:,:,L,NZ)))
     ENDDO
     SoilLitrC = sum(LayerLitrC(1:NLit))
     RemovC    = max(0._r8,PlantElmDistLoss_pft(ielmc,NZ))
-    ShootC    = max(0._r8,ShootElms_pft(ielmc,NZ)+StandDeadStrutElms_pft(ielmc,NZ))
-    RootC     = max(0._r8,RootElms_pft(ielmc,NZ))
 
-    IF(ShootC.LE.TinyC)THEN
-      ShootLossFrac=1._r8
-    ELSE
-      ShootLossFrac=(LayerLitrC(0)+RemovC)/(ShootC+LayerLitrC(0)+RemovC)
+    ! Shoot organ C decreases.
+    DO io=1,NumShootChemOrgs
+      dS(io)=max(0._r8,bS(ielmc,io)-aS(ielmc,io))
+    ENDDO
+    DecrC=sum(dS)
+    ! Off-site removal is taken from the organ classes the harvest removes: grain for a
+    ! grain harvest, the harvested fraction of each class otherwise, and every class
+    ! alike for grazing, herbivory and fire.
+    Wt=1._r8
+    IF(iHarvstType_pft(NZ)==iharvtyp_grain)THEN
+      Wt=0._r8
+      Wt(ichemorg_grain)=1._r8
+    ELSEIF(iHarvstType_pft(NZ)==iharvtyp_none .OR. iHarvstType_pft(NZ)==iharvtyp_allabvg &
+      .OR. iHarvstType_pft(NZ)==iharvtyp_pruning)THEN
+      Wt(ichemorg_leaf)    = HarvestedFrac(iplthvst_leaf,NZ)
+      Wt(ichemorg_sheath)  = HarvestedFrac(iplthvst_finenonleaf,NZ)
+      Wt(ichemorg_huskear) = HarvestedFrac(iplthvst_finenonleaf,NZ)
+      Wt(ichemorg_grain)   = HarvestedFrac(iplthvst_finenonleaf,NZ)
+      Wt(ichemorg_stalk)   = HarvestedFrac(iplthvst_stalk,NZ)
+      Wt(ichemorg_reserve) = HarvestedFrac(iplthvst_stalk,NZ)
+      Wt(ichemorg_stdead)  = HarvestedFrac(iplthvst_stdead,NZ)
     ENDIF
-    IF(RootC.LE.TinyC)THEN
-      RootLossFrac=1._r8
-    ELSE
-      RootLossFrac=SoilLitrC/(RootC+SoilLitrC)
+    RemC=0._r8
+    IF(sum(dS*Wt).GT.0._r8)THEN
+      RemC=min(dS,RemovC*dS*Wt/sum(dS*Wt))
+    ELSEIF(DecrC.GT.0._r8)THEN
+      RemC=dS*min(1._r8,RemovC/DecrC)
     ENDIF
+    ! Litterfall and standing-dead gain are taken from the rest of the decrease.
+    SDGainC = max(0._r8,aS(ielmc,ichemorg_stdead)-bS(ielmc,ichemorg_stdead))
+    ExportC = LayerLitrC(0)+SDGainC
+    IF(ExportC.GT.0._r8)THEN
+      FracLS=(/LayerLitrC(0),0._r8,SDGainC/)/ExportC
+    ELSE
+      FracLS=(/1._r8,0._r8,0._r8/)
+    ENDIF
+    LSC=0._r8
+    IF(sum(dS-RemC).GT.0._r8)LSC=(dS-RemC)*min(1._r8,ExportC/sum(dS-RemC))
+    ! Export not met by organ decreases comes from the nonstructural pool, then from all
+    ! shoot tissue.
+    ResRemC = max(0._r8,RemovC-sum(RemC))
+    ResLSC  = max(0._r8,ExportC-sum(LSC))
+    ResidC  = ResRemC+ResLSC
+    IF(ResidC.GT.0._r8)THEN
+      FracRes=(/ResLSC*FracLS(1),ResRemC,ResLSC*FracLS(3)/)/ResidC
+    ELSE
+      FracRes=(/1._r8,0._r8,0._r8/)
+    ENDIF
+    NsDecrC = max(0._r8,bS(ielmc,ishootns)-aS(ielmc,ishootns))
+    NsExpC  = min(ResidC,NsDecrC)
+    NsFrac  = 0._r8
+    IF(NsExpC.GT.0._r8)NsFrac=NsExpC/(aS(ielmc,ishootns)+NsExpC)
+    ResidC  = ResidC-NsExpC
+    AllFrac = 0._r8
+    IF(ResidC.GT.0._r8)AllFrac=ResidC/(sum(aS(ielmc,:))+ResidC)
+    ShootAlive=sum(aS(ielmc,1:ichemorg_grain))+aS(ielmc,ishootns)
 
     DO ic=1,NumPlantChems
-      ! Shoot: litter share and off-site share of the loss.
-      ShootLoss=ShootLossFrac*ShootChem_pft(ic,NZ)
-      IF(LayerLitrC(0)+RemovC.GT.0._r8)THEN
-        ShootLitr=ShootLoss*LayerLitrC(0)/(LayerLitrC(0)+RemovC)
-      ELSE
-        ShootLitr=ShootLoss   !shoot gone without surface litter or removal
-      ENDIF
-      Retained=0._r8
-      IF(PlantChemGroup(ic)==ichem_nlike .AND. ShootC.GT.TinyC)Retained=PlantChemRemob(ic)*ShootLitr
-      ShootChem_pft(ic,NZ) = ShootChem_pft(ic,NZ)-ShootLoss+Retained
-      ChemRemov(ic)        = ChemRemov(ic)+ShootLoss-ShootLitr
-      ShootLitr            = ShootLitr-Retained
+      Ec=ielmc
+      IF(PlantChemGroup(ic)==ichem_nlike)Ec=ielmn
 
-      ! Shoot litter falls on the surface; without surface litter it follows the soil litter.
-      IF(LayerLitrC(0).GT.0._r8 .OR. SoilLitrC.LE.0._r8)THEN
-        call AddChemLitter(ic,0,NZ,LayerLitrC(0),ShootLitr)
-      ELSE
-        DO L=1,NLit
-          call AddChemLitter(ic,L,NZ,LayerLitrC(L),ShootLitr*LayerLitrC(L)/SoilLitrC)
-        ENDDO
-      ENDIF
-
-      ! Root: the same fraction from every root population and layer.
-      DO L=1,NL
-        RootLossL(L)=RootLossFrac*sum(RootChemNonst_rpvr(ic,:,L,NZ))
-        DO N=1,size(RootChemNonst_rpvr,2)
-          RootChemNonst_rpvr(ic,N,L,NZ)=(1._r8-RootLossFrac)*RootChemNonst_rpvr(ic,N,L,NZ)
+      ! Root nonstructural pools feed root structural growth and phloem to the shoot.
+      DO L=NU,NK
+        DO N=1,Myco_pft(NZ)
+          Xsrc=RootChemNonst_rpvr(ic,N,L,NZ)
+          IF(Xsrc.LE.0._r8)cycle
+          Gain=0._r8
+          IF(PlantChemGroup(ic)/=ichem_mobile)Gain=max(0._r8,aRS(Ec,N,L)-ChemRootStrutCarrBeg_rpvr(Ec,N,L,NZ))
+          Up=0._r8
+          IF(PlantChemGroup(ic)/=ichem_immobile .AND. N==ipltroot)Up=max(0._r8,-Exch(Ec,L))
+          Den=aRN(Ec,N,L)+Gain+Up
+          IF(Den.LE.0._r8)cycle
+          RootChemStrut_rpvr(ic,N,L,NZ) = RootChemStrut_rpvr(ic,N,L,NZ)+Xsrc*Gain/Den
+          ShootChem_pft(ic,NZ)          = ShootChem_pft(ic,NZ)+Xsrc*Up/Den
+          RootChemNonst_rpvr(ic,N,L,NZ) = Xsrc*aRN(Ec,N,L)/Den
         ENDDO
       ENDDO
-      ! Root litter goes where the root litter falls; without it, each layer keeps its own.
-      IF(SoilLitrC.GT.0._r8)THEN
-        DO L=1,NLit
-          call AddChemLitter(ic,L,NZ,LayerLitrC(L),sum(RootLossL)*LayerLitrC(L)/SoilLitrC)
+
+      ! Shoot nonstructural pool feeds organ growth and phloem to the roots. The immobile
+      ! group reaches only the xylem-fed leaf, sheath and stalk, not the phloem-fed
+      ! reserve, husk, ear and grain.
+      Grow=0._r8
+      IF(PlantChemGroup(ic)==ichem_nlike)THEN
+        DO io=1,ichemorg_grain
+          Grow(io)=max(0._r8,aS(Ec,io)-bS(Ec,io))
         ENDDO
-      ELSE
-        DO L=1,NL
-          call AddChemLitter(ic,L,NZ,0._r8,RootLossL(L))
+      ELSEIF(PlantChemGroup(ic)==ichem_immobile)THEN
+        DO io=ichemorg_leaf,ichemorg_stalk
+          Grow(io)=max(0._r8,aS(Ec,io)-bS(Ec,io))
         ENDDO
       ENDIF
+      Down=0._r8
+      IF(PlantChemGroup(ic)/=ichem_immobile)THEN
+        DO L=NU,NK
+          Down(L)=max(0._r8,Exch(Ec,L))
+        ENDDO
+      ENDIF
+      Xsrc=ShootChem_pft(ic,NZ)
+      Den=aS(Ec,ishootns)+sum(Grow)+sum(Down)
+      IF(Xsrc.GT.0._r8 .AND. Den.GT.0._r8)THEN
+        DO io=1,ichemorg_grain
+          ShootChemOrg_pft(ic,io,NZ)=ShootChemOrg_pft(ic,io,NZ)+Xsrc*Grow(io)/Den
+        ENDDO
+        DO L=NU,NK
+          RootChemNonst_rpvr(ic,ipltroot,L,NZ)=RootChemNonst_rpvr(ic,ipltroot,L,NZ)+Xsrc*Down(L)/Den
+        ENDDO
+        ShootChem_pft(ic,NZ)=Xsrc*aS(Ec,ishootns)/Den
+      ENDIF
+
+      ! Shoot organs losing C.
+      Remob=0._r8
+      IF(PlantChemGroup(ic)==ichem_nlike .AND. ShootAlive.GT.TinyC)Remob=PlantChemRemob(ic)
+      Xdest=0._r8
+      DO io=1,NumShootChemOrgs
+        IF(dS(io).LE.0._r8 .OR. bS(ielmc,io).LE.0._r8)cycle
+        Xlost=ShootChemOrg_pft(ic,io,NZ)*min(1._r8,dS(io)/bS(ielmc,io))
+        Xrem =Xlost*RemC(io)/dS(io)
+        Xexp =Xlost*LSC(io)/dS(io)
+        ShootChemOrg_pft(ic,io,NZ)=ShootChemOrg_pft(ic,io,NZ)-Xlost
+        Xdest(2)=Xdest(2)+Xrem
+        IF(io==ichemorg_stdead)THEN
+          call SplitShootExport(Xexp,FracLS,0._r8,Xdest,Retained)
+        ELSE
+          call SplitShootExport(Xexp,FracLS,Remob,Xdest,Retained)
+        ENDIF
+        ! the share not exported stays in dead tissue and in immobile-group organs other
+        ! than the stalk reserve, and returns to the nonstructural pool otherwise
+        IF(io==ichemorg_stdead .OR. (PlantChemGroup(ic)==ichem_immobile .AND. io/=ichemorg_reserve))THEN
+          ShootChemOrg_pft(ic,io,NZ)=ShootChemOrg_pft(ic,io,NZ)+Xlost-Xrem-Xexp
+          ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)+Retained
+        ELSE
+          ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)+Xlost-Xrem-Xexp+Retained
+        ENDIF
+      ENDDO
+      IF(NsFrac.GT.0._r8)THEN
+        Xexp=NsFrac*ShootChem_pft(ic,NZ)
+        ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)-Xexp
+        call SplitShootExport(Xexp,FracRes,0._r8,Xdest,Retained)
+      ENDIF
+      IF(AllFrac.GT.0._r8)THEN
+        Xexp=AllFrac*(ShootChem_pft(ic,NZ)+sum(ShootChemOrg_pft(ic,:,NZ)))
+        ShootChem_pft(ic,NZ)=(1._r8-AllFrac)*ShootChem_pft(ic,NZ)
+        ShootChemOrg_pft(ic,:,NZ)=(1._r8-AllFrac)*ShootChemOrg_pft(ic,:,NZ)
+        call SplitShootExport(Xexp,FracRes,0._r8,Xdest,Retained)
+      ENDIF
+      ! Chemical left in shoot tissue whose C is gone.
+      DO io=1,NumShootChemOrgs
+        IF(aS(ielmc,io).GT.TinyC .OR. ShootChemOrg_pft(ic,io,NZ).LE.0._r8)cycle
+        IF(io/=ichemorg_stdead .AND. ShootAlive.GT.TinyC)THEN
+          ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)+ShootChemOrg_pft(ic,io,NZ)
+        ELSE
+          Xdest(1)=Xdest(1)+ShootChemOrg_pft(ic,io,NZ)
+        ENDIF
+        ShootChemOrg_pft(ic,io,NZ)=0._r8
+      ENDDO
+      IF(ShootAlive.LE.TinyC .AND. ShootChem_pft(ic,NZ).GT.0._r8)THEN
+        Xdest(1)=Xdest(1)+ShootChem_pft(ic,NZ)
+        ShootChem_pft(ic,NZ)=0._r8
+      ENDIF
+      ShootChemOrg_pft(ic,ichemorg_stdead,NZ)=ShootChemOrg_pft(ic,ichemorg_stdead,NZ)+Xdest(3)
+      ChemRemov(ic)=ChemRemov(ic)+Xdest(2)
+      ! Shoot litter falls on the surface; without surface litter it follows the soil litter.
+      IF(LayerLitrC(0).GT.0._r8 .OR. SoilLitrC.LE.0._r8)THEN
+        call AddChemLitter(ic,0,NZ,LayerLitrC(0),Xdest(1))
+      ELSE
+        DO L=1,NLit
+          call AddChemLitter(ic,L,NZ,LayerLitrC(L),Xdest(1)*LayerLitrC(L)/SoilLitrC)
+        ENDDO
+      ENDIF
+
+      ! Root tissues losing C, layer by layer; the layer's root litter carries the export.
+      DO L=NU,NK
+        ExportC=0._r8
+        IF(L.LE.NLit)ExportC=LayerLitrC(L)
+        DecrC  =0._r8
+        NsDecrC=0._r8
+        DO N=1,Myco_pft(NZ)
+          DecrC  =DecrC+max(0._r8,ChemRootStrutCarrBeg_rpvr(ielmc,N,L,NZ)-aRS(ielmc,N,L))
+          NsDecrC=NsDecrC+max(0._r8,ChemRootNonstCarrBeg_rpvr(ielmc,N,L,NZ)-aRN(ielmc,N,L))
+        ENDDO
+        ExpFrac=0._r8
+        IF(DecrC.GT.0._r8)ExpFrac=min(1._r8,ExportC/DecrC)
+        ResidC =max(0._r8,ExportC-DecrC)
+        NsExpC =min(ResidC,NsDecrC)
+        ResidC =ResidC-NsExpC
+        AllFrac=0._r8
+        IF(ResidC.GT.0._r8)AllFrac=ResidC/(sum(aRS(ielmc,:,L))+sum(aRN(ielmc,:,L))+ResidC)
+        XlitL=0._r8
+        DO N=1,Myco_pft(NZ)
+          ! structural decrease
+          ShareC=max(0._r8,ChemRootStrutCarrBeg_rpvr(ielmc,N,L,NZ)-aRS(ielmc,N,L))
+          IF(ShareC.GT.0._r8)THEN
+            Xlost=RootChemStrut_rpvr(ic,N,L,NZ)*min(1._r8,ShareC/ChemRootStrutCarrBeg_rpvr(ielmc,N,L,NZ))
+            Xexp =ExpFrac*Xlost
+            XlitL=XlitL+Xexp
+            RootChemStrut_rpvr(ic,N,L,NZ)=RootChemStrut_rpvr(ic,N,L,NZ)-Xlost
+            IF(PlantChemGroup(ic)==ichem_immobile)THEN
+              RootChemStrut_rpvr(ic,N,L,NZ)=RootChemStrut_rpvr(ic,N,L,NZ)+Xlost-Xexp
+            ELSE
+              RootChemNonst_rpvr(ic,N,L,NZ)=RootChemNonst_rpvr(ic,N,L,NZ)+Xlost-Xexp
+            ENDIF
+          ENDIF
+          ! nonstructural decrease meeting the remaining export
+          ShareC=max(0._r8,ChemRootNonstCarrBeg_rpvr(ielmc,N,L,NZ)-aRN(ielmc,N,L))
+          IF(NsExpC.GT.0._r8 .AND. ShareC.GT.0._r8)THEN
+            ShareC=NsExpC*ShareC/NsDecrC
+            Xexp=RootChemNonst_rpvr(ic,N,L,NZ)*ShareC/(aRN(ielmc,N,L)+ShareC)
+            XlitL=XlitL+Xexp
+            RootChemNonst_rpvr(ic,N,L,NZ)=RootChemNonst_rpvr(ic,N,L,NZ)-Xexp
+          ENDIF
+          ! remainder from all root tissue of the layer
+          IF(AllFrac.GT.0._r8)THEN
+            XlitL=XlitL+AllFrac*(RootChemStrut_rpvr(ic,N,L,NZ)+RootChemNonst_rpvr(ic,N,L,NZ))
+            RootChemStrut_rpvr(ic,N,L,NZ)=(1._r8-AllFrac)*RootChemStrut_rpvr(ic,N,L,NZ)
+            RootChemNonst_rpvr(ic,N,L,NZ)=(1._r8-AllFrac)*RootChemNonst_rpvr(ic,N,L,NZ)
+          ENDIF
+          ! chemical left in root tissue whose C is gone
+          IF(aRS(ielmc,N,L).LE.TinyC .AND. RootChemStrut_rpvr(ic,N,L,NZ).GT.0._r8)THEN
+            IF(aRN(ielmc,N,L).GT.TinyC)THEN
+              RootChemNonst_rpvr(ic,N,L,NZ)=RootChemNonst_rpvr(ic,N,L,NZ)+RootChemStrut_rpvr(ic,N,L,NZ)
+            ELSE
+              XlitL=XlitL+RootChemStrut_rpvr(ic,N,L,NZ)
+            ENDIF
+            RootChemStrut_rpvr(ic,N,L,NZ)=0._r8
+          ENDIF
+          IF(aRS(ielmc,N,L).LE.TinyC .AND. aRN(ielmc,N,L).LE.TinyC .AND. RootChemNonst_rpvr(ic,N,L,NZ).GT.0._r8)THEN
+            XlitL=XlitL+RootChemNonst_rpvr(ic,N,L,NZ)
+            RootChemNonst_rpvr(ic,N,L,NZ)=0._r8
+          ENDIF
+        ENDDO
+        IF(L.LE.NLit)THEN
+          call AddChemLitter(ic,L,NZ,LayerLitrC(L),XlitL)
+        ELSE
+          call AddChemLitter(ic,L,NZ,0._r8,XlitL)
+        ENDIF
+      ENDDO
     ENDDO
   ENDDO
   end associate
   call PrintInfo('end '//subname)
-  end subroutine PlantChemLitterfall
+  end subroutine PlantChemTissueDynamics
+!------------------------------------------------------------------------------------------
+  function HarvestedFrac(iclass,NZ) result(Frac)
+  ! Description:
+  ! Fraction of an organ class taken by harvest that leaves the site, from the
+  ! plant management settings; 1 when the setting is undefined.
+  implicit none
+  integer, intent(in) :: iclass   !harvest organ class (leaf, fine non-leaf, stalk, standing dead), [-]
+  integer, intent(in) :: NZ       !plant species index, [-]
+  real(r8) :: Frac                !fraction removed off site, [-]
+
+  character(len=*), parameter :: subname='HarvestedFrac'
+
+  call PrintInfo('beg '//subname)
+  Frac=plt_distb%FracBiomHarvsted(iHarvst_col,iclass,NZ)
+  IF(Frac.LT.0._r8 .OR. Frac.GT.1._r8)Frac=1._r8
+  call PrintInfo('end '//subname)
+  end function HarvestedFrac
+!------------------------------------------------------------------------------------------
+  subroutine SplitShootExport(Xexp,Frac,Remob,Xdest,Retained)
+  ! Description:
+  ! Split chemical exported from shoot tissue among litter, off-site removal
+  ! and standing dead in the proportions Frac, keeping the fraction Remob of
+  ! the litter and standing-dead share in the plant.
+  implicit none
+  real(r8), intent(in)    :: Xexp       !exported chemical, [g d-2 h-1]
+  real(r8), intent(in)    :: Frac(3)    !split to litter, removal and standing dead, summing to 1, [-]
+  real(r8), intent(in)    :: Remob      !retained fraction of the litter and standing-dead share, [-]
+  real(r8), intent(inout) :: Xdest(3)   !accumulated chemical to litter, removal and standing dead, [g d-2 h-1]
+  real(r8), intent(out)   :: Retained   !chemical kept by the plant, [g d-2 h-1]
+
+  character(len=*), parameter :: subname='SplitShootExport'
+  real(r8) :: ToLitrSD   !chemical bound for litter or standing dead, [g d-2 h-1]
+
+  call PrintInfo('beg '//subname)
+  Xdest(2) = Xdest(2)+Frac(2)*Xexp
+  ToLitrSD = (Frac(1)+Frac(3))*Xexp
+  Retained = Remob*ToLitrSD
+  ToLitrSD = ToLitrSD-Retained
+  IF(Frac(1)+Frac(3).GT.0._r8)THEN
+    Xdest(1) = Xdest(1)+ToLitrSD*Frac(1)/(Frac(1)+Frac(3))
+    Xdest(3) = Xdest(3)+ToLitrSD*Frac(3)/(Frac(1)+Frac(3))
+  ENDIF
+  call PrintInfo('end '//subname)
+  end subroutine SplitShootExport
 !------------------------------------------------------------------------------------------
   subroutine AddChemLitter(ic,L,NZ,LayerC,ChemMass)
   ! Description:

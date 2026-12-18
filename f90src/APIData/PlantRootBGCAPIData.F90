@@ -3,7 +3,7 @@ module PlantRootBGCAPIData
   ! Owns the rootbgc API type, instance and lifecycle procedures.
   use DebugToolMod, only: PrintInfo
   use PlantAPICommonData
-  use PlantChemConfigMod, only: NumPlantChems
+  use PlantChemConfigMod, only: NumPlantChems, NumShootChemOrgs
   implicit none
   private
   public :: plt_rootbgc_init, plt_rootbgc_destroy
@@ -98,6 +98,11 @@ module PlantRootBGCAPIData
   real(r8), pointer :: trcs_deadroot2soil_pvr(:,:,:)     => null()  !gases released to soil upong dying roots,                       [g d-2 h-1]
   real(r8), pointer :: GroSrcRootStress_pvr(:,:)        => null()  !root growth stress due to nutrient and water, [-]
   real(r8), pointer :: RootChemNonst_rpvr(:,:,:,:)      => null()  !root/mycorrhizal nonstructural plant chemical, (chem,root type,layer,PFT), [g d-2]
+  real(r8), pointer :: RootChemStrut_rpvr(:,:,:,:)      => null()  !root/mycorrhizal structural plant chemical, (chem,root type,layer,PFT), [g d-2]
+  real(r8), pointer :: ChemShootCarrBeg_pft(:,:,:)      => null()  !shoot organ and nonstructural element mass before plant growth, (element,organ class+1,PFT), [g d-2]
+  real(r8), pointer :: ChemRootStrutCarrBeg_rpvr(:,:,:,:) => null() !root structural element mass before plant growth, (element,root type,layer,PFT), [g d-2]
+  real(r8), pointer :: ChemRootNonstCarrBeg_rpvr(:,:,:,:) => null() !root nonstructural element mass before plant growth, (element,root type,layer,PFT), [g d-2]
+  real(r8), pointer :: ChemRootShootExchBeg_pvr(:,:,:)  => null()  !shoot-to-root nonstructural exchange accumulated before plant growth, (element,layer,PFT), [g d-2 h-1]
   real(r8), pointer :: RootChemUptk_pvr(:,:,:,:)        => null()  !root uptake of plant chemical, (chem,root type,layer,PFT), [g d-2 h-1]
   real(r8), pointer :: RootChemUptk_vr(:,:)             => null()  !root uptake of plant chemical summed over plants, (chem,layer), [g d-2 h-1]
   real(r8), pointer :: ShootChemXylem_pft(:,:)          => null()  !root-to-shoot xylem transport of plant chemical, (chem,PFT), [g d-2 h-1]
@@ -208,6 +213,11 @@ contains
   allocate(this%RootO2Uptk_pvr(jroots,JZ1,JP1));this%RootO2Uptk_pvr=spval
   allocate(this%RootUptkSoiSol_pvr(idg_beg:idg_end,jroots,JZ1,JP1));this%RootUptkSoiSol_pvr=0._r8
   allocate(this%RootChemNonst_rpvr(NumPlantChems,jroots,JZ1,JP1));this%RootChemNonst_rpvr=0._r8
+  allocate(this%RootChemStrut_rpvr(NumPlantChems,jroots,JZ1,JP1));this%RootChemStrut_rpvr=0._r8
+  allocate(this%ChemShootCarrBeg_pft(NumPlantChemElms,NumShootChemOrgs+1,JP1));this%ChemShootCarrBeg_pft=0._r8
+  allocate(this%ChemRootStrutCarrBeg_rpvr(NumPlantChemElms,jroots,JZ1,JP1));this%ChemRootStrutCarrBeg_rpvr=0._r8
+  allocate(this%ChemRootNonstCarrBeg_rpvr(NumPlantChemElms,jroots,JZ1,JP1));this%ChemRootNonstCarrBeg_rpvr=0._r8
+  allocate(this%ChemRootShootExchBeg_pvr(NumPlantChemElms,JZ1,JP1));this%ChemRootShootExchBeg_pvr=0._r8
   allocate(this%RootChemUptk_pvr(NumPlantChems,jroots,JZ1,JP1));this%RootChemUptk_pvr=0._r8
   allocate(this%RootChemUptk_vr(NumPlantChems,JZ1));this%RootChemUptk_vr=0._r8
   allocate(this%ShootChemXylem_pft(NumPlantChems,JP1));this%ShootChemXylem_pft=0._r8
@@ -309,6 +319,11 @@ contains
   if(associated(this%trcs_deadroot2soil_pvr))deallocate(this%trcs_deadroot2soil_pvr);nullify(this%trcs_deadroot2soil_pvr)
   if(associated(this%GroSrcRootStress_pvr))deallocate(this%GroSrcRootStress_pvr);nullify(this%GroSrcRootStress_pvr)
   if(associated(this%RootChemNonst_rpvr))deallocate(this%RootChemNonst_rpvr);nullify(this%RootChemNonst_rpvr)
+  if(associated(this%RootChemStrut_rpvr))deallocate(this%RootChemStrut_rpvr);nullify(this%RootChemStrut_rpvr)
+  if(associated(this%ChemShootCarrBeg_pft))deallocate(this%ChemShootCarrBeg_pft);nullify(this%ChemShootCarrBeg_pft)
+  if(associated(this%ChemRootStrutCarrBeg_rpvr))deallocate(this%ChemRootStrutCarrBeg_rpvr);nullify(this%ChemRootStrutCarrBeg_rpvr)
+  if(associated(this%ChemRootNonstCarrBeg_rpvr))deallocate(this%ChemRootNonstCarrBeg_rpvr);nullify(this%ChemRootNonstCarrBeg_rpvr)
+  if(associated(this%ChemRootShootExchBeg_pvr))deallocate(this%ChemRootShootExchBeg_pvr);nullify(this%ChemRootShootExchBeg_pvr)
   if(associated(this%RootChemUptk_pvr))deallocate(this%RootChemUptk_pvr);nullify(this%RootChemUptk_pvr)
   if(associated(this%RootChemUptk_vr))deallocate(this%RootChemUptk_vr);nullify(this%RootChemUptk_vr)
   if(associated(this%ShootChemXylem_pft))deallocate(this%ShootChemXylem_pft);nullify(this%ShootChemXylem_pft)
