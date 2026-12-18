@@ -14,7 +14,8 @@ module PlantChemUptakeMod
   ! immobile chemical delivered by the transpiration stream is deposited in
   ! the leaves, phloem carries the N-like and mobile groups with the shoot-root
   ! nonstructural exchange and with the exchange between seasonal storage
-  ! (part of the shoot nonstructural pool) and root nonstructural pools, root and mycorrhizal nonstructural pools in each
+  ! (part of the shoot nonstructural pool) and root nonstructural pools,
+  ! and with the root to stalk reserve transfer of annual plants, root and mycorrhizal nonstructural pools in each
   ! layer exchange chemical down their concentration difference, and tissue
   ! losing C loses chemical to litter,
   ! off-site removal or standing dead, or back to the nonstructural pool,
@@ -130,7 +131,7 @@ contains
   ! classes, shoot nonstructural pool, and root structural and nonstructural
   ! pools by root type and layer, together with the shoot-root nonstructural
   ! exchange accumulated so far this hour, and reset the seasonal storage to
-  ! root transfer that plant growth accumulates. PlantChemTissueDynamics
+  ! root and root to stalk reserve transfers that plant growth accumulates. PlantChemTissueDynamics
   ! compares them with the masses after growth to move plant chemical among
   ! tissues.
   implicit none
@@ -143,6 +144,7 @@ contains
   associate(                                                           &
     RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr          , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
     RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr       , & !output :seasonal storage to root nonstructural element transfer (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
+    RootStalkRsrvXfer_pvr     => plt_bgcr%RootStalkRsrvXfer_pvr      , & !output :root to stalk reserve nonstructural element transfer, (element,layer,PFT), [g d-2 h-1]
     ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft       , & !output :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
     ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr  , & !output :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
     ChemRootNonstCarrBeg_rpvr => plt_rbgc%ChemRootNonstCarrBeg_rpvr  , & !output :root nonstructural element mass before growth, (element,root type,layer,PFT), [g d-2]
@@ -153,6 +155,7 @@ contains
     call RootCarriers(NZ,ChemRootStrutCarrBeg_rpvr(:,:,:,NZ),ChemRootNonstCarrBeg_rpvr(:,:,:,NZ))
     ChemRootShootExchBeg_pvr(:,:,NZ)=RootShootExch_pvr(:,:,NZ)
     RootSeaStorExch_rpvr(:,:,:,NZ)=0._r8
+    RootStalkRsrvXfer_pvr(:,:,NZ)=0._r8
   ENDDO
   end associate
   call PrintInfo('end '//subname)
@@ -257,6 +260,10 @@ contains
   ! nonstructural exchange of their carrier, and with the exchange between
   ! seasonal storage and each root and mycorrhizal nonstructural pool, at the
   ! donor's chemical to carrier ratio; seasonal storage is part of the shoot
+  ! nonstructural pool. They also move with the root to stalk reserve
+  ! transfer: the N-like group into the stalk reserve, whose growth then
+  ! draws from the shoot nonstructural pool only beyond what the roots
+  ! supplied, and the mobile group, which stays nonstructural, into the shoot
   ! nonstructural pool. The immobile group has no phloem transport.
   ! Growth: a shoot organ or root structural pool that gained carrier draws
   ! chemical from its nonstructural source (the shoot pool, or the root pool
@@ -323,6 +330,7 @@ contains
   real(r8) :: Remob                  !retained fraction of litter-bound chemical, [-]
   real(r8) :: Gain                   !carrier gain of a growing tissue, [g d-2]
   real(r8) :: Up                     !root-to-shoot phloem and root-to-storage carrier flux, [g d-2 h-1]
+  real(r8) :: Rsv                    !root to stalk reserve carrier flux, [g d-2 h-1]
   real(r8) :: Den                    !source carrier after the step plus its sinks, or before the step if larger, [g d-2]
   real(r8) :: KeepFrac               !share of a nonstructural source that stays in it after the step, [-]
   real(r8) :: Xsrc                   !chemical in a nonstructural source pool, [g d-2]
@@ -346,6 +354,7 @@ contains
     RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr           , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
     ShootChemXylem_pft        => plt_rbgc%ShootChemXylem_pft          , & !input  :root-to-shoot xylem transport this hour, (chem,PFT), [g d-2 h-1]
     RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr        , & !input  :seasonal storage to root nonstructural element transfer this hour (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
+    RootStalkRsrvXfer_pvr     => plt_bgcr%RootStalkRsrvXfer_pvr       , & !input  :root to stalk reserve nonstructural element transfer this hour, (element,layer,PFT), [g d-2 h-1]
     iHarvstType_pft           => plt_distb%iHarvstType_pft            , & !input  :type of harvest, (PFT), [-]
     ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft        , & !input  :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
     ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr   , & !input  :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
@@ -455,11 +464,18 @@ contains
             ! root to seasonal storage, which is part of the shoot nonstructural pool
             Up=Up+max(0._r8,-RootSeaStorExch_rpvr(Ec,N,L,NZ))
           ENDIF
-          Den=max(aRN(Ec,N,L)+Gain+Up,ChemRootNonstCarrBeg_rpvr(Ec,N,L,NZ))
+          Rsv=0._r8
+          IF(PlantChemGroup(ic)/=ichem_immobile .AND. N==ipltroot)Rsv=max(0._r8,RootStalkRsrvXfer_pvr(Ec,L,NZ))
+          Den=max(aRN(Ec,N,L)+Gain+Up+Rsv,ChemRootNonstCarrBeg_rpvr(Ec,N,L,NZ))
           IF(Den.LE.0._r8)cycle
           RootChemStrut_rpvr(ic,N,L,NZ) = RootChemStrut_rpvr(ic,N,L,NZ)+Xsrc*Gain/Den
           ShootChem_pft(ic,NZ)          = ShootChem_pft(ic,NZ)+Xsrc*Up/Den
-          RootChemNonst_rpvr(ic,N,L,NZ) = Xsrc*(Den-Gain-Up)/Den
+          IF(PlantChemGroup(ic)==ichem_nlike)THEN
+            ShootChemOrg_pft(ic,ichemorg_reserve,NZ)=ShootChemOrg_pft(ic,ichemorg_reserve,NZ)+Xsrc*Rsv/Den
+          ELSE
+            ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)+Xsrc*Rsv/Den
+          ENDIF
+          RootChemNonst_rpvr(ic,N,L,NZ) = Xsrc*(Den-Gain-Up-Rsv)/Den
         ENDDO
       ENDDO
 
@@ -471,6 +487,8 @@ contains
         DO io=1,ichemorg_grain
           Grow(io)=max(0._r8,aS(Ec,io)-bS(Ec,io))
         ENDDO
+        ! the part of the stalk reserve gain supplied by the roots drew from the roots above
+        Grow(ichemorg_reserve)=max(0._r8,Grow(ichemorg_reserve)-sum(max(0._r8,RootStalkRsrvXfer_pvr(Ec,NU:NK,NZ))))
       ELSEIF(PlantChemGroup(ic)==ichem_immobile)THEN
         DO io=ichemorg_leaf,ichemorg_stalk
           Grow(io)=max(0._r8,aS(Ec,io)-bS(Ec,io))

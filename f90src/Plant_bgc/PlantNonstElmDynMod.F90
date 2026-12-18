@@ -847,6 +847,7 @@ module PlantNonstElmDynMod
     iPlantPhenolPattern_pft => plt_pheno%iPlantPhenolPattern_pft  ,& !input  :plant growth habit: annual or perennial,[-]
     MaxSoilLays4Root_pft        => plt_morph%MaxSoilLays4Root_pft         ,& !input  :maximum soil layer number for all root axes,[-]
     StalkRsrvElms_brch      => plt_biom%StalkRsrvElms_brch        ,& !inoput :branch reserve element mass, [g d-2]
+    RootStalkRsrvXfer_pvr   => plt_bgcr%RootStalkRsrvXfer_pvr     ,& !inoput :root to stalk reserve nonstructural element transfer this hour, (element,layer,PFT), [g d-2 h-1]
     RootMycoNonstElms_rpvr  => plt_biom%RootMycoNonstElms_rpvr     & !inoput :root layer nonstructural element, [g d-2]
   )
   call PrintInfo('beg '//subname)
@@ -865,6 +866,7 @@ module PlantNonstElmDynMod
 
         RootMycoNonstElms_rpvr(ielmc,ipltroot,L,NZ) = RootMycoNonstElms_rpvr(ielmc,ipltroot,L,NZ)-XFRE(ielmc)
         StalkRsrvElms_brch(ielmc,NB,NZ)             = StalkRsrvElms_brch(ielmc,NB,NZ)+XFRE(ielmc)
+        RootStalkRsrvXfer_pvr(ielmc,L,NZ)           = RootStalkRsrvXfer_pvr(ielmc,L,NZ)+XFRE(ielmc)
         CPOOLT                                      = RootMycoNonstElms_rpvr(ielmc,ipltroot,L,NZ)+StalkRsrvElms_brch(ielmc,NB,NZ)
         
         IF(CPOOLT.GT.ZERO4Groth_pft(NZ))THEN
@@ -876,6 +878,7 @@ module PlantNonstElmDynMod
             call ExchFluxLimiter(RootMycoNonstElms_rpvr(NE,ipltroot,L,NZ),StalkRsrvElms_brch(NE,NB,NZ),XFRE(NE))
             RootMycoNonstElms_rpvr(NE,ipltroot,L,NZ) = RootMycoNonstElms_rpvr(NE,ipltroot,L,NZ)-XFRE(NE)
             StalkRsrvElms_brch(NE,NB,NZ)             = StalkRsrvElms_brch(NE,NB,NZ)+XFRE(NE)
+            RootStalkRsrvXfer_pvr(NE,L,NZ)           = RootStalkRsrvXfer_pvr(NE,L,NZ)+XFRE(NE)
           ENDDO
         ENDIF
       ENDIF
