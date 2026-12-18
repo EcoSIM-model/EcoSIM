@@ -11,7 +11,8 @@ module PlantChemUptakeMod
   ! in tissue element mass: shoot organ classes (leaf, petiole and sheath,
   ! stalk, stalk reserve, husk and ear, grain, standing dead) and root
   ! structural pools draw chemical from the nonstructural pools as they grow,
-  ! phloem carries the N-like and mobile groups with the shoot-root
+  ! immobile chemical delivered by the transpiration stream is deposited in
+  ! the leaves, phloem carries the N-like and mobile groups with the shoot-root
   ! nonstructural exchange, root and mycorrhizal nonstructural pools in each
   ! layer exchange chemical down their concentration difference, and tissue
   ! losing C loses chemical to litter,
@@ -256,6 +257,9 @@ contains
   ! and V the source carrier after the step; the shared form never draws
   ! more than the source holds. The immobile group reaches only the
   ! xylem-fed leaf, sheath and stalk; the mobile group stays nonstructural.
+  ! Transpiration deposit: of the immobile chemical the xylem delivered this
+  ! hour, what growing organs did not take is deposited in the leaves while
+  ! live leaf C remains; earlier shoot nonstructural chemical stays there.
   ! Loss: tissue losing C loses that fraction of its chemical. Its share
   ! exported from the plant is the C leaving as litterfall, off-site removal
   ! or standing-dead gain, attributed first to structural tissues, then to
@@ -311,6 +315,7 @@ contains
   real(r8) :: Xsrc                   !chemical in a nonstructural source pool, [g d-2]
   real(r8) :: Xlost                  !chemical associated with lost tissue C, [g d-2 h-1]
   real(r8) :: Xexp                   !chemical exported from the plant, [g d-2 h-1]
+  real(r8) :: Xdep                   !immobile chemical deposited in leaves with transpiration, [g d-2 h-1]
   real(r8) :: Retained               !N-like chemical kept from litter-bound export, [g d-2 h-1]
   real(r8) :: XlitL                  !root chemical to litter in one layer, [g d-2 h-1]
   real(r8) :: ShareC                 !C decrease of one root tissue or its export share, [g d-2 h-1]
@@ -325,6 +330,7 @@ contains
     LitrfallElms_pvr          => plt_bgcr%LitrfallElms_pvr            , & !input  :plant litterfall element, (element,component,complex,layer 0:JZ,PFT), [g d-2 h-1]
     PlantElmDistLoss_pft      => plt_distb%PlantElmDistLoss_pft       , & !input  :plant element removed off site by disturbance, (element,PFT), [g d-2 h-1]
     RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr           , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
+    ShootChemXylem_pft        => plt_rbgc%ShootChemXylem_pft          , & !input  :root-to-shoot xylem transport this hour, (chem,PFT), [g d-2 h-1]
     iHarvstType_pft           => plt_distb%iHarvstType_pft            , & !input  :type of harvest, (PFT), [-]
     ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft        , & !input  :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
     ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr   , & !input  :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
@@ -467,6 +473,16 @@ contains
           RootChemNonst_rpvr(ic,ipltroot,L,NZ)=RootChemNonst_rpvr(ic,ipltroot,L,NZ)+Xsrc*Down(L)/Den
         ENDDO
         ShootChem_pft(ic,NZ)=Xsrc*aS(Ec,ishootns)/Den
+      ENDIF
+
+      ! Immobile chemical carried up by transpiration and not taken by growing organs
+      ! is left in the leaves, where the water evaporates. The hour's xylem delivery is
+      ! part of the source above and kept the same nonstructural share as the rest.
+      IF(PlantChemGroup(ic)==ichem_immobile .AND. aS(ielmc,ichemorg_leaf).GT.TinyC &
+        .AND. Xsrc.GT.0._r8)THEN
+        Xdep=min(ShootChem_pft(ic,NZ),max(0._r8,ShootChemXylem_pft(ic,NZ))*ShootChem_pft(ic,NZ)/Xsrc)
+        ShootChemOrg_pft(ic,ichemorg_leaf,NZ)=ShootChemOrg_pft(ic,ichemorg_leaf,NZ)+Xdep
+        ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)-Xdep
       ENDIF
 
       call RootMycoChemExch(ic,NZ,aRN(Ec,:,:))
