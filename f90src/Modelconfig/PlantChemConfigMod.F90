@@ -3,7 +3,8 @@ module PlantChemConfigMod
   ! Configuration of passively absorbed plant chemicals other than C, N and P.
   ! Reads the optional &plant_chem namelist group, which defines how many
   ! chemicals are simulated and, for each, its plant-mobility group, root
-  ! uptake parameter, solubility and initial soil content. With no group
+  ! uptake parameter, senescence remobilization, solubility and initial soil
+  ! content. With no group
   ! present the count is zero and no chemical state is simulated.
   use data_kind_mod, only: r8 => DAT_KIND_R8
   use abortutils,    only: endrun, iulog
@@ -24,6 +25,7 @@ module PlantChemConfigMod
   character(len=16), public :: PlantChemName(MaxPlantChems)      !chemical name used in output, [-]
   integer, public  :: PlantChemGroup(MaxPlantChems)              !plant-mobility group, [-]
   real(r8), public :: PlantChemTSCF(MaxPlantChems)               !transpiration stream concentration factor, [-]
+  real(r8), public :: PlantChemRemob(MaxPlantChems)              !fraction retained by the plant when its tissue falls as litter (N-like group only), [-]
   real(r8), public :: PlantChemSolubility(MaxPlantChems)         !saturation concentration in soil water, [g m-3 water]
   real(r8), public :: PlantChemSoilInit(MaxPlantChems)           !initial dissolved plus precipitated content, [g m-3 soil]
 
@@ -43,16 +45,18 @@ contains
   character(len=16) :: plant_chem_name(MaxPlantChems)
   integer  :: plant_chem_group(MaxPlantChems)
   real(r8) :: plant_chem_tscf(MaxPlantChems)
+  real(r8) :: plant_chem_remob(MaxPlantChems)
   real(r8) :: plant_chem_solubility(MaxPlantChems)
   real(r8) :: plant_chem_soil_init(MaxPlantChems)
 
   namelist /plant_chem/plant_chem_num,plant_chem_name,plant_chem_group,plant_chem_tscf, &
-    plant_chem_solubility,plant_chem_soil_init
+    plant_chem_remob,plant_chem_solubility,plant_chem_soil_init
 
   plant_chem_num        = 0
   plant_chem_name       = ''
   plant_chem_group      = ichem_mobile
   plant_chem_tscf       = 1._r8
+  plant_chem_remob      = 0._r8
   plant_chem_solubility = 1.e3_r8
   plant_chem_soil_init  = 0._r8
 
@@ -79,6 +83,14 @@ contains
       write(iulog,*)'plant_chem_tscf must be within 0 and 1 for ',trim(plant_chem_name(ic))
       call endrun('stopped in '//trim(mod_filename), __LINE__)
     endif
+    if(plant_chem_remob(ic)<0._r8 .or. plant_chem_remob(ic)>1._r8)then
+      write(iulog,*)'plant_chem_remob must be within 0 and 1 for ',trim(plant_chem_name(ic))
+      call endrun('stopped in '//trim(mod_filename), __LINE__)
+    endif
+    if(plant_chem_group(ic)/=ichem_nlike .and. plant_chem_remob(ic)>0._r8)then
+      write(iulog,*)'plant_chem_remob applies only to the N-like group (2); set it to 0 for ',trim(plant_chem_name(ic))
+      call endrun('stopped in '//trim(mod_filename), __LINE__)
+    endif
     if(plant_chem_solubility(ic)<=0._r8)then
       write(iulog,*)'plant_chem_solubility must be positive for ',trim(plant_chem_name(ic))
       call endrun('stopped in '//trim(mod_filename), __LINE__)
@@ -90,14 +102,16 @@ contains
     PlantChemName(ic)       = plant_chem_name(ic)
     PlantChemGroup(ic)      = plant_chem_group(ic)
     PlantChemTSCF(ic)       = plant_chem_tscf(ic)
+    PlantChemRemob(ic)      = plant_chem_remob(ic)
     PlantChemSolubility(ic) = plant_chem_solubility(ic)
     PlantChemSoilInit(ic)   = plant_chem_soil_init(ic)
   ENDDO
   if(NumPlantChems>0)then
-    write(iulog,*)'plant chemicals: name, group, TSCF, solubility [g m-3 water], initial content [g m-3 soil]'
+    write(iulog,*)'plant chemicals: name, group, TSCF, remobilized fraction, solubility [g m-3 water],', &
+      ' initial content [g m-3 soil]'
     DO ic=1,NumPlantChems
-      write(iulog,'(a16,i4,3es12.4)')PlantChemName(ic),PlantChemGroup(ic),PlantChemTSCF(ic), &
-        PlantChemSolubility(ic),PlantChemSoilInit(ic)
+      write(iulog,'(a16,i4,4es12.4)')PlantChemName(ic),PlantChemGroup(ic),PlantChemTSCF(ic), &
+        PlantChemRemob(ic),PlantChemSolubility(ic),PlantChemSoilInit(ic)
     ENDDO
   endif
   end subroutine ReadPlantChemNamelist

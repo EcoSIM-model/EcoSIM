@@ -29,7 +29,7 @@ module TillageMixMod
   USE FlagDataType
   use EcoSIMCtrlDataType
   USE EcoSimSumDataType
-  use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr
+  use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr, SolidOMChem_vr, DOMChem_vr
   implicit none
   character(len=*),private, parameter :: mod_filename =&
      __FILE__
@@ -191,6 +191,13 @@ module TillageMixMod
   CALL MixExtensive4D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, SolidOM_vr(:,:,1:micpar%NumOfLitrCmplxs,0:JZ,NY,NX),XCORP0)
 
   CALL MixExtensive4D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, SolidOM_vr(:,:,micpar%NumOfLitrCmplxs+1:jcplx,1:JZ,NY,NX))
+
+  ! Plant chemical in organic matter follows the solid and dissolved organic pools.
+  CALL MixExtensive4D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, SolidOMChem_vr(:,:,1:micpar%NumOfLitrCmplxs,0:JZ,NY,NX),XCORP0)
+
+  CALL MixExtensive4D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, SolidOMChem_vr(:,:,micpar%NumOfLitrCmplxs+1:jcplx,1:JZ,NY,NX))
+
+  CALL MixExtensive2D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, DOMChem_vr(:,0:JZ,NY,NX),XCORP0)
 
   !build the energy profile
   !ENGYV: water

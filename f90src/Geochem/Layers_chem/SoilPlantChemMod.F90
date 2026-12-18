@@ -5,8 +5,9 @@ module SoilPlantChemMod
   ! partitioned instantaneously by the chemical's solubility. The pools are
   ! local to each layer: transport and geochemical reactions are not yet
   ! represented. The module also removes plant root uptake from the dissolved
-  ! pools and checks that soil plus plant inventories are conserved across
-  ! the plant chemistry step.
+  ! pools, adds plant litterfall chemical to the solid organic pools, and
+  ! checks that soil plus plant inventories are conserved across the plant
+  ! chemistry step apart from off-site removal.
   use data_kind_mod,        only: r8 => DAT_KIND_R8
   use abortutils,           only: endrun, iulog
   use DebugToolMod,         only: PrintInfo
@@ -16,7 +17,8 @@ module SoilPlantChemMod
   use SoilPropertyDataType, only: VLSoilMicP_vr
   use PlantChemConfigMod,   only: NumPlantChems, PlantChemName, PlantChemSolubility, PlantChemSoilInit
   use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemUptk_vr, &
-                                  RootChemNonst_rpvr, ShootChem_pft
+                                  RootChemNonst_rpvr, ShootChem_pft, SolidOMChem_vr, DOMChem_vr, &
+                                  LitrfallChem_vr, ChemRemov_col, ChemRemovCum_col
   implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
@@ -28,6 +30,7 @@ module SoilPlantChemMod
   public :: InitSoilChemProfile
   public :: EquilibrateSoilPlantChem
   public :: ApplySoilPlantChemUptake
+  public :: ApplyPlantChemLitterfall
   public :: PlantChemInventory
   public :: CheckPlantChemBalance
 contains
@@ -149,9 +152,33 @@ contains
   call PrintInfo('end '//subname)
   end subroutine ApplySoilPlantChemUptake
 !------------------------------------------------------------------------------------------
+  subroutine ApplyPlantChemLitterfall(NY,NX)
+  ! Description:
+  ! Add this hour's plant litterfall chemical to the solid organic pools of
+  ! the same components, complexes and layers that receive the litter C, and
+  ! accumulate the chemical removed off site.
+  implicit none
+  integer, intent(in) :: NY,NX   !grid row and column indices, [-]
+
+  character(len=*), parameter :: subname='ApplyPlantChemLitterfall'
+
+  call PrintInfo('beg '//subname)
+  associate(                                     &
+    LitrfallChem      => LitrfallChem_vr       , & !input  :plant chemical in litterfall, (chem,component,complex,layer 0:JZ,row,column), [g d-2 h-1]
+    ChemRemov         => ChemRemov_col         , & !input  :chemical removed off site this step, (chem,row,column), [g d-2 h-1]
+    SolidOMChem       => SolidOMChem_vr        , & !inoput :chemical bound in solid organic matter, (chem,component,complex,layer 0:JZ,row,column), [g d-2]
+    ChemRemovCum      => ChemRemovCum_col        & !inoput :cumulative chemical removed off site, (chem,row,column), [g d-2]
+  )
+  SolidOMChem(:,:,:,0:JZ,NY,NX) = SolidOMChem(:,:,:,0:JZ,NY,NX)+LitrfallChem(:,:,:,0:JZ,NY,NX)
+  ChemRemovCum(:,NY,NX)         = ChemRemovCum(:,NY,NX)+ChemRemov(:,NY,NX)
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ApplyPlantChemLitterfall
+!------------------------------------------------------------------------------------------
   subroutine PlantChemInventory(NY,NX,ChemInv)
   ! Description:
-  ! Sum each chemical over soil dissolved and precipitated pools, root
+  ! Sum each chemical over soil dissolved and precipitated pools, organic
+  ! pools (solid and dissolved, including the surface litter layer), root
   ! nonstructural pools and shoot pools of all plant slots in a grid cell.
   implicit none
   integer, intent(in)   :: NY,NX         !grid row and column indices, [-]
@@ -165,10 +192,13 @@ contains
     SoilChemDisol     => SoilChemDisol_vr      , & !input  :dissolved chemical, (chem,layer,row,column), [g d-2]
     SoilChemPrecip    => SoilChemPrecip_vr     , & !input  :precipitated chemical, (chem,layer,row,column), [g d-2]
     RootChemNonst     => RootChemNonst_rpvr    , & !input  :root nonstructural chemical, (chem,root type,layer,PFT,row,column), [g d-2]
-    ShootChem         => ShootChem_pft           & !input  :shoot chemical, (chem,PFT,row,column), [g d-2]
+    ShootChem         => ShootChem_pft         , & !input  :shoot chemical, (chem,PFT,row,column), [g d-2]
+    SolidOMChem       => SolidOMChem_vr        , & !input  :chemical bound in solid organic matter, (chem,component,complex,layer 0:JZ,row,column), [g d-2]
+    DOMChem           => DOMChem_vr              & !input  :chemical in dissolved and sorbed organic matter, (chem,layer 0:JZ,row,column), [g d-2]
   )
   DO ic=1,NumPlantChems
     ChemInv(ic)=sum(SoilChemDisol(ic,1:JZ,NY,NX))+sum(SoilChemPrecip(ic,1:JZ,NY,NX)) &
+      +sum(SolidOMChem(ic,:,:,0:JZ,NY,NX))+sum(DOMChem(ic,0:JZ,NY,NX)) &
       +sum(RootChemNonst(ic,:,1:JZ,1:JP,NY,NX))+sum(ShootChem(ic,1:JP,NY,NX))
   ENDDO
   end associate
@@ -178,7 +208,7 @@ contains
   subroutine CheckPlantChemBalance(NY,NX,ChemInvBeg)
   ! Description:
   ! Stop if a chemical's soil plus plant inventory changed across the plant
-  ! chemistry step, which has no external sources or sinks.
+  ! chemistry step by more than its off-site removal, the step's only sink.
   implicit none
   integer, intent(in)  :: NY,NX          !grid row and column indices, [-]
   real(r8), intent(in) :: ChemInvBeg(:)  !inventory before the step, (chem), [g d-2]
@@ -190,9 +220,9 @@ contains
   call PrintInfo('beg '//subname)
   call PlantChemInventory(NY,NX,ChemInvEnd)
   DO ic=1,NumPlantChems
-    IF(abs(ChemInvEnd(ic)-ChemInvBeg(ic)).GT.RelTolChemBal*max(abs(ChemInvBeg(ic)),tiny(1._r8)))THEN
+    IF(abs(ChemInvEnd(ic)+ChemRemov_col(ic,NY,NX)-ChemInvBeg(ic)).GT.RelTolChemBal*max(abs(ChemInvBeg(ic)),tiny(1._r8)))THEN
       write(iulog,*)'plant chemical balance error: ',trim(PlantChemName(ic)),' NY,NX ',NY,NX, &
-        ' begin ',ChemInvBeg(ic),' end ',ChemInvEnd(ic)
+        ' begin ',ChemInvBeg(ic),' end ',ChemInvEnd(ic),' removed ',ChemRemov_col(ic,NY,NX)
       call endrun('stopped in '//trim(mod_filename), __LINE__)
     ENDIF
   ENDDO

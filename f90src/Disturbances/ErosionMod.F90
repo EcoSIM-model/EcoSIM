@@ -24,7 +24,7 @@ module ErosionMod
   use SoilPropertyDataType
   USE SedimentDataType
   use GridDataType
-  use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_Eros_2D
+  use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_Eros_2D, SolidOMChem_vr, SolidOMChem_Eros_2D
   implicit none
 
   private
@@ -582,6 +582,7 @@ module ErosionMod
                 trcp_Eros_mol_2D(NTP,N,iBehind,N5,N4)   =FSEDER*trcp_saltpml_vr(NTP,NU_col(N2,N1),N2,N1)
               ENDDO
               SoilChemPrecip_Eros_2D(:,N,iBehind,N5,N4)=FSEDER*SoilChemPrecip_vr(:,NU_col(N2,N1),N2,N1)
+              SolidOMChem_Eros_2D(:,:,:,N,iBehind,N5,N4)=FSEDER*SolidOMChem_vr(:,:,:,NU_col(N2,N1),N2,N1)
 !
 !     ORGANIC MATTER
 !
@@ -664,6 +665,7 @@ module ErosionMod
                   trcp_Eros_mol_2D(NTP,N,iFront,N5B,N4B)=FSEDER*trcp_saltpml_vr(NTP,NU_col(N2,N1),N2,N1)
                 ENDDO
                 SoilChemPrecip_Eros_2D(:,N,iFront,N5B,N4B)=FSEDER*SoilChemPrecip_vr(:,NU_col(N2,N1),N2,N1)
+                SolidOMChem_Eros_2D(:,:,:,N,iFront,N5B,N4B)=FSEDER*SolidOMChem_vr(:,:,:,NU_col(N2,N1),N2,N1)
 !
 !     ORGANIC MATTER
 !
@@ -734,6 +736,7 @@ module ErosionMod
 !
                 trcp_Eros_mol_2D(idsp_beg:idsp_end,N,iFront,N5B,N4B)=0._r8
                 SoilChemPrecip_Eros_2D(:,N,iFront,N5B,N4B)=0._r8
+                SolidOMChem_Eros_2D(:,:,:,N,iFront,N5B,N4B)=0._r8
 !
 !     ORGANIC MATTER
 !
@@ -893,6 +896,7 @@ module ErosionMod
 !
               trcp_Eros_mol_2D(idsp_beg:idsp_end,N,NN,M5,M4)=0._r8
               SoilChemPrecip_Eros_2D(:,N,NN,M5,M4)=0._r8
+              SolidOMChem_Eros_2D(:,:,:,N,NN,M5,M4)=0._r8
 !
 !     ORGANIC MATTER
 !
@@ -974,6 +978,7 @@ module ErosionMod
                 trcp_Eros_mol_2D(NTP,N,NN,M5,M4)=FSEDER*trcp_saltpml_vr(NTP,NU_col(N2,N1),N2,N1)
               ENDDO
               SoilChemPrecip_Eros_2D(:,N,NN,M5,M4)=FSEDER*SoilChemPrecip_vr(:,NU_col(N2,N1),N2,N1)
+              SolidOMChem_Eros_2D(:,:,:,N,NN,M5,M4)=FSEDER*SolidOMChem_vr(:,:,:,NU_col(N2,N1),N2,N1)
 !
 !     ORGANIC MATTER
 !

@@ -30,7 +30,8 @@ module PlantMod
   use PlantBalMod
   use PlantChemConfigMod, only: MaxPlantChems
   use SoilPlantChemMod,   only: EquilibrateSoilPlantChem, ApplySoilPlantChemUptake, &
-                                PlantChemInventory, CheckPlantChemBalance
+                                ApplyPlantChemLitterfall, PlantChemInventory, CheckPlantChemBalance
+  use PlantChemUptakeMod, only: PlantChemLitterfall
 implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
@@ -68,10 +69,12 @@ implicit none
       call extracts(yearIJ,WaterLive_pft(:,NY,NX),WaterPassive_pft(:,NY,NX),HydraulicsApplied=.true.)
       call ReSeedPlants(yearIJ,NP_col(NY,NX))
       call ExitPlantBalance(yearIJ,NP0_col(NY,NX))
+      call PlantChemLitterfall(NP0_col(NY,NX))
       call PlantAPIRecv(yearIJ%I,yearIJ%J,NY,NX)
       PlantElemntStoreLandscape(:)=plt_site%PlantElemntStoreLandscape(:)
       call ClosePlantBGCColumn(NY,NX)
       call ApplySoilPlantChemUptake(NY,NX)
+      call ApplyPlantChemLitterfall(NY,NX)
       call CheckPlantChemBalance(NY,NX,ChemInvBeg)
     enddo
   enddo

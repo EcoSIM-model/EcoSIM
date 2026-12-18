@@ -5,6 +5,7 @@ module MicStateTraitTypeMod
   use EcoSiMParDataMod, only : micpar
   use TracerIDMod
   use abortutils, only : destroy
+  use PlantChemConfigMod, only : NumPlantChems
 implicit none
   private
   character(len=*), parameter :: mod_filename = &
@@ -86,6 +87,9 @@ implicit none
   real(r8),allocatable :: SOMPomProtein(:)     !Protein component in POM, [g d-2]
   real(r8),allocatable :: SOMHumProtein(:)     !Protein component in Humus, [g d-2]
   real(r8),allocatable :: SOMHumCarbohyd(:)    !carbonhydro component in humus, [g d-2]
+  real(r8),allocatable :: SolidOMChem(:,:,:)   !plant chemical bound in solid OM, (chem,component,complex), [g d-2]
+  real(r8),allocatable :: DOMChem(:)           !plant chemical in dissolved and sorbed OM, (chem), [g d-2]
+  real(r8),allocatable :: SOMPomProteinChem(:) !plant chemical in the POM protein component of the underlying soil, (chem), [g d-2]
 
   contains
   procedure, public :: Init
@@ -128,6 +132,9 @@ implicit none
   allocate(this%SOMPomProtein(1:NumPlantChemElms));
   allocate(this%SOMHumProtein(1:NumPlantChemElms));
   allocate(this%SOMHumCarbohyd(1:NumPlantChemElms));
+  allocate(this%SolidOMChem(NumPlantChems,jsken,1:jcplx));this%SolidOMChem=0._r8
+  allocate(this%DOMChem(NumPlantChems));this%DOMChem=0._r8
+  allocate(this%SOMPomProteinChem(NumPlantChems));this%SOMPomProteinChem=0._r8
 
   end subroutine Init
 
@@ -153,5 +160,8 @@ implicit none
   call destroy(this%SOMPomProtein)
   call destroy(this%SOMHumProtein)
   call destroy(this%dom_micp_drib)
+  call destroy(this%SolidOMChem)
+  call destroy(this%DOMChem)
+  call destroy(this%SOMPomProteinChem)
   end subroutine Destruct
 end module MicStateTraitTypeMod

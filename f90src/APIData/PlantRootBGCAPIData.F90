@@ -101,6 +101,8 @@ module PlantRootBGCAPIData
   real(r8), pointer :: RootChemUptk_pvr(:,:,:,:)        => null()  !root uptake of plant chemical, (chem,root type,layer,PFT), [g d-2 h-1]
   real(r8), pointer :: RootChemUptk_vr(:,:)             => null()  !root uptake of plant chemical summed over plants, (chem,layer), [g d-2 h-1]
   real(r8), pointer :: ShootChemXylem_pft(:,:)          => null()  !root-to-shoot xylem transport of plant chemical, (chem,PFT), [g d-2 h-1]
+  real(r8), pointer :: LitrfallChem_vr(:,:,:,:)         => null()  !plant chemical in litterfall summed over plants, (chem,component,complex,layer 0:JZ), [g d-2 h-1]
+  real(r8), pointer :: ChemRemov(:)                     => null()  !plant chemical removed off site by harvest, grazing and fire, (chem), [g d-2 h-1]
   contains
     procedure, public :: Init => plt_rootbgc_init
     procedure, public :: Destroy  => plt_rootbgc_destroy
@@ -209,6 +211,8 @@ contains
   allocate(this%RootChemUptk_pvr(NumPlantChems,jroots,JZ1,JP1));this%RootChemUptk_pvr=0._r8
   allocate(this%RootChemUptk_vr(NumPlantChems,JZ1));this%RootChemUptk_vr=0._r8
   allocate(this%ShootChemXylem_pft(NumPlantChems,JP1));this%ShootChemXylem_pft=0._r8
+  allocate(this%LitrfallChem_vr(NumPlantChems,jsken,NumOfPlantLitrCmplxs,0:JZ1));this%LitrfallChem_vr=0._r8
+  allocate(this%ChemRemov(NumPlantChems));this%ChemRemov=0._r8
   end subroutine plt_rootbgc_init
 
   subroutine plt_rootbgc_destroy(this)
@@ -308,6 +312,8 @@ contains
   if(associated(this%RootChemUptk_pvr))deallocate(this%RootChemUptk_pvr);nullify(this%RootChemUptk_pvr)
   if(associated(this%RootChemUptk_vr))deallocate(this%RootChemUptk_vr);nullify(this%RootChemUptk_vr)
   if(associated(this%ShootChemXylem_pft))deallocate(this%ShootChemXylem_pft);nullify(this%ShootChemXylem_pft)
+  if(associated(this%LitrfallChem_vr))deallocate(this%LitrfallChem_vr);nullify(this%LitrfallChem_vr)
+  if(associated(this%ChemRemov))deallocate(this%ChemRemov);nullify(this%ChemRemov)
   call PrintInfo('end '//subname)
   end subroutine plt_rootbgc_destroy
 end module PlantRootBGCAPIData

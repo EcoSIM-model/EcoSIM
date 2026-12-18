@@ -14,6 +14,7 @@ module MicBGCMod
   use DebugToolMod,         only: DebugPrint,PrintInfo
   use minimathmod            
   use ElmIDMod
+  use PlantChemConfigMod,   only: NumPlantChems, PlantChemGroup, ichem_mobile
   use TracerIDMod
   use MicAutoCPLXMod
   use EcosimConst
@@ -133,7 +134,11 @@ module MicBGCMod
     !write(*,*)'DECOMPOSITION OF ORGANIC SUBSTRATES'
   call SolidOMDecomposition(I,J,KL,micfor,micstt,naqfdiag,nmicdiag,ncplxf,ncplxs,micflx)
 
+  call RouteHydrolyzedChem(KL,micfor,micstt,ncplxf,micflx)
+
   call RedistDecompProduct(micfor,KL,nmicdiag,nmicf,ncplxf,ncplxs,micstt)
+
+  call MineralizeDOMChem(KL,micstt,ncplxf,micflx)
 
   call RDOMSorption(KL,micfor,micstt,nmicf,ncplxf,ncplxs)
 
@@ -1519,6 +1524,123 @@ module MicBGCMod
   end subroutine SolidOMDecomposition
 !------------------------------------------------------------------------------------------
 
+  subroutine RouteHydrolyzedChem(KL,micfor,micstt,ncplxf,micflx)
+  ! Description:
+  ! Move plant chemical bound in solid organic matter with this step's solid
+  ! hydrolysis, before the solid pools are reduced. Each component releases
+  ! the same fraction of its chemical as of its C. The humified share follows
+  ! the C into the POM protein component (of the underlying soil for the
+  ! surface litter layer). The share entering DOM is released to inorganic
+  ! form for the mobile group and joins the dissolved organic chemical for
+  ! the immobile and N-like groups.
+  implicit none
+  integer, intent(in) :: KL                        !number of organic matter complexes in the layer, [-]
+  type(micforctype), intent(in) :: micfor          !microbial forcing of the layer
+  type(micsttype), intent(inout) :: micstt         !microbial state of the layer
+  type(OMCplx_Flux_type), intent(in) :: ncplxf     !organic matter complex fluxes of the step
+  type(micfluxtype), intent(inout) :: micflx       !microbial fluxes of the layer
+
+  character(len=*), parameter :: subname='RouteHydrolyzedChem'
+  integer  :: ic,K,M
+  real(r8) :: HydFrac                              !fraction of a component's C hydrolyzed, [-]
+  real(r8) :: HumFrac                              !fraction of hydrolyzed C humified, [-]
+  real(r8) :: ChemHyd                              !chemical released from a component, [g d-2 h-1]
+  real(r8) :: ChemHum                              !chemical carried to POM, [g d-2 h-1]
+  real(r8) :: ChemHydMK(NumPlantChems,micpar%jsken,KL) !chemical released by component and complex, (chem,component,complex), [g d-2 h-1]
+  real(r8) :: ChemHumMK(NumPlantChems,micpar%jsken,KL) !chemical humified by component and complex, (chem,component,complex), [g d-2 h-1]
+
+  call PrintInfo('beg '//subname)
+  associate(                                               &
+    RHydlysSolidOM    => ncplxf%RHydlysSolidOM           , & !input  :solid C/N/P hydrolysis, (element,component,complex), [g d-2 h-1]
+    RHumifySolidOM    => ncplxf%RHumifySolidOM           , & !input  :hydrolyzed solid C/N/P humified to POM, (element,component,complex), [g d-2 h-1]
+    SolidOM           => micstt%SolidOM                  , & !input  :solid C/N/P before hydrolysis, (element,component,complex), [g d-2]
+    iprotein          => micpar%iprotein                 , & !input  :protein component index, [-]
+    k_POM             => micpar%k_POM                    , & !input  :particulate organic matter complex index, [-]
+    litrm             => micfor%litrm                    , & !input  :true for the surface litter layer, [-]
+    SolidOMChem       => micstt%SolidOMChem              , & !inoput :chemical bound in solid OM, (chem,component,complex), [g d-2]
+    DOMChem           => micstt%DOMChem                  , & !inoput :chemical in dissolved and sorbed OM, (chem), [g d-2]
+    SOMPomProteinChem => micstt%SOMPomProteinChem        , & !inoput :chemical in the underlying soil POM protein component, (chem), [g d-2]
+    RChemMineral      => micflx%RChemMineral               & !inoput :chemical released to inorganic form, (chem), [g d-2 h-1]
+  )
+  ! Release fractions use the pools before any transfer of this step.
+  ChemHydMK=0._r8
+  ChemHumMK=0._r8
+  DO K=1,KL
+    DO M=1,micpar%jsken
+      IF(SolidOM(ielmc,M,K).GT.0._r8 .AND. RHydlysSolidOM(ielmc,M,K).GT.0._r8)THEN
+        HydFrac=AMIN1(1._r8,RHydlysSolidOM(ielmc,M,K)/SolidOM(ielmc,M,K))
+        HumFrac=AMIN1(1._r8,AZMAX1(RHumifySolidOM(ielmc,M,K))/RHydlysSolidOM(ielmc,M,K))
+        DO ic=1,NumPlantChems
+          ChemHydMK(ic,M,K)=HydFrac*SolidOMChem(ic,M,K)
+          ChemHumMK(ic,M,K)=HumFrac*ChemHydMK(ic,M,K)
+        ENDDO
+      ENDIF
+    ENDDO
+  ENDDO
+  DO K=1,KL
+    DO M=1,micpar%jsken
+      DO ic=1,NumPlantChems
+        ChemHyd=ChemHydMK(ic,M,K)
+        ChemHum=ChemHumMK(ic,M,K)
+        SolidOMChem(ic,M,K)=SolidOMChem(ic,M,K)-ChemHyd
+        IF(litrm)THEN
+          SOMPomProteinChem(ic)=SOMPomProteinChem(ic)+ChemHum
+        ELSE
+          SolidOMChem(ic,iprotein,k_POM)=SolidOMChem(ic,iprotein,k_POM)+ChemHum
+        ENDIF
+        IF(PlantChemGroup(ic)==ichem_mobile)THEN
+          RChemMineral(ic)=RChemMineral(ic)+ChemHyd-ChemHum
+        ELSE
+          DOMChem(ic)=DOMChem(ic)+ChemHyd-ChemHum
+        ENDIF
+      ENDDO
+    ENDDO
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine RouteHydrolyzedChem
+!------------------------------------------------------------------------------------------
+  subroutine MineralizeDOMChem(KL,micstt,ncplxf,micflx)
+  ! Description:
+  ! Release dissolved organic plant chemical to inorganic form as
+  ! heterotrophs take up DOC. The released fraction equals this step's DOC
+  ! uptake over the DOC available to it (dissolved plus sorbed, summed over
+  ! complexes); the chemical never enters microbial biomass.
+  implicit none
+  integer, intent(in) :: KL                        !number of organic matter complexes in the layer, [-]
+  type(micsttype), intent(inout) :: micstt         !microbial state of the layer
+  type(OMCplx_Flux_type), intent(in) :: ncplxf     !organic matter complex fluxes of the step
+  type(micfluxtype), intent(inout) :: micflx       !microbial fluxes of the layer
+
+  character(len=*), parameter :: subname='MineralizeDOMChem'
+  integer  :: ic
+  real(r8) :: DOCUptk                              !heterotrophic DOC uptake summed over complexes, [gC d-2 h-1]
+  real(r8) :: DOCLeft                              !dissolved plus sorbed DOC left after uptake, [gC d-2]
+  real(r8) :: MinFrac                              !fraction of dissolved organic chemical released, [-]
+  real(r8) :: ChemMin                              !chemical released, [g d-2 h-1]
+
+  call PrintInfo('beg '//subname)
+  associate(                                               &
+    TDOMUptkHeter     => ncplxf%TDOMUptkHeter            , & !input  :heterotrophic DOM uptake, (DOM species,complex), [g d-2 h-1]
+    DOM               => micstt%DOM                      , & !input  :dissolved organic matter after uptake, (DOM species,complex), [g d-2]
+    SorbedOM          => micstt%SorbedOM                 , & !input  :sorbed organic matter, (DOM species,complex), [g d-2]
+    DOMChem           => micstt%DOMChem                  , & !inoput :chemical in dissolved and sorbed OM, (chem), [g d-2]
+    RChemMineral      => micflx%RChemMineral               & !inoput :chemical released to inorganic form, (chem), [g d-2 h-1]
+  )
+  DOCUptk=sum(AZMAX1(TDOMUptkHeter(idom_doc,1:KL)))
+  DOCLeft=sum(AZMAX1(DOM(idom_doc,1:KL)))+sum(AZMAX1(SorbedOM(idom_doc,1:KL)))
+  IF(DOCUptk.GT.0._r8)THEN
+    MinFrac=DOCUptk/(DOCUptk+DOCLeft)
+    DO ic=1,NumPlantChems
+      ChemMin          = MinFrac*DOMChem(ic)
+      DOMChem(ic)      = DOMChem(ic)-ChemMin
+      RChemMineral(ic) = RChemMineral(ic)+ChemMin
+    ENDDO
+  ENDIF
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine MineralizeDOMChem
+!------------------------------------------------------------------------------------------
   subroutine RedistDecompProduct(micfor,KL,nmicdiag,nmicf,ncplxf,ncplxs,micstt)
 
   implicit none

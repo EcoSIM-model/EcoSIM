@@ -4,11 +4,16 @@ module PlantChemDataType
   ! (other than C, N and P): dissolved and precipitated pools in soil layers,
   ! root nonstructural pools, shoot pools, the root uptake and xylem fluxes
   ! of the current hour, and the erosion fluxes of sediment-bound chemical
-  ! with their cumulative net per column. The leading dimension indexes the chemicals
+  ! with their cumulative net per column. Organic pools hold chemical that
+  ! entered soil in plant litter: bound in solid organic matter (by component,
+  ! complex and layer, including the surface litter layer 0) or dissolved
+  ! with DOM (per layer). Chemical removed off site by harvest, grazing, fire
+  ! and residue removal is accumulated per column. The leading dimension indexes the chemicals
   ! defined in PlantChemConfigMod; it has zero extent when none are simulated.
   use data_kind_mod,      only: r8 => DAT_KIND_R8
   use GridConsts,         only: JZ, JP, JY, JX, JV, JH
   use PlantChemConfigMod, only: NumPlantChems
+  use EcoSIMConfig,       only: jcplx => jcplxc, jsken => jskenc
   implicit none
   public
   character(len=*),private, parameter :: mod_filename = &
@@ -23,6 +28,13 @@ module PlantChemDataType
   real(r8), target, allocatable :: SoilChemPrecip_Eros_2D(:,:,:,:,:) !precipitated chemical carried by eroded sediment, (chem,direction,face,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: SoilChemPrecip_TER_col(:,:,:)    !net precipitated chemical gained by erosion in the surface layer (<0 loss), (chem,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: SoilChemErosCum_col(:,:,:)       !cumulative net chemical gained by erosion since the run began (<0 loss), (chem,row,column), [g d-2]
+  real(r8), target, allocatable :: SolidOMChem_vr(:,:,:,:,:,:)      !chemical bound in solid organic matter, (chem,component,complex,layer 0:JZ,row,column), [g d-2]
+  real(r8), target, allocatable :: DOMChem_vr(:,:,:,:)              !chemical in dissolved and sorbed organic matter, (chem,layer 0:JZ,row,column), [g d-2]
+  real(r8), target, allocatable :: SolidOMChem_Eros_2D(:,:,:,:,:,:,:) !chemical in eroded solid organic matter, (chem,component,complex,direction,face,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: SolidOMChem_TER_col(:,:,:,:,:)   !net chemical in solid organic matter gained by erosion in the surface layer (<0 loss), (chem,component,complex,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: LitrfallChem_vr(:,:,:,:,:,:)     !plant chemical in litterfall summed over plants, (chem,component,complex,layer 0:JZ,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: ChemRemov_col(:,:,:)             !chemical removed off site during the current plant step, (chem,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: ChemRemovCum_col(:,:,:)          !cumulative chemical removed off site by harvest, grazing, fire and residue removal, (chem,row,column), [g d-2]
 
   public :: InitPlantChemData, DestructPlantChemData
 contains
@@ -42,6 +54,13 @@ contains
   allocate(SoilChemPrecip_Eros_2D(NumPlantChems,2,2,JV,JH)); SoilChemPrecip_Eros_2D=0._r8
   allocate(SoilChemPrecip_TER_col(NumPlantChems,JY,JX)); SoilChemPrecip_TER_col=0._r8
   allocate(SoilChemErosCum_col(NumPlantChems,JY,JX));    SoilChemErosCum_col=0._r8
+  allocate(SolidOMChem_vr(NumPlantChems,jsken,jcplx,0:JZ,JY,JX)); SolidOMChem_vr=0._r8
+  allocate(DOMChem_vr(NumPlantChems,0:JZ,JY,JX));        DOMChem_vr=0._r8
+  allocate(SolidOMChem_Eros_2D(NumPlantChems,jsken,jcplx,2,2,JV,JH)); SolidOMChem_Eros_2D=0._r8
+  allocate(SolidOMChem_TER_col(NumPlantChems,jsken,jcplx,JY,JX)); SolidOMChem_TER_col=0._r8
+  allocate(LitrfallChem_vr(NumPlantChems,jsken,jcplx,0:JZ,JY,JX)); LitrfallChem_vr=0._r8
+  allocate(ChemRemov_col(NumPlantChems,JY,JX));          ChemRemov_col=0._r8
+  allocate(ChemRemovCum_col(NumPlantChems,JY,JX));       ChemRemovCum_col=0._r8
   end subroutine InitPlantChemData
 !------------------------------------------------------------------------------------------
   subroutine DestructPlantChemData
@@ -58,5 +77,12 @@ contains
   if(allocated(SoilChemPrecip_Eros_2D))deallocate(SoilChemPrecip_Eros_2D)
   if(allocated(SoilChemPrecip_TER_col))deallocate(SoilChemPrecip_TER_col)
   if(allocated(SoilChemErosCum_col))deallocate(SoilChemErosCum_col)
+  if(allocated(SolidOMChem_vr))deallocate(SolidOMChem_vr)
+  if(allocated(DOMChem_vr))deallocate(DOMChem_vr)
+  if(allocated(SolidOMChem_Eros_2D))deallocate(SolidOMChem_Eros_2D)
+  if(allocated(SolidOMChem_TER_col))deallocate(SolidOMChem_TER_col)
+  if(allocated(LitrfallChem_vr))deallocate(LitrfallChem_vr)
+  if(allocated(ChemRemov_col))deallocate(ChemRemov_col)
+  if(allocated(ChemRemovCum_col))deallocate(ChemRemovCum_col)
   end subroutine DestructPlantChemData
 end module PlantChemDataType

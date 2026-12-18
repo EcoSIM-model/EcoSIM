@@ -5,6 +5,7 @@ module MicFluxTypeMod
   use EcoSiMParDataMod, only : micpar
   use abortutils, only : destroy
   use TracerIDMod
+  use PlantChemConfigMod, only : NumPlantChems
 implicit none
 
   private
@@ -122,6 +123,7 @@ implicit none
   real(r8), allocatable :: RH1PO4UptkLitrAutor(:)
   real(r8), allocatable :: RH1PO4UptkLitrBandAutor(:) !Underlying band demand [g element d-2 h-1]
   real(r8), allocatable :: RHydlySOCK(:)            !solid organic carbon hydrolysis for each organic matter complex, [gC d-2]
+  real(r8), allocatable :: RChemMineral(:)          !plant chemical released from organic to inorganic form, (chem), [g d-2 h-1]
   real(r8), allocatable :: RNH4UptkSoilAutorPrev(:)   
   real(r8), allocatable :: RNH4UptkBandAutorPrev(:)   
   real(r8), allocatable :: RNO3UptkSoilAutorPrev(:)   
@@ -218,6 +220,7 @@ implicit none
   allocate(this%AttenfH2PO4Autor(NumMicrobAutoTrophCmplx));this%AttenfH2PO4Autor=0._r8
   allocate(this%AttenfH1PO4Autor(NumMicrobAutoTrophCmplx));this%AttenfH1PO4Autor=0._r8
   allocate(this%RHydlySOCK(1:jcplx)); this%RHydlySOCK=0._r8
+  allocate(this%RChemMineral(NumPlantChems)); this%RChemMineral=0._r8
   allocate(this%REcoUptkSoilO2M(NPH));this%REcoUptkSoilO2M = spval
   allocate(this%REcoDOMProd(idom_beg:idom_end,1:jcplx));this%REcoDOMProd=spval
   allocate(this%RO2DmndHetert(NumHetetr1MicCmplx,1:jcplx));this%RO2DmndHetert=spval
@@ -398,6 +401,7 @@ implicit none
   this%tRGOXP                 = 0._r8
   this%tRGOZP                 = 0._r8
   this%RHydlySOCK             = 0._r8
+  this%RChemMineral           = 0._r8
 
   end subroutine ZeroOut
 !------------------------------------------------------------------------------------------
@@ -422,6 +426,7 @@ implicit none
   call destroy(this%RGrowthRespAutor)
   call destroy(this%RGrowthRespHeter)
   call destroy(this%RHydlySOCK)
+  call destroy(this%RChemMineral)
   call destroy(this%REcoDOMProd)
   call destroy(this%RNH3OxidAutor)
   call destroy(this%RNH3OxidAutorBand)

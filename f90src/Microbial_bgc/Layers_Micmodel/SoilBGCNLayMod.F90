@@ -28,6 +28,7 @@ module SoilBGCNLayMod
   use GridDataType
   use MicBGCMod
   use EcoSIMConfig , only : ndbiomcp => NumDeadMicrbCompts  
+  use PlantChemDataType, only : SolidOMChem_vr, DOMChem_vr
   implicit none
 
   private
@@ -146,6 +147,8 @@ module SoilBGCNLayMod
   real(r8) :: OMEXS,ORMXS
   real(r8) :: OQMXS,OQMHXS,OHMXS
   real(r8) :: OSMXS,OSAXS
+  real(r8) :: DOCMix,DOCAll           !fine-litter DOC mixed and all DOC of the source layer, [gC d-2]
+  real(r8) :: ChemMix(size(DOMChem_vr,1)) !plant chemical moved with the mixed organic matter, (chem), [g d-2]
   integer :: K,M,N,NGL,MID,NE,L1
   character(len=*), parameter :: subname='ApplyVerticalMix'
 !     begin_execution
@@ -161,6 +164,22 @@ module SoilBGCNLayMod
 ! upward mixing is yet to be considered, even though FracLitrMix could be negative
 
   IF(FracLitrMix.GT.ZERO)THEN
+    ! Dissolved organic plant chemical moves with the share of the layer's DOC mixed.
+    DOCMix=0._r8
+    DOCAll=0._r8
+    DO K=1,micpar%jcplx
+      DOCAll=DOCAll+AZMAX1(DOM_MicP_vr(idom_doc,K,L1,NY,NX))+AZMAX1(SorbedOM_vr(idom_doc,K,L1,NY,NX))
+      IF(K.LE.micpar%NumOfLitrCmplxs)THEN
+        IF(micpar%is_finelitter(K))DOCMix=DOCMix+FracLitrMix*(AZMAX1(DOM_MicP_vr(idom_doc,K,L1,NY,NX)) &
+          +AZMAX1(SorbedOM_vr(idom_doc,K,L1,NY,NX)))
+      ENDIF
+    ENDDO
+    IF(DOCAll.GT.0._r8)THEN
+      ChemMix=AMIN1(1._r8,DOCMix/DOCAll)*AZMAX1(DOMChem_vr(:,L1,NY,NX))
+      DOMChem_vr(:,L,NY,NX)  = DOMChem_vr(:,L,NY,NX)-ChemMix
+      DOMChem_vr(:,LL,NY,NX) = DOMChem_vr(:,LL,NY,NX)+ChemMix
+    ENDIF
+
     !mix microbial biomass
     D7971: DO K=1,micpar%NumOfLitrCmplxs
       if(.not.micpar%is_finelitter(K))cycle
@@ -218,6 +237,10 @@ module SoilBGCNLayMod
         OSAXS                       = FracLitrMix*AZMAX1(SolidOMAct_vr(M,K,L1,NY,NX))
         SolidOMAct_vr(M,K,L,NY,NX)  = SolidOMAct_vr(M,K,L,NY,NX)-OSAXS
         SolidOMAct_vr(M,K,LL,NY,NX) = SolidOMAct_vr(M,K,LL,NY,NX)+OSAXS
+        ! Plant chemical bound in the solid moves with it.
+        ChemMix                         = FracLitrMix*AZMAX1(SolidOMChem_vr(:,M,K,L1,NY,NX))
+        SolidOMChem_vr(:,M,K,L,NY,NX)  = SolidOMChem_vr(:,M,K,L,NY,NX)-ChemMix
+        SolidOMChem_vr(:,M,K,LL,NY,NX) = SolidOMChem_vr(:,M,K,LL,NY,NX)+ChemMix
       ENDDO D7931
     ENDDO D7901
   ENDIF

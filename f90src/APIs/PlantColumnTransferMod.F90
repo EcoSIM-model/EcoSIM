@@ -43,7 +43,8 @@ module PlantColumnTransferMod
   use SoilBGCDataType
   use PlantMgmtDataType
   use PlantAPICommonData
-  use PlantChemDataType, only: SoilChemDisol_vr, RootChemUptk_vr, RootChemNonst_rpvr, ShootChem_pft, ShootChemXylem_pft
+  use PlantChemDataType, only: SoilChemDisol_vr, RootChemUptk_vr, RootChemNonst_rpvr, ShootChem_pft, ShootChemXylem_pft, &
+                               LitrfallChem_vr, ChemRemov_col
   implicit none
   private
   public :: ReceivePlantColumns
@@ -135,6 +136,12 @@ contains
       ENDDO
     ENDDO
   ENDDO
+
+  ! Plant chemical litterfall and off-site removal of this plant step.
+  LitrfallChem_vr(:,:,:,:,NY,NX)=0._r8
+  LitrfallChem_vr(:,:,1:micpar%NumOfPlantLitrCmplxs,0:JZ,NY,NX)= &
+    plt_rbgc%LitrfallChem_vr(:,:,1:micpar%NumOfPlantLitrCmplxs,0:JZ)
+  ChemRemov_col(:,NY,NX)=plt_rbgc%ChemRemov(:)
 
   ! Hourly uptake is received only for active layers; clear the rest so the
   ! soil side never removes a stale flux.

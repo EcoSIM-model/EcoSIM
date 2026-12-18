@@ -58,7 +58,7 @@ module RestartMod
   use fileUtil
   use PlantChemConfigMod, only: NumPlantChems, PlantChemName
   use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, ShootChem_pft, &
-                                SoilChemErosCum_col
+                                SoilChemErosCum_col, SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col
   use SoilPlantChemMod,   only: InitSoilChemProfile
 implicit none
   private
@@ -5401,9 +5401,51 @@ implicit none
     call restart_root_layer_memory(ncid,flag,'RootChemNonst_rpvr'//trim(suffix),RootChemNonst_rpvr(ic,:,:,:,:,:),'g d-2')
     call restart_pft_memory(ncid,flag,'ShootChem_pft'//trim(suffix),ShootChem_pft(ic,:,:,:),'g d-2')
     call restart_column_memory(ncid,flag,'SoilChemErosCum_col'//trim(suffix),SoilChemErosCum_col(ic,:,:),'g d-2')
+    ! Organic pools; a checkpoint without them held no organic plant chemical.
+    call restart_som_chem(ncid,flag,'SolidOMChem_vr'//trim(suffix),SolidOMChem_vr(ic,:,:,:,:,:))
+    complete=.true.
+    call restart_soil_profile_cache(ncid,flag,'DOMChem_vr'//trim(suffix),DOMChem_vr(ic,:,:,:), &
+      'plant chemical in dissolved and sorbed organic matter','g d-2',complete)
+    if(flag=='read' .and. .not.complete)DOMChem_vr(ic,:,:,:)=0._r8
+    call restart_column_memory(ncid,flag,'ChemRemovCum_col'//trim(suffix),ChemRemovCum_col(ic,:,:),'g d-2')
   ENDDO
   call PrintInfo('end '//subname)
   end subroutine restartnc_plant_chem
+!------------------------------------------------------------------------------------------
+  subroutine restart_som_chem(ncid,flag,name,values)
+  ! Description:
+  ! Read or write one plant chemical held in solid organic matter, by kinetic
+  ! component, organic complex and layer. A missing variable on read sets the
+  ! pool to zero.
+  implicit none
+  type(file_desc_t), intent(inout) :: ncid      !restart file handle, [-]
+  character(len=*), intent(in) :: flag          !'read' or 'write', [-]
+  character(len=*), intent(in) :: name          !restart variable name, [-]
+  real(r8), intent(inout) :: values(:,:,:,:,:)  !solid organic chemical, (component,complex,0:JZ,row,column), [g d-2]
+  character(len=*), parameter :: subname='restart_som_chem'
+  real(r8), target :: buffer(bounds%begc:bounds%endc,size(values,1),size(values,2),size(values,3))
+  real(r8), pointer :: data(:,:,:,:)
+  type(var_desc_t) :: vardesc
+  integer :: varid
+  logical :: present_value
+
+  call PrintInfo('beg '//subname)
+  associate(NHW => bounds%NHW, NHE => bounds%NHE, NVN => bounds%NVN, NVS => bounds%NVS)
+  present_value=.true.
+  if(flag=='read')call ncd_inqvid(ncid,name,varid,vardesc,readvar=present_value)
+  if(present_value)then
+    if(flag=='write')call cpcol(flag,NHW,NHE,NVN,NVS,values,buffer)
+    data=>buffer
+    call restartvar(ncid,flag,varname=name,dim1name='column',dim2name='nkinecmp', &
+      dim3name='nomcomplx',dim4name='levsoi1',long_name='plant chemical in solid organic matter', &
+      units='g d-2',interpinic_flag='skip',data=data,missing_value=spval,fill_value=spval)
+    if(flag=='read')call cpcol(flag,NHW,NHE,NVN,NVS,values,buffer)
+  else
+    values=0._r8
+  endif
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine restart_som_chem
 !------------------------------------------------------------------------------------------
   subroutine restartnc_soil_hydraulic_scheme(ncid,flag)
   ! Description:

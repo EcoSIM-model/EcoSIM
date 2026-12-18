@@ -31,7 +31,7 @@ module SoilLayerDynMod
   use SurfLitterDataType
   use EcosimConst
   use PlantChemConfigMod, only: NumPlantChems
-  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr
+  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, SolidOMChem_vr, DOMChem_vr
 implicit none
 
 
@@ -1266,6 +1266,9 @@ implicit none
         ENDDO
       ENDDO
     ENDDO
+    ! Plant chemical in organic matter moves with it.
+    SolidOMChem_vr(:,:,:,L1,NY,NX) = SolidOMChem_vr(:,:,:,L1,NY,NX)+FX*SolidOMChem_vr(:,:,:,L0,NY,NX)
+    DOMChem_vr(:,L1,NY,NX)         = DOMChem_vr(:,L1,NY,NX)+FX*DOMChem_vr(:,L0,NY,NX)
   ENDIF
 
   DO ids=ids_beg,ids_end
@@ -1462,6 +1465,8 @@ implicit none
         ENDDO
       ENDDO
     ENDDO
+    SolidOMChem_vr(:,:,:,L0,NY,NX) = FY*SolidOMChem_vr(:,:,:,L0,NY,NX)
+    DOMChem_vr(:,L0,NY,NX)         = FY*DOMChem_vr(:,L0,NY,NX)
   ENDIF
 
   call PrintInfo('end '//subname)
@@ -1564,6 +1569,8 @@ implicit none
         ENDDO
       ENDDO
     ENDDO
+    ! Plant chemical in organic matter moves with it.
+    call MoveOMChem(L0,L1,NY,NX,FXO)
 !
 !     ROOTS (why return?) 05/21/2022, jyt
 !
@@ -1874,6 +1881,32 @@ implicit none
   ENDIF
   end subroutine MoveFertSalt
 
+!------------------------------------------------------------------------------------------
+
+  subroutine MoveOMChem(L0,L1,NY,NX,FXO)
+  ! Description:
+  ! Move the fraction FXO of the plant chemical held in solid and dissolved
+  ! organic matter from layer L0 to layer L1, as MoveSOM does for the
+  ! organic pools themselves.
+  implicit none
+  integer, intent(in)  :: L0      !source layer, [-]
+  integer, intent(in)  :: L1      !receiving layer, [-]
+  integer, intent(in)  :: NY,NX   !grid row and column indices, [-]
+  real(r8), intent(in) :: FXO     !fraction of source-layer organic matter transferred, [-]
+
+  character(len=*), parameter :: subname='MoveOMChem'
+  real(r8) :: ChemMoved(size(SolidOMChem_vr,1),size(SolidOMChem_vr,2),size(SolidOMChem_vr,3)) !solid organic chemical moved, (chem,component,complex), [g d-2]
+  real(r8) :: DOMChemMoved(size(DOMChem_vr,1))   !dissolved organic chemical moved, (chem), [g d-2]
+
+  call PrintInfo('beg '//subname)
+  ChemMoved                      = FXO*SolidOMChem_vr(:,:,:,L0,NY,NX)
+  SolidOMChem_vr(:,:,:,L1,NY,NX) = SolidOMChem_vr(:,:,:,L1,NY,NX)+ChemMoved
+  SolidOMChem_vr(:,:,:,L0,NY,NX) = SolidOMChem_vr(:,:,:,L0,NY,NX)-ChemMoved
+  DOMChemMoved                   = FXO*DOMChem_vr(:,L0,NY,NX)
+  DOMChem_vr(:,L1,NY,NX)         = DOMChem_vr(:,L1,NY,NX)+DOMChemMoved
+  DOMChem_vr(:,L0,NY,NX)         = DOMChem_vr(:,L0,NY,NX)-DOMChemMoved
+  call PrintInfo('end '//subname)
+  end subroutine MoveOMChem
 !------------------------------------------------------------------------------------------
 
   subroutine MoveSoilPlantChem(L,L0,L1,NY,NX,FX,FWO)
