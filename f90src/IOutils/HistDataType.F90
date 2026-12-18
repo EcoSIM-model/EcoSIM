@@ -684,6 +684,7 @@ module HistDataType
   real(r8),pointer   :: h2D_RootChem_col(:,:)        !root nonstructural plant chemical, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_ShootChem_col(:,:)       !shoot plant chemical, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_RootChemUptk_col(:,:)    !root uptake of plant chemical, (column,chem), [g m-2 h-1]
+  real(r8),pointer   :: h2D_SoilChemErosCum_col(:,:) !cumulative net plant chemical gained by erosion (<0 loss), (column,chem), [g m-2]
   contains
     procedure, public :: Init  => init_hist_data
     procedure, public :: hist_update

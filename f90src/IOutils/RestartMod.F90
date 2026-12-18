@@ -57,7 +57,8 @@ module RestartMod
   use GridDataType
   use fileUtil
   use PlantChemConfigMod, only: NumPlantChems, PlantChemName
-  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, ShootChem_pft
+  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, ShootChem_pft, &
+                                SoilChemErosCum_col
   use SoilPlantChemMod,   only: InitSoilChemProfile
 implicit none
   private
@@ -5399,6 +5400,7 @@ implicit none
     endif
     call restart_root_layer_memory(ncid,flag,'RootChemNonst_rpvr'//trim(suffix),RootChemNonst_rpvr(ic,:,:,:,:,:),'g d-2')
     call restart_pft_memory(ncid,flag,'ShootChem_pft'//trim(suffix),ShootChem_pft(ic,:,:,:),'g d-2')
+    call restart_column_memory(ncid,flag,'SoilChemErosCum_col'//trim(suffix),SoilChemErosCum_col(ic,:,:),'g d-2')
   ENDDO
   call PrintInfo('end '//subname)
   end subroutine restartnc_plant_chem

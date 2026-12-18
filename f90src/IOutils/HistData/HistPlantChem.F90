@@ -2,7 +2,7 @@ submodule (HistDataType) HistPlantChem
   ! Description:
   ! History output of plant chemicals other than C, N and P: per chemical,
   ! grid-cell totals of the soil dissolved and precipitated pools, root and
-  ! shoot pools, and the root uptake rate. Fields are named after each
+  ! shoot pools, the root uptake rate, and the cumulative net gain by erosion. Fields are named after each
   ! chemical and exist only when plant chemicals are simulated.
   use data_const_mod,     only: spval => DAT_CONST_SPVAL
   use GridConsts,         only: JZ, JP
@@ -11,7 +11,7 @@ submodule (HistDataType) HistPlantChem
   use HistFileMod,        only: hist_addfld1d
   use PlantChemConfigMod, only: NumPlantChems, PlantChemName
   use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemUptk_vr, &
-                                RootChemNonst_rpvr, ShootChem_pft
+                                RootChemNonst_rpvr, ShootChem_pft, SoilChemErosCum_col
   implicit none
 contains
 
@@ -30,6 +30,7 @@ contains
     allocate(this%h2D_RootChem_col(beg_col:end_col,NumPlantChems));       this%h2D_RootChem_col=spval
     allocate(this%h2D_ShootChem_col(beg_col:end_col,NumPlantChems));      this%h2D_ShootChem_col=spval
     allocate(this%h2D_RootChemUptk_col(beg_col:end_col,NumPlantChems));   this%h2D_RootChemUptk_col=spval
+    allocate(this%h2D_SoilChemErosCum_col(beg_col:end_col,NumPlantChems)); this%h2D_SoilChemErosCum_col=spval
 
     DO ic=1,NumPlantChems
       cname=PlantChemName(ic)
@@ -53,6 +54,10 @@ contains
       data1d_ptr => this%h2D_RootChemUptk_col(beg_col:end_col,ic)
       call hist_addfld1d(fname='RootChemUptk_'//trim(cname)//'_col',units='g m-2 h-1',avgflag='A', &
         long_name='root uptake of '//trim(cname),ptr_col=data1d_ptr)
+
+      data1d_ptr => this%h2D_SoilChemErosCum_col(beg_col:end_col,ic)
+      call hist_addfld1d(fname='SoilChemErosCum_'//trim(cname)//'_col',units='g m-2',avgflag='I', &
+        long_name='cumulative net '//trim(cname)//' gained by erosion (<0 loss)',ptr_col=data1d_ptr)
     ENDDO
     call PrintInfo('end '//subname)
   end procedure register_hist_plant_chem
@@ -72,6 +77,7 @@ contains
       this%h2D_RootChem_col(ncol,ic)       = sum(RootChemNonst_rpvr(ic,:,1:JZ,1:JP,NY,NX))/area
       this%h2D_ShootChem_col(ncol,ic)      = sum(ShootChem_pft(ic,1:JP,NY,NX))/area
       this%h2D_RootChemUptk_col(ncol,ic)   = sum(RootChemUptk_vr(ic,1:JZ,NY,NX))/area
+      this%h2D_SoilChemErosCum_col(ncol,ic)= SoilChemErosCum_col(ic,NY,NX)/area
     ENDDO
     call PrintInfo('end '//subname)
   end procedure update_hist_plant_chem
