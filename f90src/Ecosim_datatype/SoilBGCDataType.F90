@@ -117,7 +117,6 @@ implicit none
   real(r8),target,allocatable ::  HeatFlow2Soil_3D(:,:,:,:)          !convective heat flux micropore, [MJ d-2 h-1]
   real(r8),target,allocatable ::  Gas_Prod_TP_cumRes_col(:,:,:)      !Cumulative difference in gas belowground production and surface flux, [g d-2]
   real(r8),target,allocatable ::  trcs_TransptMicP_3D(:,:,:,:,:)     !tracer solute transport in micropore, [g d-2 h-1]
-  real(r8),target,allocatable ::  DOM_MicpTransp_3D(:,:,:,:,:,:)     !DOC flux micropore, [g d-2 h-1]
   real(r8),target,allocatable ::  Gas_WetDeposit_flx_col(:,:,:)       !wet gas deposition due to irrigation and rainfall, [g d-2 h-1]
   real(r8),target,allocatable ::  Soil_Gas_pressure_vr(:,:,:)         !soil gas pressure, [Pa]
   real(r8),target,allocatable ::  Soil_Gas_Frac_vr(:,:,:,:)              !volumetric concentation of gases, [ppmv]
@@ -286,7 +285,6 @@ implicit none
   allocate(HeatFlow2Soil_3D(3,JD,JV,JH));   HeatFlow2Soil_3D=0._r8
 
   allocate(trcs_TransptMicP_3D(ids_beg:ids_end,3,0:1,JV,JH));trcs_TransptMicP_3D=0._r8
-  allocate(DOM_MicpTransp_3D(idom_beg:idom_end,1:jcplx,3,0:1,JV,JH));DOM_MicpTransp_3D=0._r8
   allocate(CPO4S_vr(JZ,JY,JX));CPO4S_vr(JZ,JY,JX)=0._r8
   allocate(ROQC4HeterMicActCmpK_vr(jcplx,0:JZ,JY,JX)); ROQC4HeterMicActCmpK_vr=0._r8
   allocate(RHydrolysisScalCmpK_vr(jcplx,0:JZ,JY,JX));RHydrolysisScalCmpK_vr=0._r8
@@ -422,7 +420,6 @@ implicit none
   call destroy(WaterFlowSoiMicP_3D)
   call destroy(WaterFlowSoiMacP_3D)
   call destroy(HeatFlow2Soil_3D)
-  call destroy(DOM_MicpTransp_3D)
   call destroy(trcs_RMicbUptake_vr)
   call destroy(trcs_RMicbUptake_col)
   end subroutine DestructSoilBGCData

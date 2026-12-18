@@ -24,7 +24,6 @@ module RedistMod
   use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_TER_col, SoilChemErosCum_col, &
     SolidOMChem_vr, SolidOMChem_TER_col
   use ErosionBalMod
-!  use RunoffBalMod
   use RedistDataMod
   use SoilLayerDynMod
   use SOMDataType
@@ -120,10 +119,6 @@ module RedistMod
       call AddFlux2SurfaceResidue(I,J,NY,NX)
 !
       call SinkSediments(NY,NX)
-!
-!     RUNOFF AND SUBSURFACE BOUNDARY FLUXES, will be removed in the future as they are now integrated
-!     into the transport code
-!      call XGridBoundSolutesRunoff(I,J,NY,NX,NHW,NHE,NVN,NVS)
 !
 !     CHANGE EXTERNAL WATER TABLE DEPTH THROUGH DISTURBANCE
 !
