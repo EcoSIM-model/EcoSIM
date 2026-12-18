@@ -591,9 +591,10 @@ implicit none
   DO idom=idom_beg,idom_end
     REcoDOMProd_vr(idom,1:KL,L,NY,NX)=micflx%REcoDOMProd(idom,1:KL)    
   ENDDO
-  RDOMMicProd_vr(idom_beg:idom_end,1:KL,L,NY,NX)=REcoDOMProd_vr(idom_beg:idom_end,1:KL,L,NY,NX)
-  RCH4MetaDmndAutor_vr(1:NumMicrobAutoTrophCmplx,L,NY,NX)         = micflx%RCH4MetaDmndAutor(1:NumMicrobAutoTrophCmplx)
-  RO2MetaDmndAutor_vr(1:NumMicrobAutoTrophCmplx,L,NY,NX)          = micflx%RO2MetaDmndAutor(1:NumMicrobAutoTrophCmplx)
+
+  RDOMMicProd_vr(idom_beg:idom_end,1:KL,L,NY,NX)               = REcoDOMProd_vr(idom_beg:idom_end,1:KL,L,NY,NX)
+  RCH4MetaDmndAutor_vr(1:NumMicrobAutoTrophCmplx,L,NY,NX)      = micflx%RCH4MetaDmndAutor(1:NumMicrobAutoTrophCmplx)
+  RO2MetaDmndAutor_vr(1:NumMicrobAutoTrophCmplx,L,NY,NX)       = micflx%RO2MetaDmndAutor(1:NumMicrobAutoTrophCmplx)
   RNH3OxidAutor_vr(1:NumMicrobAutoTrophCmplx,L,NY,NX)          = micflx%RNH3OxidAutor(1:NumMicrobAutoTrophCmplx)
   RNH3OxidAutorBand_vr(1:NumMicrobAutoTrophCmplx,L,NY,NX)      = micflx%RNH3OxidAutorBand(1:NumMicrobAutoTrophCmplx)
   RNO2XupAutor_vr(1:NumMicrobAutoTrophCmplx,L,NY,NX)           = micflx%RNO2XupAutor(1:NumMicrobAutoTrophCmplx)
@@ -664,10 +665,10 @@ implicit none
   call nmicdiag%Summary(micpar%mid_HeterAerobBacter,AeroBact_PrimeS_lim_vr(L,NY,NX))
   call nmicdiag%Summary(micpar%mid_Aerob_Fungi,AeroFung_PrimeS_lim_vr(L,NY,NX))
 
-  TSens4MicbGrwoth_vr(L,NY,NX)                   = micstt%TSens4MicbGrwoth
-  VWatMicrobAct_vr(L,NY,NX)                      = micstt%VWatMicrobAct
-  TMicHeterActivity_vr(L,NY,NX)                  = micstt%TMicHeterActivity
-  ZNFNI_vr(L,NY,NX)                              = micstt%ZNFNI
+  TSens4MicbGrwoth_vr(L,NY,NX)  = micstt%TSens4MicbGrwoth
+  VWatMicrobAct_vr(L,NY,NX)     = micstt%VWatMicrobAct
+  TMicHeterActivity_vr(L,NY,NX) = micstt%TMicHeterActivity
+  ZNFNI_vr(L,NY,NX)             = micstt%ZNFNI
 
   do K=1,KL
     FracBulkSOMC_vr(K,L,NY,NX)    = micstt%FracBulkSOMC(K)
@@ -678,6 +679,7 @@ implicit none
       SorbedOM_vr(idom,K,L,NY,NX)      = AZERO1(micstt%SorbedOM(idom,K),1.e-11_r8)
     enddo
   enddo
+
   OMBioResdu_vr(1:NumPlantChemElms,1:ndbiomcp,1:KL,L,NY,NX)           = micstt%OMBioResdu(1:NumPlantChemElms,1:ndbiomcp,1:KL)
   mBiomeHeter_vr(1:NumPlantChemElms,1:NumLiveHeterBioms,1:KL,L,NY,NX) = micstt%mBiomeHeter(1:NumPlantChemElms,1:NumLiveHeterBioms,1:KL)
   mBiomeAutor_vr(1:NumPlantChemElms,1:NumLiveAutoBioms,L,NY,NX)       = micstt%mBiomeAutor(1:NumPlantChemElms,1:NumLiveAutoBioms)
