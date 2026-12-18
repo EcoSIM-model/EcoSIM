@@ -4751,6 +4751,8 @@ implicit none
     Root1stLenPP_rpvr              => plt_morph%Root1stLenPP_rpvr                ,& !inoput :mean primary root axis length in soil layer, [m d-2]
     Root2ndLen_rpvr                => plt_morph%Root2ndLen_rpvr                  ,& !inoput :population secondary root length, [m d-2]
     Root2ndXNum_rpvr               => plt_morph%Root2ndXNum_rpvr                 ,& !inoput :root layer number secondary axes, [d-2]
+    RootStrutUpXfer_rpvr           => plt_bgcr%RootStrutUpXfer_rpvr              ,& !inoput :root structural element moved to the layer above this hour, (element,root type,source layer,PFT), [g d-2 h-1]
+    RootNonstUpXfer_rpvr           => plt_bgcr%RootNonstUpXfer_rpvr              ,& !inoput :root nonstructural element moved to the layer above this hour, (element,root type,source layer,PFT), [g d-2 h-1]
     NRoot1stTipLay_raxes           => plt_morph%NRoot1stTipLay_raxes              & !output :maximum soil layer number for root axes, [-]
   )
   !     TRANSFER PRIMARY ROOT C,N,P TO NEXT SOIL LAYER ABOVE THE
@@ -4787,6 +4789,8 @@ implicit none
     FracRootSinkL=MAX(0._r8,MIN(1._r8,FracRootSinkL))
 
     DO NE=1,NumPlantChemElms
+      RootStrutUpXfer_rpvr(NE,ipltroot,LL,NZ)  = RootStrutUpXfer_rpvr(NE,ipltroot,LL,NZ)+Root1stActStructElms_rpvr(NE,LL,NR,NZ) &
+        +RootMediumStructElms_rpvr(NE,LL,NR,NZ)
       Root1stActStructElms_rpvr(NE,LL-1,NR,NZ) = Root1stActStructElms_rpvr(NE,LL-1,NR,NZ)+Root1stActStructElms_rpvr(NE,LL,NR,NZ)
       RootMyco1stStrutElms_rpvr(NE,LL-1,NR,NZ) = Root1stActStructElms_rpvr(NE,LL-1,NR,NZ) &
         +Root1stLigStructElms_rpvr(NE,LL-1,NR,NZ)
@@ -4813,6 +4817,7 @@ implicit none
     D5110: DO NN=1,Myco_pft(NZ)
       
       DO NE=1,NumPlantChemElms
+        RootStrutUpXfer_rpvr(NE,NN,LL,NZ)=RootStrutUpXfer_rpvr(NE,NN,LL,NZ)+RootMyco2ndStrutElms_rpvr(NE,NN,LL,NR,NZ)
         RootMyco2ndStrutElms_rpvr(NE,NN,LL-1,NR,NZ)=RootMyco2ndStrutElms_rpvr(NE,NN,LL-1,NR,NZ)+RootMyco2ndStrutElms_rpvr(NE,NN,LL,NR,NZ)
 
         RootMyco2ndStrutElms_rpvr(NE,NN,LL,NR,NZ) = 0._r8
@@ -4821,6 +4826,7 @@ implicit none
 
         RootMycoNonstElms_rpvr(NE,NN,LL,NZ)   = RootMycoNonstElms_rpvr(NE,NN,LL,NZ)-XFRE
         RootMycoNonstElms_rpvr(NE,NN,LL-1,NZ) = RootMycoNonstElms_rpvr(NE,NN,LL-1,NZ)+XFRE
+        RootNonstUpXfer_rpvr(NE,NN,LL,NZ)     = RootNonstUpXfer_rpvr(NE,NN,LL,NZ)+XFRE
       ENDDO
 
       ! Move geometry with the surviving biomass for roots and mycorrhizae.
@@ -4875,11 +4881,13 @@ implicit none
         XFRE = AMAX1(AMIN1(RootNodulStrutElms_rpvr(NE,LL,NZ),XFRE),-RootNodulStrutElms_rpvr(NE,LL-1,NZ))*scalp
         RootNodulStrutElms_rpvr(NE,LL,NZ) = RootNodulStrutElms_rpvr(NE,LL,NZ)-XFRE
         RootNodulStrutElms_rpvr(NE,LL-1,NZ) = RootNodulStrutElms_rpvr(NE,LL-1,NZ)+XFRE
+        RootStrutUpXfer_rpvr(NE,ipltroot,LL,NZ) = RootStrutUpXfer_rpvr(NE,ipltroot,LL,NZ)+XFRE
 
         XFRE = FracRootSinkL*RootNodulNonstElms_rpvr(NE,LL,NZ)
         XFRE = AMAX1(AMIN1(RootNodulNonstElms_rpvr(NE,LL,NZ),XFRE),-RootNodulNonstElms_rpvr(NE,LL-1,NZ))*scalp
         RootNodulNonstElms_rpvr(NE,LL,NZ)   = RootNodulNonstElms_rpvr(NE,LL,NZ)-XFRE
         RootNodulNonstElms_rpvr(NE,LL-1,NZ) = RootNodulNonstElms_rpvr(NE,LL-1,NZ)+XFRE
+        RootNonstUpXfer_rpvr(NE,ipltroot,LL,NZ) = RootNonstUpXfer_rpvr(NE,ipltroot,LL,NZ)+XFRE
       ENDDO
     ENDIF
     RootAge_rpvr(LL-1,NR,NZ)    = 0._r8

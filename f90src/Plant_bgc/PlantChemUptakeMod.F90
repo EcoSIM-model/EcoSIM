@@ -15,7 +15,8 @@ module PlantChemUptakeMod
   ! the leaves, phloem carries the N-like and mobile groups with the shoot-root
   ! nonstructural exchange and with the exchange between seasonal storage
   ! (part of the shoot nonstructural pool) and root nonstructural pools,
-  ! and with the root to stalk reserve transfer of annual plants, root and mycorrhizal nonstructural pools in each
+  ! and with the root to stalk reserve transfer of annual plants, root
+  ! chemical moves up a layer with root tissue withdrawn from a layer, root and mycorrhizal nonstructural pools in each
   ! layer exchange chemical down their concentration difference, and tissue
   ! losing C loses chemical to litter,
   ! off-site removal or standing dead, or back to the nonstructural pool,
@@ -131,7 +132,8 @@ contains
   ! classes, shoot nonstructural pool, and root structural and nonstructural
   ! pools by root type and layer, together with the shoot-root nonstructural
   ! exchange accumulated so far this hour, and reset the seasonal storage to
-  ! root and root to stalk reserve transfers that plant growth accumulates. PlantChemTissueDynamics
+  ! root, root to stalk reserve and root withdrawal transfers that plant growth
+  ! accumulates. PlantChemTissueDynamics
   ! compares them with the masses after growth to move plant chemical among
   ! tissues.
   implicit none
@@ -145,6 +147,8 @@ contains
     RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr          , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
     RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr       , & !output :seasonal storage to root nonstructural element transfer (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
     RootStalkRsrvXfer_pvr     => plt_bgcr%RootStalkRsrvXfer_pvr      , & !output :root to stalk reserve nonstructural element transfer, (element,layer,PFT), [g d-2 h-1]
+    RootStrutUpXfer_rpvr      => plt_bgcr%RootStrutUpXfer_rpvr       , & !output :root structural element moved to the layer above, (element,root type,source layer,PFT), [g d-2 h-1]
+    RootNonstUpXfer_rpvr      => plt_bgcr%RootNonstUpXfer_rpvr       , & !output :root nonstructural element moved to the layer above, (element,root type,source layer,PFT), [g d-2 h-1]
     ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft       , & !output :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
     ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr  , & !output :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
     ChemRootNonstCarrBeg_rpvr => plt_rbgc%ChemRootNonstCarrBeg_rpvr  , & !output :root nonstructural element mass before growth, (element,root type,layer,PFT), [g d-2]
@@ -156,6 +160,8 @@ contains
     ChemRootShootExchBeg_pvr(:,:,NZ)=RootShootExch_pvr(:,:,NZ)
     RootSeaStorExch_rpvr(:,:,:,NZ)=0._r8
     RootStalkRsrvXfer_pvr(:,:,NZ)=0._r8
+    RootStrutUpXfer_rpvr(:,:,:,NZ)=0._r8
+    RootNonstUpXfer_rpvr(:,:,:,NZ)=0._r8
   ENDDO
   end associate
   call PrintInfo('end '//subname)
@@ -256,6 +262,10 @@ contains
   ! hour's net change in tissue element mass, after plant growth and
   ! disturbance. Each tissue is compared with its mass before growth.
   ! Carrier element: N for the N-like group, C otherwise.
+  ! Root withdrawal: root tissue the plant moves to the layer above carries
+  ! the same fraction of its chemical, working up from the deepest layer, and
+  ! the masses before growth are shifted with it, so the move is neither a
+  ! loss in one layer nor growth in the other.
   ! Phloem: the N-like and mobile groups move with the shoot-root
   ! nonstructural exchange of their carrier, and with the exchange between
   ! seasonal storage and each root and mycorrhizal nonstructural pool, at the
@@ -298,7 +308,7 @@ contains
   integer, intent(in) :: NP   !number of plant species in the column, [-]
 
   character(len=*), parameter :: subname='PlantChemTissueDynamics'
-  integer  :: ic,io,L,N,NZ,NL,NLit,Ec
+  integer  :: ic,io,L,N,NE,NZ,NL,NLit,Ec
   real(r8) :: aS(NumPlantChemElms,ishootns)       !shoot element mass after the step, (element,organ class+1), [g d-2]
   real(r8) :: bS(NumPlantChemElms,ishootns)       !shoot element mass before growth, (element,organ class+1), [g d-2]
   real(r8) :: aRS(NumPlantChemElms,size(plt_rbgc%RootChemStrut_rpvr,2),size(plt_rbgc%RootChemStrut_rpvr,3)) !root structural element mass after the step, (element,root type,layer), [g d-2]
@@ -331,6 +341,9 @@ contains
   real(r8) :: Gain                   !carrier gain of a growing tissue, [g d-2]
   real(r8) :: Up                     !root-to-shoot phloem and root-to-storage carrier flux, [g d-2 h-1]
   real(r8) :: Rsv                    !root to stalk reserve carrier flux, [g d-2 h-1]
+  real(r8) :: Xmov                   !root chemical moved to the layer above, [g d-2 h-1]
+  real(r8) :: FracUpS(NumPlantChemElms,size(plt_rbgc%RootChemStrut_rpvr,2),size(plt_rbgc%RootChemStrut_rpvr,3)) !fraction of root structural element moved to the layer above, (element,root type,source layer), [-]
+  real(r8) :: FracUpN(NumPlantChemElms,size(plt_rbgc%RootChemStrut_rpvr,2),size(plt_rbgc%RootChemStrut_rpvr,3)) !fraction of root nonstructural element moved to the layer above, (element,root type,source layer), [-]
   real(r8) :: Den                    !source carrier after the step plus its sinks, or before the step if larger, [g d-2]
   real(r8) :: KeepFrac               !share of a nonstructural source that stays in it after the step, [-]
   real(r8) :: Xsrc                   !chemical in a nonstructural source pool, [g d-2]
@@ -355,10 +368,12 @@ contains
     ShootChemXylem_pft        => plt_rbgc%ShootChemXylem_pft          , & !input  :root-to-shoot xylem transport this hour, (chem,PFT), [g d-2 h-1]
     RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr        , & !input  :seasonal storage to root nonstructural element transfer this hour (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
     RootStalkRsrvXfer_pvr     => plt_bgcr%RootStalkRsrvXfer_pvr       , & !input  :root to stalk reserve nonstructural element transfer this hour, (element,layer,PFT), [g d-2 h-1]
+    RootStrutUpXfer_rpvr      => plt_bgcr%RootStrutUpXfer_rpvr        , & !input  :root structural element moved to the layer above this hour, (element,root type,source layer,PFT), [g d-2 h-1]
+    RootNonstUpXfer_rpvr      => plt_bgcr%RootNonstUpXfer_rpvr        , & !input  :root nonstructural element moved to the layer above this hour, (element,root type,source layer,PFT), [g d-2 h-1]
     iHarvstType_pft           => plt_distb%iHarvstType_pft            , & !input  :type of harvest, (PFT), [-]
     ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft        , & !input  :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
-    ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr   , & !input  :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
-    ChemRootNonstCarrBeg_rpvr => plt_rbgc%ChemRootNonstCarrBeg_rpvr   , & !input  :root nonstructural element mass before growth, (element,root type,layer,PFT), [g d-2]
+    ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr   , & !inoput :root structural element mass before growth, shifted here with root withdrawal, (element,root type,layer,PFT), [g d-2]
+    ChemRootNonstCarrBeg_rpvr => plt_rbgc%ChemRootNonstCarrBeg_rpvr   , & !inoput :root nonstructural element mass before growth, shifted here with root withdrawal, (element,root type,layer,PFT), [g d-2]
     ChemRootShootExchBeg_pvr  => plt_rbgc%ChemRootShootExchBeg_pvr    , & !input  :shoot-to-root exchange accumulated before growth, (element,layer,PFT), [g d-2 h-1]
     ShootChem_pft             => plt_biom%ShootChem_pft               , & !inoput :shoot nonstructural chemical, (chem,PFT), [g d-2]
     ShootChemOrg_pft          => plt_biom%ShootChemOrg_pft            , & !inoput :shoot organ chemical, (chem,organ class,PFT), [g d-2]
@@ -380,6 +395,30 @@ contains
     Exch=0._r8
     DO L=NU,NK
       Exch(:,L)=RootShootExch_pvr(:,L,NZ)-ChemRootShootExchBeg_pvr(:,L,NZ)
+    ENDDO
+
+    ! Root withdrawal: from the deepest layer up, the fraction of each layer's root
+    ! element (including what arrived from below) moved to the layer above, and the
+    ! masses before growth shifted with it.
+    FracUpS=0._r8
+    FracUpN=0._r8
+    DO N=1,Myco_pft(NZ)
+      DO L=NK,NU+1,-1
+        DO NE=1,NumPlantChemElms
+          IF(RootStrutUpXfer_rpvr(NE,N,L,NZ).GT.0._r8)THEN
+            IF(ChemRootStrutCarrBeg_rpvr(NE,N,L,NZ).GT.0._r8)FracUpS(NE,N,L)= &
+              min(1._r8,RootStrutUpXfer_rpvr(NE,N,L,NZ)/ChemRootStrutCarrBeg_rpvr(NE,N,L,NZ))
+            ChemRootStrutCarrBeg_rpvr(NE,N,L,NZ)  =ChemRootStrutCarrBeg_rpvr(NE,N,L,NZ)-RootStrutUpXfer_rpvr(NE,N,L,NZ)
+            ChemRootStrutCarrBeg_rpvr(NE,N,L-1,NZ)=ChemRootStrutCarrBeg_rpvr(NE,N,L-1,NZ)+RootStrutUpXfer_rpvr(NE,N,L,NZ)
+          ENDIF
+          IF(RootNonstUpXfer_rpvr(NE,N,L,NZ).GT.0._r8)THEN
+            IF(ChemRootNonstCarrBeg_rpvr(NE,N,L,NZ).GT.0._r8)FracUpN(NE,N,L)= &
+              min(1._r8,RootNonstUpXfer_rpvr(NE,N,L,NZ)/ChemRootNonstCarrBeg_rpvr(NE,N,L,NZ))
+            ChemRootNonstCarrBeg_rpvr(NE,N,L,NZ)  =ChemRootNonstCarrBeg_rpvr(NE,N,L,NZ)-RootNonstUpXfer_rpvr(NE,N,L,NZ)
+            ChemRootNonstCarrBeg_rpvr(NE,N,L-1,NZ)=ChemRootNonstCarrBeg_rpvr(NE,N,L-1,NZ)+RootNonstUpXfer_rpvr(NE,N,L,NZ)
+          ENDIF
+        ENDDO
+      ENDDO
     ENDDO
 
     ! C leaving the plant: litterfall by layer and off-site removal.
@@ -450,6 +489,18 @@ contains
     DO ic=1,NumPlantChems
       Ec=ielmc
       IF(PlantChemGroup(ic)==ichem_nlike)Ec=ielmn
+
+      ! Root chemical moves up with withdrawn root tissue, from the deepest layer up.
+      DO N=1,Myco_pft(NZ)
+        DO L=NK,NU+1,-1
+          Xmov=FracUpS(Ec,N,L)*RootChemStrut_rpvr(ic,N,L,NZ)
+          RootChemStrut_rpvr(ic,N,L,NZ)  =RootChemStrut_rpvr(ic,N,L,NZ)-Xmov
+          RootChemStrut_rpvr(ic,N,L-1,NZ)=RootChemStrut_rpvr(ic,N,L-1,NZ)+Xmov
+          Xmov=FracUpN(Ec,N,L)*RootChemNonst_rpvr(ic,N,L,NZ)
+          RootChemNonst_rpvr(ic,N,L,NZ)  =RootChemNonst_rpvr(ic,N,L,NZ)-Xmov
+          RootChemNonst_rpvr(ic,N,L-1,NZ)=RootChemNonst_rpvr(ic,N,L-1,NZ)+Xmov
+        ENDDO
+      ENDDO
 
       ! Root nonstructural pools feed root structural growth and phloem to the shoot.
       DO L=NU,NK
