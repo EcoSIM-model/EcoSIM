@@ -247,6 +247,7 @@ type, public :: Cumlate_Flux_Diag_type
     real(r8),allocatable :: RHydlysSorptOM(:,:)
     real(r8),allocatable :: RDOMSorp(:,:)                !rate of DOM adsorption
     real(r8),allocatable :: TDOMUptkHeter(:,:)
+    real(r8),allocatable :: RDOCUptkRemoved(:)          !DOC removed from micropore DOM by heterotrophic uptake this step, including carried-over deficits, (complex), [gC d-2 h-1]
     real(r8),allocatable :: XferRespHeterK(:)
     real(r8),allocatable :: XferDOMK(:,:)
   contains
@@ -860,6 +861,7 @@ type, public :: Cumlate_Flux_Diag_type
   allocate(this%RHydlysSorptOM(idom_beg:idom_end,1:ncplx))
   allocate(this%RDOMSorp(idom_beg:idom_end,1:ncplx))
   allocate(this%TDOMUptkHeter(idom_beg:idom_end,1:ncplx))
+  allocate(this%RDOCUptkRemoved(1:ncplx))
   allocate(this%XferRespHeterK(1:ncplx))
   allocate(this%XferDOMK(idom_beg:idom_end,1:ncplx))
 
@@ -879,6 +881,7 @@ type, public :: Cumlate_Flux_Diag_type
   call destroy(this%RDOMSorp)
   call destroy(this%XferRespHeterK)
   call destroy(this%XferDOMK)
+  call destroy(this%RDOCUptkRemoved)
 
   end subroutine nit_omcplxf_destroy
 !------------------------------------------------------------------------------------------
@@ -895,6 +898,7 @@ type, public :: Cumlate_Flux_Diag_type
   this%RDOMSorp             = 0._r8
   this%XferRespHeterK       = 0._r8
   this%XferDOMK             = 0._r8
+  this%RDOCUptkRemoved      = 0._r8
   end subroutine nit_omcplxf_zero
 !------------------------------------------------------------------------------------------
   subroutine mic_diag_init(this)

@@ -208,7 +208,8 @@ implicit none
       DOCSink=0._r8
       DOCAll=0._r8
       DO K=1,micpar%jcplx
-        DOCAll=DOCAll+AZMAX1(DOM_MicP_vr(idom_doc,K,L,NY,NX))+AZMAX1(SorbedOM_vr(idom_doc,K,L,NY,NX))
+        DOCAll=DOCAll+AZMAX1(DOM_MicP_vr(idom_doc,K,L,NY,NX))+AZMAX1(DOM_MacP_vr(idom_doc,K,L,NY,NX)) &
+          +AZMAX1(SorbedOM_vr(idom_doc,K,L,NY,NX))
         IF(K.LE.micpar%NumOfLitrCmplxs)DOCSink=DOCSink+FSINK*AZMAX1(SorbedOM_vr(idom_doc,K,L,NY,NX))
       ENDDO
       IF(DOCAll.GT.0._r8)THEN

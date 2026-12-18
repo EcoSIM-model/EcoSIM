@@ -168,10 +168,11 @@ module SoilBGCNLayMod
     DOCMix=0._r8
     DOCAll=0._r8
     DO K=1,micpar%jcplx
-      DOCAll=DOCAll+AZMAX1(DOM_MicP_vr(idom_doc,K,L1,NY,NX))+AZMAX1(SorbedOM_vr(idom_doc,K,L1,NY,NX))
+      DOCAll=DOCAll+AZMAX1(DOM_MicP_vr(idom_doc,K,L1,NY,NX))+AZMAX1(DOM_MacP_vr(idom_doc,K,L1,NY,NX)) &
+        +AZMAX1(SorbedOM_vr(idom_doc,K,L1,NY,NX))
       IF(K.LE.micpar%NumOfLitrCmplxs)THEN
         IF(micpar%is_finelitter(K))DOCMix=DOCMix+FracLitrMix*(AZMAX1(DOM_MicP_vr(idom_doc,K,L1,NY,NX)) &
-          +AZMAX1(SorbedOM_vr(idom_doc,K,L1,NY,NX)))
+          +AZMAX1(DOM_MacP_vr(idom_doc,K,L1,NY,NX))+AZMAX1(SorbedOM_vr(idom_doc,K,L1,NY,NX)))
       ENDIF
     ENDDO
     IF(DOCAll.GT.0._r8)THEN

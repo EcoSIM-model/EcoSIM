@@ -689,6 +689,7 @@ module HistDataType
   real(r8),pointer   :: h2D_SOMChem_col(:,:)         !plant chemical in soil solid organic matter, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_DOMChem_col(:,:)         !plant chemical in dissolved and sorbed organic matter, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_ChemRemovCum_col(:,:)    !cumulative plant chemical removed off site by harvest, grazing, fire, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_DOMChemLossCum_col(:,:)  !cumulative dissolved organic plant chemical carried out of the domain by water, (column,chem), [g m-2]
   contains
     procedure, public :: Init  => init_hist_data
     procedure, public :: hist_update

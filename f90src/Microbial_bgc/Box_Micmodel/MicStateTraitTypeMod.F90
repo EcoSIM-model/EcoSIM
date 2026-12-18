@@ -89,6 +89,7 @@ implicit none
   real(r8),allocatable :: SOMHumCarbohyd(:)    !carbonhydro component in humus, [g d-2]
   real(r8),allocatable :: SolidOMChem(:,:,:)   !plant chemical bound in solid OM, (chem,component,complex), [g d-2]
   real(r8),allocatable :: DOMChem(:)           !plant chemical in dissolved and sorbed OM, (chem), [g d-2]
+  real(r8) :: DOCMacP = 0._r8                  !macropore DOC summed over complexes, [gC d-2]
   real(r8),allocatable :: SOMPomProteinChem(:) !plant chemical in the POM protein component of the underlying soil, (chem), [g d-2]
 
   contains

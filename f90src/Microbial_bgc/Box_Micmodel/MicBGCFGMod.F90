@@ -1602,10 +1602,11 @@ module MicBGCMod
 !------------------------------------------------------------------------------------------
   subroutine MineralizeDOMChem(KL,micstt,ncplxf,micflx)
   ! Description:
-  ! Release dissolved organic plant chemical to inorganic form as
-  ! heterotrophs take up DOC. The released fraction equals this step's DOC
-  ! uptake over the DOC available to it (dissolved plus sorbed, summed over
-  ! complexes); the chemical never enters microbial biomass.
+  ! Release dissolved organic plant chemical to inorganic form along with
+  ! heterotrophic DOC uptake. The chemical is spread evenly over the layer's
+  ! DOC (micropore, macropore and sorbed, all complexes), so the released
+  ! fraction is the DOC removed by uptake this step over that DOC before the
+  ! removal. The chemical never enters microbial biomass.
   implicit none
   integer, intent(in) :: KL                        !number of organic matter complexes in the layer, [-]
   type(micsttype), intent(inout) :: micstt         !microbial state of the layer
@@ -1614,21 +1615,22 @@ module MicBGCMod
 
   character(len=*), parameter :: subname='MineralizeDOMChem'
   integer  :: ic
-  real(r8) :: DOCUptk                              !heterotrophic DOC uptake summed over complexes, [gC d-2 h-1]
-  real(r8) :: DOCLeft                              !dissolved plus sorbed DOC left after uptake, [gC d-2]
+  real(r8) :: DOCUptk                              !DOC removed by heterotrophic uptake, summed over complexes, [gC d-2 h-1]
+  real(r8) :: DOCLeft                              !micropore, macropore and sorbed DOC left after uptake, [gC d-2]
   real(r8) :: MinFrac                              !fraction of dissolved organic chemical released, [-]
   real(r8) :: ChemMin                              !chemical released, [g d-2 h-1]
 
   call PrintInfo('beg '//subname)
   associate(                                               &
-    TDOMUptkHeter     => ncplxf%TDOMUptkHeter            , & !input  :heterotrophic DOM uptake, (DOM species,complex), [g d-2 h-1]
-    DOM               => micstt%DOM                      , & !input  :dissolved organic matter after uptake, (DOM species,complex), [g d-2]
+    RDOCUptkRemoved   => ncplxf%RDOCUptkRemoved          , & !input  :DOC removed from micropore DOM by heterotrophic uptake, (complex), [gC d-2 h-1]
+    DOM               => micstt%DOM                      , & !input  :micropore dissolved organic matter after uptake, (DOM species,complex), [g d-2]
     SorbedOM          => micstt%SorbedOM                 , & !input  :sorbed organic matter, (DOM species,complex), [g d-2]
+    DOCMacP           => micstt%DOCMacP                  , & !input  :macropore DOC summed over complexes, [gC d-2]
     DOMChem           => micstt%DOMChem                  , & !inoput :chemical in dissolved and sorbed OM, (chem), [g d-2]
     RChemMineral      => micflx%RChemMineral               & !inoput :chemical released to inorganic form, (chem), [g d-2 h-1]
   )
-  DOCUptk=sum(AZMAX1(TDOMUptkHeter(idom_doc,1:KL)))
-  DOCLeft=sum(AZMAX1(DOM(idom_doc,1:KL)))+sum(AZMAX1(SorbedOM(idom_doc,1:KL)))
+  DOCUptk=sum(RDOCUptkRemoved(1:KL))
+  DOCLeft=sum(AZMAX1(DOM(idom_doc,1:KL)))+sum(AZMAX1(SorbedOM(idom_doc,1:KL)))+AZMAX1(DOCMacP)
   IF(DOCUptk.GT.0._r8)THEN
     MinFrac=DOCUptk/(DOCUptk+DOCLeft)
     DO ic=1,NumPlantChems
@@ -1655,10 +1657,12 @@ module MicBGCMod
   integer :: ResidueFallbackComplex !Receiving complex when existing microbial residue is negligible
   real(r8) :: FORC(0:jcplx)
   real(r8) :: dflux,scal
+  real(r8) :: DOCBefore                  !micropore DOC before heterotrophic uptake is removed, [gC d-2]
 !     begin_execution
   associate(                                                                    &
     k_POM                            => micpar%k_POM,                           & !Particulate-organic-matter complex index
     TDOMUptkHeter                    => ncplxf%TDOMUptkHeter,                   & !Total heterotrophic DOM uptake by species and complex K
+    RDOCUptkRemoved                  => ncplxf%RDOCUptkRemoved,                 & !output :DOC removed from micropore DOM by heterotrophic uptake, (complex), [gC d-2 h-1]
     DOMUptk4GrothHeter               => nmicf%DOMUptk4GrothHeter,               & !Guild elemental uptake; C includes DOC, acetate and cyanobacterial CO2 fixation
     RMetabDOCUptkHeter               => nmicf%RMetabDOCUptkHeter,               & !Total DOC-C uptake for primary metabolism and denitrification
     RMetabAcetUptkHeter              => nmicf%RMetabAcetUptkHeter,              & !Total acetate-C uptake for primary metabolism and denitrification
@@ -1805,7 +1809,10 @@ module MicBGCMod
     !     RMetabDOCUptkHeter,RMetabAcetUptkHeter,DOMUptk4GrothHeter,DOMUptk4GrothHeter=DOC,acetate,DON,DOP uptake
     !     RAcetateProdHeter=acetate production from fermentation
     
+    ! Record the DOC actually removed: this step's uptake plus earlier deficits, limited by the pool.
+    DOCBefore=DOM(idom_doc,K)
     call SubstrateDribbling(n1,n2,RMetabDOCUptkHeter(N1:N2,K),DOM_MicP_drib(idom_doc,K),DOM(idom_doc,K))
+    RDOCUptkRemoved(K)=max(0._r8,DOCBefore-DOM(idom_doc,K))
 
     call SubstrateDribbling(n1,n2,DOMUptk4GrothHeter(ielmn,N1:N2,K),DOM_MicP_drib(idom_don,K),DOM(idom_don,K))
 

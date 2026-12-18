@@ -35,6 +35,7 @@ module PlantChemDataType
   real(r8), target, allocatable :: LitrfallChem_vr(:,:,:,:,:,:)     !plant chemical in litterfall summed over plants, (chem,component,complex,layer 0:JZ,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: ChemRemov_col(:,:,:)             !chemical removed off site during the current plant step, (chem,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: ChemRemovCum_col(:,:,:)          !cumulative chemical removed off site by harvest, grazing, fire and residue removal, (chem,row,column), [g d-2]
+  real(r8), target, allocatable :: DOMChemLossCum_col(:,:,:)        !cumulative dissolved organic chemical carried out of the domain by water, (chem,row,column), [g d-2]
 
   public :: InitPlantChemData, DestructPlantChemData
 contains
@@ -61,6 +62,7 @@ contains
   allocate(LitrfallChem_vr(NumPlantChems,jsken,jcplx,0:JZ,JY,JX)); LitrfallChem_vr=0._r8
   allocate(ChemRemov_col(NumPlantChems,JY,JX));          ChemRemov_col=0._r8
   allocate(ChemRemovCum_col(NumPlantChems,JY,JX));       ChemRemovCum_col=0._r8
+  allocate(DOMChemLossCum_col(NumPlantChems,JY,JX));     DOMChemLossCum_col=0._r8
   end subroutine InitPlantChemData
 !------------------------------------------------------------------------------------------
   subroutine DestructPlantChemData
@@ -84,5 +86,6 @@ contains
   if(allocated(LitrfallChem_vr))deallocate(LitrfallChem_vr)
   if(allocated(ChemRemov_col))deallocate(ChemRemov_col)
   if(allocated(ChemRemovCum_col))deallocate(ChemRemovCum_col)
+  if(allocated(DOMChemLossCum_col))deallocate(DOMChemLossCum_col)
   end subroutine DestructPlantChemData
 end module PlantChemDataType

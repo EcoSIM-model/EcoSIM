@@ -442,6 +442,7 @@ implicit none
   micstt%SolidOM(1:NumPlantChemElms,1:jsken,1:KL)       = SolidOM_vr(1:NumPlantChemElms,1:jsken,1:KL,L,NY,NX)
   micstt%SolidOMChem(:,1:jsken,1:KL)                    = SolidOMChem_vr(:,1:jsken,1:KL,L,NY,NX)
   micstt%DOMChem(:)                                     = DOMChem_vr(:,L,NY,NX)
+  micstt%DOCMacP                                        = sum(AZMAX1(DOM_MacP_vr(idom_doc,1:KL,L,NY,NX)))
   micstt%OMBioResdu(1:NumPlantChemElms,1:ndbiomcp,1:KL) = OMBioResdu_vr(1:NumPlantChemElms,1:ndbiomcp,1:KL,L,NY,NX)
   micstt%CNOSC(1:jsken,1:KL)                            = CNOSC_vr(1:jsken,1:KL,L,NY,NX)
   micstt%CPOSC(1:jsken,1:KL)                            = CPOSC_vr(1:jsken,1:KL,L,NY,NX)

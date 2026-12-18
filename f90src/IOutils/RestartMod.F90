@@ -58,7 +58,8 @@ module RestartMod
   use fileUtil
   use PlantChemConfigMod, only: NumPlantChems, PlantChemName
   use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, ShootChem_pft, &
-                                SoilChemErosCum_col, SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col
+                                SoilChemErosCum_col, SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, &
+                                DOMChemLossCum_col
   use SoilPlantChemMod,   only: InitSoilChemProfile
 implicit none
   private
@@ -5408,6 +5409,7 @@ implicit none
       'plant chemical in dissolved and sorbed organic matter','g d-2',complete)
     if(flag=='read' .and. .not.complete)DOMChem_vr(ic,:,:,:)=0._r8
     call restart_column_memory(ncid,flag,'ChemRemovCum_col'//trim(suffix),ChemRemovCum_col(ic,:,:),'g d-2')
+    call restart_column_memory(ncid,flag,'DOMChemLossCum_col'//trim(suffix),DOMChemLossCum_col(ic,:,:),'g d-2')
   ENDDO
   call PrintInfo('end '//subname)
   end subroutine restartnc_plant_chem
