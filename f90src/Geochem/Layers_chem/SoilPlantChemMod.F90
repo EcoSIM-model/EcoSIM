@@ -25,6 +25,7 @@ module SoilPlantChemMod
   real(r8), parameter :: RelTolChemBal = 1.e-10_r8   !relative tolerance of the plant chemical balance, [-]
 
   public :: InitSoilPlantChem
+  public :: InitSoilChemProfile
   public :: EquilibrateSoilPlantChem
   public :: ApplySoilPlantChemUptake
   public :: PlantChemInventory
@@ -39,27 +40,49 @@ contains
   integer, intent(in) :: NY,NX   !grid row and column indices, [-]
 
   character(len=*), parameter :: subname='InitSoilPlantChem'
-  integer :: ic,L
+  integer :: ic
+
+  call PrintInfo('beg '//subname)
+  DO ic=1,NumPlantChems
+    call InitSoilChemProfile(ic,NY,NX)
+  ENDDO
+  call PrintInfo('end '//subname)
+  end subroutine InitSoilPlantChem
+!------------------------------------------------------------------------------------------
+  subroutine InitSoilChemProfile(ic,NY,NX)
+  ! Description:
+  ! Set the soil pools of one chemical in one column from its configured
+  ! content per soil volume, then partition each layer between dissolved and
+  ! precipitated by solubility. Used at cold start and when a restart file
+  ! lacks the chemical's soil pools.
+  implicit none
+  integer, intent(in) :: ic      !plant chemical index, [-]
+  integer, intent(in) :: NY,NX   !grid row and column indices, [-]
+
+  character(len=*), parameter :: subname='InitSoilChemProfile'
+  integer  :: L
+  real(r8) :: ChemDisolMax     !dissolved chemical at saturation, [g d-2]
 
   call PrintInfo('beg '//subname)
   associate(                                     &
     NU                => NU_col(NY,NX)         , & !input  :top soil layer index, [-]
     NL                => NL_col(NY,NX)         , & !input  :bottom soil layer index, [-]
     SoilVolume_vr     => VLSoilMicP_vr         , & !input  :soil volume with micropores, (layer,row,column), [m3 d-2]
+    VLWatMicP         => VLWatMicP_vr          , & !input  :soil micropore water, (layer,row,column), [m3 d-2]
     SoilChemDisol     => SoilChemDisol_vr      , & !output :dissolved chemical, (chem,layer,row,column), [g d-2]
     SoilChemPrecip    => SoilChemPrecip_vr       & !output :precipitated chemical, (chem,layer,row,column), [g d-2]
   )
-  SoilChemDisol(:,:,NY,NX)  = 0._r8
-  SoilChemPrecip(:,:,NY,NX) = 0._r8
+  SoilChemDisol(ic,:,NY,NX)  = 0._r8
+  SoilChemPrecip(ic,:,NY,NX) = 0._r8
   DO L=NU,NL
-    DO ic=1,NumPlantChems
-      SoilChemPrecip(ic,L,NY,NX)=PlantChemSoilInit(ic)*max(0._r8,SoilVolume_vr(L,NY,NX))
-    ENDDO
+    SoilChemPrecip(ic,L,NY,NX) = PlantChemSoilInit(ic)*max(0._r8,SoilVolume_vr(L,NY,NX))
+    ChemDisolMax               = PlantChemSolubility(ic)*max(0._r8,VLWatMicP(L,NY,NX))
+    SoilChemDisol(ic,L,NY,NX)  = min(SoilChemPrecip(ic,L,NY,NX),ChemDisolMax)
+    SoilChemPrecip(ic,L,NY,NX) = SoilChemPrecip(ic,L,NY,NX)-SoilChemDisol(ic,L,NY,NX)
   ENDDO
   end associate
-  call EquilibrateSoilPlantChem(NY,NX)
   call PrintInfo('end '//subname)
-  end subroutine InitSoilPlantChem
+  end subroutine InitSoilChemProfile
 !------------------------------------------------------------------------------------------
   subroutine EquilibrateSoilPlantChem(NY,NX)
   ! Description:

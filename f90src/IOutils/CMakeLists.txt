@@ -56,6 +56,7 @@ target_include_directories(ioutils  PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/HydroTherm/SnowPhys/
   ${CMAKE_BINARY_DIR}/f90src/HydroTherm/SurfPhys/
   ${CMAKE_BINARY_DIR}/f90src/Disturbances/
+  ${CMAKE_BINARY_DIR}/f90src/Geochem/Layers_chem/
   ${CMAKE_BINARY_DIR}/f90src/Ecosim_mods/)
 
 set(ECOSIM_LIBRARIES ${ECOSIM_LIBRARIES};ioutils PARENT_SCOPE)
