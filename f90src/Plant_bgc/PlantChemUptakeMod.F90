@@ -12,13 +12,16 @@ module PlantChemUptakeMod
   ! stalk, stalk reserve, husk and ear, grain, standing dead) and root
   ! structural pools draw chemical from the nonstructural pools as they grow,
   ! phloem carries the N-like and mobile groups with the shoot-root
-  ! nonstructural exchange, and tissue losing C loses chemical to litter,
+  ! nonstructural exchange, root and mycorrhizal nonstructural pools in each
+  ! layer exchange chemical down their concentration difference, and tissue
+  ! losing C loses chemical to litter,
   ! off-site removal or standing dead, or back to the nonstructural pool,
   ! by group. Litter chemical is split among litter components and complexes
   ! like the litter C. Exudation is not represented.
   use data_kind_mod,      only: r8 => DAT_KIND_R8
   use DebugToolMod,       only: PrintInfo
-  use PlantChemConfigMod, only: NumPlantChems, PlantChemTSCF, PlantChemGroup, PlantChemRemob, &
+  use PlantBGCPars,       only: FMYC
+  use PlantChemConfigMod, only: NumPlantChems, PlantChemTSCF, PlantChemGroup, PlantChemRemob, PlantChemMycoExch, &
                                 ichem_immobile, ichem_nlike, ichem_mobile, NumShootChemOrgs, &
                                 ichemorg_leaf, ichemorg_sheath, ichemorg_stalk, ichemorg_reserve, &
                                 ichemorg_huskear, ichemorg_grain, ichemorg_stdead
@@ -466,6 +469,8 @@ contains
         ShootChem_pft(ic,NZ)=Xsrc*aS(Ec,ishootns)/Den
       ENDIF
 
+      call RootMycoChemExch(ic,NZ,aRN(Ec,:,:))
+
       ! Shoot organs losing C.
       Remob=0._r8
       IF(PlantChemGroup(ic)==ichem_nlike .AND. ShootAlive.GT.TinyC)Remob=PlantChemRemob(ic)
@@ -598,6 +603,53 @@ contains
   end associate
   call PrintInfo('end '//subname)
   end subroutine PlantChemTissueDynamics
+!------------------------------------------------------------------------------------------
+  subroutine RootMycoChemExch(ic,NZ,CarrNonst)
+  ! Description:
+  ! Exchange one plant chemical between the root and each mycorrhizal
+  ! nonstructural pool in every rooted layer, down the difference in chemical
+  ! per unit carrier (nonstructural C, or N for the N-like group), as the plant
+  ! exchanges nonstructural N and P. Each hour removes the fraction FMYC of
+  ! the difference for the N-like and mobile groups and the chemical's own
+  ! fraction for the immobile group. The flux never passes the equal
+  ! concentration, so neither pool goes negative; chemical in a pool without
+  ! carrier moves to the other pool at that rate.
+  implicit none
+  integer,  intent(in) :: ic                    !plant chemical index, [-]
+  integer,  intent(in) :: NZ                    !plant index, [-]
+  real(r8), intent(in) :: CarrNonst(:,:)        !nonstructural carrier mass after growth, (root type,layer), [g d-2]
+
+  character(len=*), parameter :: subname='RootMycoChemExch'
+  integer  :: N,L
+  real(r8) :: Rate                              !fraction of the concentration difference removed this hour, [-]
+  real(r8) :: CarrTot                           !root plus mycorrhizal carrier mass, [g d-2]
+  real(r8) :: Flx                               !root-to-mycorrhiza chemical flux, [g d-2 h-1]
+
+  call PrintInfo('beg '//subname)
+  associate(                                                   &
+    NU                 => plt_site%NU                        , & !input  :top soil layer index, [-]
+    NK                 => plt_site%NK                        , & !input  :bottom hydrologically active layer index, [-]
+    Myco_pft           => plt_morph%Myco_pft                 , & !input  :number of root/mycorrhizal types, (PFT), [-]
+    RootChemNonst_rpvr => plt_rbgc%RootChemNonst_rpvr          & !inoput :root nonstructural chemical, (chem,root type,layer,PFT), [g d-2]
+  )
+  Rate=FMYC
+  IF(PlantChemGroup(ic)==ichem_immobile)Rate=PlantChemMycoExch(ic)
+  Rate=min(1._r8,max(0._r8,Rate))
+  IF(Rate.GT.0._r8)THEN
+    DO N=2,Myco_pft(NZ)
+      DO L=NU,NK
+        CarrTot=CarrNonst(ipltroot,L)+CarrNonst(N,L)
+        IF(CarrTot.LE.TinyC)cycle
+        Flx=Rate*(RootChemNonst_rpvr(ic,ipltroot,L,NZ)*CarrNonst(N,L) &
+          -RootChemNonst_rpvr(ic,N,L,NZ)*CarrNonst(ipltroot,L))/CarrTot
+        RootChemNonst_rpvr(ic,ipltroot,L,NZ) = RootChemNonst_rpvr(ic,ipltroot,L,NZ)-Flx
+        RootChemNonst_rpvr(ic,N,L,NZ)        = RootChemNonst_rpvr(ic,N,L,NZ)+Flx
+      ENDDO
+    ENDDO
+  ENDIF
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine RootMycoChemExch
 !------------------------------------------------------------------------------------------
   function HarvestedFrac(iclass,NZ) result(Frac)
   ! Description:
