@@ -123,6 +123,9 @@ implicit none
   integer :: root_conc_varid
   type(var_desc_t) :: root_conc_vardesc
   logical :: has_root_conc, has_water_resistance, has_heat_resistance
+  integer :: grainfill_varid                 !restart variable id of grain-fill down-regulation, [-]
+  type(var_desc_t) :: grainfill_vardesc      !restart variable descriptor of grain-fill down-regulation, [-]
+  logical :: has_grainfill                   !whether the checkpoint holds grain-fill down-regulation, [-]
   real(r8), target :: datrc_1d(bounds%begc:bounds%endc)
   integer, target  :: datic_1d(bounds%begc:bounds%endc)
   real(r8), target :: datrp_1d(bounds%begp:bounds%endp)
@@ -2162,7 +2165,28 @@ implicit none
     call restartvar(ncid, flag, varname='HourFailGrainFill_brch', dim1name='pft',dim2name='nbranches',&
      long_name='flag to detect physiological maturity from  grain fill', units='none', &
      interpinic_flag='skip', data=datpr2, missing_value=spval, fill_value=spval)
-  endif  
+  endif
+
+  ! Grain-fill down-regulation is set only when photosynthesis runs, but root
+  ! growth uses it every hour, so it must persist across a restart. A
+  ! checkpoint without it gets the value set at planting (no down-regulation).
+  has_grainfill=.true.
+  if(flag=='read')call ncd_inqvid(ncid,'GrainFillDowreg_brch',grainfill_varid,grainfill_vardesc, &
+    readvar=has_grainfill)
+  if(has_grainfill)then
+    if(flag=='write')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,GrainFillDowreg_brch,&
+      datrp_2d,NumActivePlants=restart_num_plants,&
+      IsPlantActive_pft=restart_active_pft)
+    datpr2 => datrp_2d(1:npfts,1:MaxNumBranches)
+    call restartvar(ncid, flag, varname='GrainFillDowreg_brch', dim1name='pft',dim2name='nbranches',&
+     long_name='grain-fill down-regulation of annual plants', units='none', &
+     interpinic_flag='skip', data=datpr2, missing_value=spval, fill_value=spval)
+    if(flag=='read')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,GrainFillDowreg_brch,datrp_2d,&
+      NumActivePlants=restart_num_plants,IsPlantActive_pft=restart_active_pft)
+  else
+    write(iulog,*)'Restart lacks GrainFillDowreg_brch; setting it to 1; exact continuation is not guaranteed'
+    GrainFillDowreg_brch(:,:,NVN:NVS,NHW:NHE)=1.0_r8
+  endif
 
   if(flag=='read')then
     datpr2 => datrp_2d(1:npfts,1:MaxNumBranches)
