@@ -1,7 +1,7 @@
 module TranspNoSaltSlowMod
   ! Compute slow gas/solute transport and exchange among soil, litter and atmosphere.
   use SoilFaceMappingMod, only: SoilFaceSlot,SoilFaceIncomingRange,GetSoilFaceGeometry
-  use TranspDOMChemMod,   only: AccumDOMChemTranspFlx, AccumDOMChemSinkDOC
+  use TranspPlantChemMod, only: AccumDOMChemTranspFlx, AccumDOMChemSinkDOC
   use data_kind_mod,    only: r8 => DAT_KIND_R8
   use abortutils,       only: destroy, endrun, iulog
   use TracerPropMod,    only: MolecularWeight

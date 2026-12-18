@@ -1,16 +1,18 @@
 module SoilPlantChemMod
   ! Description:
   ! Soil inorganic pools of plant chemicals other than C, N and P. Each soil
-  ! layer holds a dissolved pool in micropore water and a precipitated pool,
-  ! partitioned instantaneously by the chemical's solubility. The pools are
-  ! local to each layer: transport and geochemical reactions are not yet
+  ! layer, and the surface litter water (layer 0), holds a dissolved pool in
+  ! micropore water and a precipitated pool, partitioned instantaneously by
+  ! the chemical's solubility. The dissolved pool moves with water during
+  ! solute transport (TranspPlantChemMod); geochemical reactions are not yet
   ! represented. The module also removes plant root uptake from the dissolved
   ! pools, adds plant litterfall chemical to the solid organic pools, and
   ! checks that soil plus plant inventories are conserved across the plant
   ! chemistry step apart from off-site removal. An hourly column check covers
   ! the whole model step: the change of each column's inventory must equal
   ! its gains minus its losses (off-site removal, net erosion, dissolved
-  ! organic chemical leaving the domain or exchanged with neighbour columns).
+  ! organic and inorganic chemical leaving the domain or exchanged with
+  ! neighbour columns).
   use data_kind_mod,        only: r8 => DAT_KIND_R8
   use abortutils,           only: endrun, iulog
   use DebugToolMod,         only: PrintInfo
@@ -22,7 +24,7 @@ module SoilPlantChemMod
   use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemUptk_vr, &
                                   RootChemNonst_rpvr, ShootChem_pft, SolidOMChem_vr, DOMChem_vr, &
                                   LitrfallChem_vr, ChemRemov_col, ChemRemovCum_col, &
-                                  SoilChemErosCum_col, DOMChemLossCum_col, DOMChemLatGain_col, &
+                                  SoilChemErosCum_col, DOMChemLossCum_col, DisolChemLossCum_col, ChemLatGain_col, &
                                   ChemInvHourBeg_col, ChemLossCumHourBeg_col
   implicit none
   private
@@ -79,8 +81,8 @@ contains
     NL                => NL_col(NY,NX)         , & !input  :bottom soil layer index, [-]
     SoilVolume_vr     => VLSoilMicP_vr         , & !input  :soil volume with micropores, (layer,row,column), [m3 d-2]
     VLWatMicP         => VLWatMicP_vr          , & !input  :soil micropore water, (layer,row,column), [m3 d-2]
-    SoilChemDisol     => SoilChemDisol_vr      , & !output :dissolved chemical, (chem,layer,row,column), [g d-2]
-    SoilChemPrecip    => SoilChemPrecip_vr       & !output :precipitated chemical, (chem,layer,row,column), [g d-2]
+    SoilChemDisol     => SoilChemDisol_vr      , & !output :dissolved chemical, (chem,layer 0:JZ,row,column), [g d-2]
+    SoilChemPrecip    => SoilChemPrecip_vr       & !output :precipitated chemical, (chem,layer 0:JZ,row,column), [g d-2]
   )
   SoilChemDisol(ic,:,NY,NX)  = 0._r8
   SoilChemPrecip(ic,:,NY,NX) = 0._r8
@@ -96,9 +98,10 @@ contains
 !------------------------------------------------------------------------------------------
   subroutine EquilibrateSoilPlantChem(NY,NX)
   ! Description:
-  ! Partition each layer's chemical between solution and precipitate: the
-  ! dissolved mass is the total, capped at solubility times micropore water.
-  ! The partitioning conserves the layer total.
+  ! Partition the chemical of the surface litter water and of each soil
+  ! layer between solution and precipitate: the dissolved mass is the total,
+  ! capped at solubility times micropore (or litter) water. The partitioning
+  ! conserves the layer total.
   implicit none
   integer, intent(in) :: NY,NX   !grid row and column indices, [-]
 
@@ -111,11 +114,12 @@ contains
   associate(                                     &
     NU                => NU_col(NY,NX)         , & !input  :top soil layer index, [-]
     NL                => NL_col(NY,NX)         , & !input  :bottom soil layer index, [-]
-    VLWatMicP         => VLWatMicP_vr          , & !input  :soil micropore water, (layer,row,column), [m3 d-2]
-    SoilChemDisol     => SoilChemDisol_vr      , & !inoput :dissolved chemical, (chem,layer,row,column), [g d-2]
-    SoilChemPrecip    => SoilChemPrecip_vr       & !inoput :precipitated chemical, (chem,layer,row,column), [g d-2]
+    VLWatMicP         => VLWatMicP_vr          , & !input  :micropore water, litter water in layer 0, (layer 0:JZ,row,column), [m3 d-2]
+    SoilChemDisol     => SoilChemDisol_vr      , & !inoput :dissolved chemical, (chem,layer 0:JZ,row,column), [g d-2]
+    SoilChemPrecip    => SoilChemPrecip_vr       & !inoput :precipitated chemical, (chem,layer 0:JZ,row,column), [g d-2]
   )
-  DO L=NU,NL
+  DO L=0,NL
+    IF(L.GT.0 .AND. L.LT.NU)CYCLE
     DO ic=1,NumPlantChems
       ChemTot                    = SoilChemDisol(ic,L,NY,NX)+SoilChemPrecip(ic,L,NY,NX)
       ChemDisolMax               = PlantChemSolubility(ic)*max(0._r8,VLWatMicP(L,NY,NX))
@@ -184,7 +188,8 @@ contains
 !------------------------------------------------------------------------------------------
   subroutine PlantChemInventory(NY,NX,ChemInv)
   ! Description:
-  ! Sum each chemical over soil dissolved and precipitated pools, organic
+  ! Sum each chemical over dissolved and precipitated pools (soil layers and
+  ! surface litter water), organic
   ! pools (solid and dissolved, including the surface litter layer), root
   ! nonstructural pools and shoot pools of all plant slots in a grid cell.
   implicit none
@@ -196,15 +201,15 @@ contains
 
   call PrintInfo('beg '//subname)
   associate(                                     &
-    SoilChemDisol     => SoilChemDisol_vr      , & !input  :dissolved chemical, (chem,layer,row,column), [g d-2]
-    SoilChemPrecip    => SoilChemPrecip_vr     , & !input  :precipitated chemical, (chem,layer,row,column), [g d-2]
+    SoilChemDisol     => SoilChemDisol_vr      , & !input  :dissolved chemical, (chem,layer 0:JZ,row,column), [g d-2]
+    SoilChemPrecip    => SoilChemPrecip_vr     , & !input  :precipitated chemical, (chem,layer 0:JZ,row,column), [g d-2]
     RootChemNonst     => RootChemNonst_rpvr    , & !input  :root nonstructural chemical, (chem,root type,layer,PFT,row,column), [g d-2]
     ShootChem         => ShootChem_pft         , & !input  :shoot chemical, (chem,PFT,row,column), [g d-2]
     SolidOMChem       => SolidOMChem_vr        , & !input  :chemical bound in solid organic matter, (chem,component,complex,layer 0:JZ,row,column), [g d-2]
     DOMChem           => DOMChem_vr              & !input  :chemical in dissolved and sorbed organic matter, (chem,layer 0:JZ,row,column), [g d-2]
   )
   DO ic=1,NumPlantChems
-    ChemInv(ic)=sum(SoilChemDisol(ic,1:JZ,NY,NX))+sum(SoilChemPrecip(ic,1:JZ,NY,NX)) &
+    ChemInv(ic)=sum(SoilChemDisol(ic,0:JZ,NY,NX))+sum(SoilChemPrecip(ic,0:JZ,NY,NX)) &
       +sum(SolidOMChem(ic,:,:,0:JZ,NY,NX))+sum(DOMChem(ic,0:JZ,NY,NX)) &
       +sum(RootChemNonst(ic,:,1:JZ,1:JP,NY,NX))+sum(ShootChem(ic,1:JP,NY,NX))
   ENDDO
@@ -239,8 +244,9 @@ contains
   subroutine ColumnChemLossCum(NY,NX,ChemLossCum)
   ! Description:
   ! Cumulative chemical lost from a column since the run began: off-site
-  ! removal plus dissolved organic chemical leaving the domain, minus the net
-  ! gain by erosion (which is negative when the column loses sediment).
+  ! removal plus dissolved organic and inorganic chemical leaving the domain,
+  ! minus the net gain by erosion (which is negative when the column loses
+  ! sediment).
   implicit none
   integer, intent(in)   :: NY,NX            !grid row and column indices, [-]
   real(r8), intent(out) :: ChemLossCum(:)   !cumulative chemical lost, (chem), [g d-2]
@@ -251,9 +257,11 @@ contains
   associate(                                     &
     ChemRemovCum      => ChemRemovCum_col      , & !input  :cumulative chemical removed off site, (chem,row,column), [g d-2]
     DOMChemLossCum    => DOMChemLossCum_col    , & !input  :cumulative dissolved organic chemical carried out of the domain, (chem,row,column), [g d-2]
+    DisolChemLossCum  => DisolChemLossCum_col  , & !input  :cumulative dissolved inorganic chemical carried out of the domain, (chem,row,column), [g d-2]
     SoilChemErosCum   => SoilChemErosCum_col     & !input  :cumulative net chemical gained by erosion (<0 loss), (chem,row,column), [g d-2]
   )
-  ChemLossCum(1:NumPlantChems)=ChemRemovCum(:,NY,NX)+DOMChemLossCum(:,NY,NX)-SoilChemErosCum(:,NY,NX)
+  ChemLossCum(1:NumPlantChems)=ChemRemovCum(:,NY,NX)+DOMChemLossCum(:,NY,NX)+DisolChemLossCum(:,NY,NX) &
+    -SoilChemErosCum(:,NY,NX)
   end associate
   call PrintInfo('end '//subname)
   end subroutine ColumnChemLossCum
@@ -286,8 +294,8 @@ contains
   subroutine CheckColumnChemBalance(I,J,NHW,NHE,NVN,NVS)
   ! Description:
   ! Stop if, over the hourly model step, a column's chemical inventory
-  ! changed by other than its net lateral gain of dissolved organic chemical
-  ! minus the increase of its cumulative losses. The tolerance is relative
+  ! changed by other than its net lateral gain of dissolved chemical minus
+  ! the increase of its cumulative losses. The tolerance is relative
   ! to the largest of the inventories and the cumulative losses.
   implicit none
   integer, intent(in) :: I,J               !day of year and hour of day, [-]
@@ -304,21 +312,21 @@ contains
   associate(                                       &
     ChemInvHourBeg    => ChemInvHourBeg_col      , & !input  :chemical inventory at the start of the hour, (chem,row,column), [g d-2]
     ChemLossCumHourBeg=> ChemLossCumHourBeg_col  , & !input  :cumulative chemical lost at the start of the hour, (chem,row,column), [g d-2]
-    DOMChemLatGain    => DOMChemLatGain_col        & !input  :net dissolved organic chemical gained from neighbour columns this hour, (chem,row,column), [g d-2 h-1]
+    ChemLatGain       => ChemLatGain_col           & !input  :net dissolved chemical gained from neighbour columns this hour, (chem,row,column), [g d-2 h-1]
   )
   DO NX=NHW,NHE
     DO NY=NVN,NVS
       call PlantChemInventory(NY,NX,ChemInvEnd)
       call ColumnChemLossCum(NY,NX,ChemLossCum)
       DO ic=1,NumPlantChems
-        ChemErr=ChemInvEnd(ic)-ChemInvHourBeg(ic,NY,NX)-DOMChemLatGain(ic,NY,NX) &
+        ChemErr=ChemInvEnd(ic)-ChemInvHourBeg(ic,NY,NX)-ChemLatGain(ic,NY,NX) &
           +(ChemLossCum(ic)-ChemLossCumHourBeg(ic,NY,NX))
         ChemScale=max(abs(ChemInvHourBeg(ic,NY,NX)),abs(ChemInvEnd(ic)),abs(ChemLossCum(ic)),tiny(1._r8))
         IF(abs(ChemErr).GT.RelTolChemBal*ChemScale)THEN
           write(iulog,*)'hourly column plant chemical balance error: ',trim(PlantChemName(ic)), &
             ' NY,NX ',NY,NX,' day ',I,' hour ',J
           write(iulog,*)'  inventory begin ',ChemInvHourBeg(ic,NY,NX),' end ',ChemInvEnd(ic)
-          write(iulog,*)'  lateral DOM gain ',DOMChemLatGain(ic,NY,NX), &
+          write(iulog,*)'  lateral gain ',ChemLatGain(ic,NY,NX), &
             ' loss increase ',ChemLossCum(ic)-ChemLossCumHourBeg(ic,NY,NX),' error ',ChemErr
           call endrun('stopped in '//trim(mod_filename), __LINE__)
         ENDIF

@@ -625,9 +625,9 @@ implicit none
   SolidOM_vr(1:NumPlantChemElms,1:jsken,1:KL,L,NY,NX) = micstt%SolidOM(1:NumPlantChemElms,1:jsken,1:KL)
   SolidOMChem_vr(:,1:jsken,1:KL,L,NY,NX)              = micstt%SolidOMChem(:,1:jsken,1:KL)
   DOMChem_vr(:,L,NY,NX)                               = micstt%DOMChem(:)
-  ! Plant chemical released from organic matter joins the soil solution; the
-  ! surface litter layer has no inorganic pool, so its release enters the top soil layer.
-  SoilChemDisol_vr(:,max(L,NU_col(NY,NX)),NY,NX) = SoilChemDisol_vr(:,max(L,NU_col(NY,NX)),NY,NX)+micflx%RChemMineral(:)
+  ! Plant chemical released from organic matter joins the solution of the
+  ! same layer (litter water for the surface litter layer).
+  SoilChemDisol_vr(:,L,NY,NX) = SoilChemDisol_vr(:,L,NY,NX)+micflx%RChemMineral(:)
 
   SolidOMAct_vr(1:jsken,1:KL,L,NY,NX)                 = micstt%SolidOMAct(1:jsken,1:KL)
   TSolidOMActC_vr(L,NY,NX)                            = micstt%TSolidOMActC

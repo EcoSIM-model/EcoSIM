@@ -1,7 +1,8 @@
 module PlantChemDataType
   ! Description:
   ! Grid-cell state and hourly fluxes of passively absorbed plant chemicals
-  ! (other than C, N and P): dissolved and precipitated pools in soil layers,
+  ! (other than C, N and P): dissolved and precipitated pools in soil layers
+  ! and in the surface litter water (layer 0),
   ! root nonstructural pools, shoot pools, the root uptake and xylem fluxes
   ! of the current hour, and the erosion fluxes of sediment-bound chemical
   ! with their cumulative net per column. Organic pools hold chemical that
@@ -21,8 +22,8 @@ module PlantChemDataType
   character(len=*),private, parameter :: mod_filename = &
   __FILE__
 
-  real(r8), target, allocatable :: SoilChemDisol_vr(:,:,:,:)        !dissolved chemical in soil micropore water, (chem,layer,row,column), [g d-2]
-  real(r8), target, allocatable :: SoilChemPrecip_vr(:,:,:,:)       !precipitated chemical in soil, (chem,layer,row,column), [g d-2]
+  real(r8), target, allocatable :: SoilChemDisol_vr(:,:,:,:)        !dissolved chemical in soil micropore water and litter water, (chem,layer 0:JZ,row,column), [g d-2]
+  real(r8), target, allocatable :: SoilChemPrecip_vr(:,:,:,:)       !precipitated chemical in soil and surface litter, (chem,layer 0:JZ,row,column), [g d-2]
   real(r8), target, allocatable :: RootChemUptk_vr(:,:,:,:)         !root uptake summed over plants, (chem,layer,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: RootChemNonst_rpvr(:,:,:,:,:,:)  !root/mycorrhizal nonstructural chemical, (chem,root type,layer,PFT,row,column), [g d-2]
   real(r8), target, allocatable :: ShootChem_pft(:,:,:,:)           !shoot chemical, (chem,PFT,row,column), [g d-2]
@@ -38,7 +39,8 @@ module PlantChemDataType
   real(r8), target, allocatable :: ChemRemov_col(:,:,:)             !chemical removed off site during the current plant step, (chem,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: ChemRemovCum_col(:,:,:)          !cumulative chemical removed off site by harvest, grazing, fire and residue removal, (chem,row,column), [g d-2]
   real(r8), target, allocatable :: DOMChemLossCum_col(:,:,:)        !cumulative dissolved organic chemical carried out of the domain by water, (chem,row,column), [g d-2]
-  real(r8), target, allocatable :: DOMChemLatGain_col(:,:,:)        !net dissolved organic chemical gained from neighbouring columns by water this hour (<0 loss), (chem,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: DisolChemLossCum_col(:,:,:)      !cumulative dissolved inorganic chemical carried out of the domain by water, (chem,row,column), [g d-2]
+  real(r8), target, allocatable :: ChemLatGain_col(:,:,:)           !net dissolved (organic and inorganic) chemical gained from neighbouring columns by water this hour (<0 loss), (chem,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: ChemInvHourBeg_col(:,:,:)        !soil plus plant chemical inventory at the start of the hour, (chem,row,column), [g d-2]
   real(r8), target, allocatable :: ChemLossCumHourBeg_col(:,:,:)    !cumulative chemical lost from the column at the start of the hour, (chem,row,column), [g d-2]
 
@@ -51,8 +53,8 @@ contains
   implicit none
   integer, intent(in) :: jroots   !number of root/mycorrhizal types, [-]
 
-  allocate(SoilChemDisol_vr(NumPlantChems,JZ,JY,JX));   SoilChemDisol_vr=0._r8
-  allocate(SoilChemPrecip_vr(NumPlantChems,JZ,JY,JX));  SoilChemPrecip_vr=0._r8
+  allocate(SoilChemDisol_vr(NumPlantChems,0:JZ,JY,JX)); SoilChemDisol_vr=0._r8
+  allocate(SoilChemPrecip_vr(NumPlantChems,0:JZ,JY,JX)); SoilChemPrecip_vr=0._r8
   allocate(RootChemUptk_vr(NumPlantChems,JZ,JY,JX));    RootChemUptk_vr=0._r8
   allocate(RootChemNonst_rpvr(NumPlantChems,jroots,JZ,JP,JY,JX)); RootChemNonst_rpvr=0._r8
   allocate(ShootChem_pft(NumPlantChems,JP,JY,JX));      ShootChem_pft=0._r8
@@ -68,7 +70,8 @@ contains
   allocate(ChemRemov_col(NumPlantChems,JY,JX));          ChemRemov_col=0._r8
   allocate(ChemRemovCum_col(NumPlantChems,JY,JX));       ChemRemovCum_col=0._r8
   allocate(DOMChemLossCum_col(NumPlantChems,JY,JX));     DOMChemLossCum_col=0._r8
-  allocate(DOMChemLatGain_col(NumPlantChems,JY,JX));     DOMChemLatGain_col=0._r8
+  allocate(DisolChemLossCum_col(NumPlantChems,JY,JX));   DisolChemLossCum_col=0._r8
+  allocate(ChemLatGain_col(NumPlantChems,JY,JX));        ChemLatGain_col=0._r8
   allocate(ChemInvHourBeg_col(NumPlantChems,JY,JX));     ChemInvHourBeg_col=0._r8
   allocate(ChemLossCumHourBeg_col(NumPlantChems,JY,JX)); ChemLossCumHourBeg_col=0._r8
   end subroutine InitPlantChemData
@@ -95,7 +98,8 @@ contains
   if(allocated(ChemRemov_col))deallocate(ChemRemov_col)
   if(allocated(ChemRemovCum_col))deallocate(ChemRemovCum_col)
   if(allocated(DOMChemLossCum_col))deallocate(DOMChemLossCum_col)
-  if(allocated(DOMChemLatGain_col))deallocate(DOMChemLatGain_col)
+  if(allocated(DisolChemLossCum_col))deallocate(DisolChemLossCum_col)
+  if(allocated(ChemLatGain_col))deallocate(ChemLatGain_col)
   if(allocated(ChemInvHourBeg_col))deallocate(ChemInvHourBeg_col)
   if(allocated(ChemLossCumHourBeg_col))deallocate(ChemLossCumHourBeg_col)
   end subroutine DestructPlantChemData

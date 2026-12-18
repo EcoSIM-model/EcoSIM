@@ -36,7 +36,7 @@ module TranspNoSaltMod
   use GridDataType
   use TranspNoSaltDataMod
   use IrrigationDataType
-  use TranspDOMChemMod, only: BeginDOMChemTransp, ApplyDOMChemTransp, DestructDOMChemTransp
+  use TranspPlantChemMod, only: BeginPlantChemTransp, ApplyPlantChemTransp, DestructPlantChemTransp
   implicit none
 
   private
@@ -59,7 +59,7 @@ module TranspNoSaltMod
   implicit none
 
   call DestructTransfrData
-  call DestructDOMChemTransp
+  call DestructPlantChemTransp
 
   end subroutine DestructTranspNoSalt
 !------------------------------------------------------------------------------------------
@@ -317,7 +317,7 @@ module TranspNoSaltMod
   call InitTranspNoSaltModel(I,J,NHW,NHE,NVN,NVS)
 
   ! Record DOC before transport so plant chemical in DOM can follow it.
-  call BeginDOMChemTransp(NHW,NHE,NVN,NVS)
+  call BeginPlantChemTransp(NHW,NHE,NVN,NVS)
 !
 ! TIME STEP USED IN GAS AND SOLUTE FLUX CALCULATIONS
 ! NPH=NPX,NPT=NPY
@@ -348,8 +348,9 @@ module TranspNoSaltMod
 
   call SummaryFluxes(I,J,NHE,NHW,NVS,NVN)
 
-  ! Move plant chemical in DOM with this hour's accepted DOC fluxes.
-  call ApplyDOMChemTransp(NHW,NHE,NVN,NVS)
+  ! Move plant chemical in DOM with this hour's accepted DOC fluxes, and
+  ! dissolved inorganic plant chemical with this hour's micropore water.
+  call ApplyPlantChemTransp(NHW,NHE,NVN,NVS)
 
   call ExitMassCheck(I,J,NHW,NHE,NVN,NVS)
 

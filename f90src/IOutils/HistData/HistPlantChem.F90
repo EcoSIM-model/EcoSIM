@@ -1,10 +1,11 @@
 submodule (HistDataType) HistPlantChem
   ! Description:
   ! History output of plant chemicals other than C, N and P: per chemical,
-  ! grid-cell totals of the soil dissolved and precipitated pools, root and
-  ! shoot pools, the root uptake rate, the cumulative net gain by erosion, the
-  ! pools held in litter and soil organic matter, and the cumulative off-site
-  ! removal and dissolved organic loss by water. Fields are named after each
+  ! grid-cell totals of the soil dissolved and precipitated pools, the
+  ! inorganic pool of the surface litter layer, root and shoot pools, the
+  ! root uptake rate, the cumulative net gain by erosion, the pools held in
+  ! litter and soil organic matter, and the cumulative off-site removal and
+  ! dissolved organic and inorganic loss by water. Fields are named after each
   ! chemical and exist only when plant chemicals are simulated.
   use data_const_mod,     only: spval => DAT_CONST_SPVAL
   use GridConsts,         only: JZ, JP
@@ -14,7 +15,8 @@ submodule (HistDataType) HistPlantChem
   use PlantChemConfigMod, only: NumPlantChems, PlantChemName
   use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemUptk_vr, &
                                 RootChemNonst_rpvr, ShootChem_pft, SoilChemErosCum_col, &
-                                SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, DOMChemLossCum_col
+                                SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, DOMChemLossCum_col, &
+                                DisolChemLossCum_col
   implicit none
 contains
 
@@ -39,6 +41,8 @@ contains
     allocate(this%h2D_DOMChem_col(beg_col:end_col,NumPlantChems));        this%h2D_DOMChem_col=spval
     allocate(this%h2D_ChemRemovCum_col(beg_col:end_col,NumPlantChems));   this%h2D_ChemRemovCum_col=spval
     allocate(this%h2D_DOMChemLossCum_col(beg_col:end_col,NumPlantChems)); this%h2D_DOMChemLossCum_col=spval
+    allocate(this%h2D_LitrChemInorg_col(beg_col:end_col,NumPlantChems)); this%h2D_LitrChemInorg_col=spval
+    allocate(this%h2D_DisolChemLossCum_col(beg_col:end_col,NumPlantChems)); this%h2D_DisolChemLossCum_col=spval
 
     DO ic=1,NumPlantChems
       cname=PlantChemName(ic)
@@ -87,6 +91,14 @@ contains
       data1d_ptr => this%h2D_DOMChemLossCum_col(beg_col:end_col,ic)
       call hist_addfld1d(fname='DOMChemLossCum_'//trim(cname)//'_col',units='g m-2',avgflag='I', &
         long_name='cumulative dissolved organic '//trim(cname)//' carried out by drainage, lateral flow and runoff',ptr_col=data1d_ptr)
+
+      data1d_ptr => this%h2D_LitrChemInorg_col(beg_col:end_col,ic)
+      call hist_addfld1d(fname='LitrChemInorg_'//trim(cname)//'_col',units='g m-2',avgflag='A', &
+        long_name='dissolved and precipitated '//trim(cname)//' in the surface litter layer',ptr_col=data1d_ptr)
+
+      data1d_ptr => this%h2D_DisolChemLossCum_col(beg_col:end_col,ic)
+      call hist_addfld1d(fname='DisolChemLossCum_'//trim(cname)//'_col',units='g m-2',avgflag='I', &
+        long_name='cumulative dissolved inorganic '//trim(cname)//' carried out by drainage, lateral flow and runoff',ptr_col=data1d_ptr)
     ENDDO
     call PrintInfo('end '//subname)
   end procedure register_hist_plant_chem
@@ -112,6 +124,8 @@ contains
       this%h2D_DOMChem_col(ncol,ic)        = sum(DOMChem_vr(ic,0:JZ,NY,NX))/area
       this%h2D_ChemRemovCum_col(ncol,ic)   = ChemRemovCum_col(ic,NY,NX)/area
       this%h2D_DOMChemLossCum_col(ncol,ic) = DOMChemLossCum_col(ic,NY,NX)/area
+      this%h2D_LitrChemInorg_col(ncol,ic)  = (SoilChemDisol_vr(ic,0,NY,NX)+SoilChemPrecip_vr(ic,0,NY,NX))/area
+      this%h2D_DisolChemLossCum_col(ncol,ic) = DisolChemLossCum_col(ic,NY,NX)/area
     ENDDO
     call PrintInfo('end '//subname)
   end procedure update_hist_plant_chem

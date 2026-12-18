@@ -59,7 +59,7 @@ module RestartMod
   use PlantChemConfigMod, only: NumPlantChems, PlantChemName
   use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, ShootChem_pft, &
                                 SoilChemErosCum_col, SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, &
-                                DOMChemLossCum_col
+                                DOMChemLossCum_col, DisolChemLossCum_col
   use SoilPlantChemMod,   only: InitSoilChemProfile
 implicit none
   private
@@ -5386,9 +5386,9 @@ implicit none
   DO ic=1,NumPlantChems
     suffix='_'//trim(PlantChemName(ic))
     complete=.true.
-    call restart_soil_profile_cache(ncid,flag,'SoilChemDisol_vr'//trim(suffix),SoilChemDisol_vr(ic,:,:,:), &
+    call restart_soil_profile_cache(ncid,flag,'SoilChemDisol_vr'//trim(suffix),SoilChemDisol_vr(ic,1:JZ,:,:), &
       'dissolved plant chemical in soil water','g d-2',complete)
-    call restart_soil_profile_cache(ncid,flag,'SoilChemPrecip_vr'//trim(suffix),SoilChemPrecip_vr(ic,:,:,:), &
+    call restart_soil_profile_cache(ncid,flag,'SoilChemPrecip_vr'//trim(suffix),SoilChemPrecip_vr(ic,1:JZ,:,:), &
       'precipitated plant chemical in soil','g d-2',complete)
     if(flag=='read' .and. .not.complete)then
       write(iulog,*)'Restart lacks soil pools of plant chemical ',trim(PlantChemName(ic)), &
@@ -5410,6 +5410,10 @@ implicit none
     if(flag=='read' .and. .not.complete)DOMChem_vr(ic,:,:,:)=0._r8
     call restart_column_memory(ncid,flag,'ChemRemovCum_col'//trim(suffix),ChemRemovCum_col(ic,:,:),'g d-2')
     call restart_column_memory(ncid,flag,'DOMChemLossCum_col'//trim(suffix),DOMChemLossCum_col(ic,:,:),'g d-2')
+    ! Surface litter-layer inorganic pools; a checkpoint without them held none.
+    call restart_column_memory(ncid,flag,'LitrChemDisol_col'//trim(suffix),SoilChemDisol_vr(ic,0,:,:),'g d-2')
+    call restart_column_memory(ncid,flag,'LitrChemPrecip_col'//trim(suffix),SoilChemPrecip_vr(ic,0,:,:),'g d-2')
+    call restart_column_memory(ncid,flag,'DisolChemLossCum_col'//trim(suffix),DisolChemLossCum_col(ic,:,:),'g d-2')
   ENDDO
   call PrintInfo('end '//subname)
   end subroutine restartnc_plant_chem

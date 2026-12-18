@@ -1,6 +1,6 @@
 set(NONSALT_MOD_SOURCES
   TranspNoSaltDataMod.F90
-  TranspDOMChemMod.F90
+  TranspPlantChemMod.F90
   InitNoSaltTransportMod.F90  
   TranspNoSaltFastMod.F90
   TranspNoSaltSlowMod.F90
