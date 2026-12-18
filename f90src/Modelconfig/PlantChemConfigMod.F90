@@ -4,7 +4,8 @@ module PlantChemConfigMod
   ! Reads the optional &plant_chem namelist group, which defines how many
   ! chemicals are simulated and, for each, its plant-mobility group, root
   ! uptake parameter, senescence remobilization, root-mycorrhiza exchange rate
-  ! (immobile group), solubility and initial soil content. With no group
+  ! (immobile group), grain entry factor (mobile group), solubility and
+  ! initial soil content. With no group
   ! present the count is zero and no chemical state is simulated.
   use data_kind_mod, only: r8 => DAT_KIND_R8
   use abortutils,    only: endrun, iulog
@@ -37,6 +38,7 @@ module PlantChemConfigMod
   real(r8), public :: PlantChemTSCF(MaxPlantChems)               !transpiration stream concentration factor, [-]
   real(r8), public :: PlantChemRemob(MaxPlantChems)              !fraction retained by the plant when its tissue falls as litter (N-like group only), [-]
   real(r8), public :: PlantChemMycoExch(MaxPlantChems)           !fraction of the root-mycorrhiza nonstructural concentration difference removed per hour (immobile group only), [h-1]
+  real(r8), public :: PlantChemGrainFrac(MaxPlantChems)          !grain chemical to carrier ratio relative to the shoot nonstructural pool (mobile group only), [-]
   real(r8), public :: PlantChemSolubility(MaxPlantChems)         !saturation concentration in soil water, [g m-3 water]
   real(r8), public :: PlantChemSoilInit(MaxPlantChems)           !initial dissolved plus precipitated content, [g m-3 soil]
 
@@ -58,11 +60,12 @@ contains
   real(r8) :: plant_chem_tscf(MaxPlantChems)
   real(r8) :: plant_chem_remob(MaxPlantChems)
   real(r8) :: plant_chem_myco_exch(MaxPlantChems)
+  real(r8) :: plant_chem_grain_frac(MaxPlantChems)
   real(r8) :: plant_chem_solubility(MaxPlantChems)
   real(r8) :: plant_chem_soil_init(MaxPlantChems)
 
   namelist /plant_chem/plant_chem_num,plant_chem_name,plant_chem_group,plant_chem_tscf, &
-    plant_chem_remob,plant_chem_myco_exch,plant_chem_solubility,plant_chem_soil_init
+    plant_chem_remob,plant_chem_myco_exch,plant_chem_grain_frac,plant_chem_solubility,plant_chem_soil_init
 
   plant_chem_num        = 0
   plant_chem_name       = ''
@@ -70,6 +73,7 @@ contains
   plant_chem_tscf       = 1._r8
   plant_chem_remob      = 0._r8
   plant_chem_myco_exch  = 0._r8
+  plant_chem_grain_frac = 0._r8
   plant_chem_solubility = 1.e3_r8
   plant_chem_soil_init  = 0._r8
 
@@ -113,6 +117,15 @@ contains
         ' the root-mycorrhizal C,N,P exchange rate; set it to 0 for ',trim(plant_chem_name(ic))
       call endrun('stopped in '//trim(mod_filename), __LINE__)
     endif
+    if(plant_chem_grain_frac(ic)<0._r8 .or. plant_chem_grain_frac(ic)>1._r8)then
+      write(iulog,*)'plant_chem_grain_frac must be within 0 and 1 for ',trim(plant_chem_name(ic))
+      call endrun('stopped in '//trim(mod_filename), __LINE__)
+    endif
+    if(plant_chem_group(ic)/=ichem_mobile .and. plant_chem_grain_frac(ic)>0._r8)then
+      write(iulog,*)'plant_chem_grain_frac applies only to the mobile group (3); the N-like group follows', &
+        ' grain N and the immobile group does not enter grain; set it to 0 for ',trim(plant_chem_name(ic))
+      call endrun('stopped in '//trim(mod_filename), __LINE__)
+    endif
     if(plant_chem_solubility(ic)<=0._r8)then
       write(iulog,*)'plant_chem_solubility must be positive for ',trim(plant_chem_name(ic))
       call endrun('stopped in '//trim(mod_filename), __LINE__)
@@ -126,15 +139,16 @@ contains
     PlantChemTSCF(ic)       = plant_chem_tscf(ic)
     PlantChemRemob(ic)      = plant_chem_remob(ic)
     PlantChemMycoExch(ic)   = plant_chem_myco_exch(ic)
+    PlantChemGrainFrac(ic)  = plant_chem_grain_frac(ic)
     PlantChemSolubility(ic) = plant_chem_solubility(ic)
     PlantChemSoilInit(ic)   = plant_chem_soil_init(ic)
   ENDDO
   if(NumPlantChems>0)then
     write(iulog,*)'plant chemicals: name, group, TSCF, remobilized fraction, root-mycorrhiza exchange [h-1],', &
-      ' solubility [g m-3 water], initial content [g m-3 soil]'
+      ' grain entry factor, solubility [g m-3 water], initial content [g m-3 soil]'
     DO ic=1,NumPlantChems
-      write(iulog,'(a16,i4,5es12.4)')PlantChemName(ic),PlantChemGroup(ic),PlantChemTSCF(ic), &
-        PlantChemRemob(ic),PlantChemMycoExch(ic),PlantChemSolubility(ic),PlantChemSoilInit(ic)
+      write(iulog,'(a16,i4,6es12.4)')PlantChemName(ic),PlantChemGroup(ic),PlantChemTSCF(ic), &
+        PlantChemRemob(ic),PlantChemMycoExch(ic),PlantChemGrainFrac(ic),PlantChemSolubility(ic),PlantChemSoilInit(ic)
     ENDDO
   endif
   end subroutine ReadPlantChemNamelist

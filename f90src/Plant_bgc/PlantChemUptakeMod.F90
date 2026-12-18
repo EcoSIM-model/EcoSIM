@@ -26,6 +26,7 @@ module PlantChemUptakeMod
   use DebugToolMod,       only: PrintInfo
   use PlantBGCPars,       only: FMYC
   use PlantChemConfigMod, only: NumPlantChems, PlantChemTSCF, PlantChemGroup, PlantChemRemob, PlantChemMycoExch, &
+                                PlantChemGrainFrac, &
                                 ichem_immobile, ichem_nlike, ichem_mobile, NumShootChemOrgs, &
                                 ichemorg_leaf, ichemorg_sheath, ichemorg_stalk, ichemorg_reserve, &
                                 ichemorg_huskear, ichemorg_grain, ichemorg_stdead
@@ -285,7 +286,10 @@ contains
   ! instead, and the rest stays in the source for the loss step, so a source
   ! emptied by a loss does not send its chemical along a small remaining
   ! transfer. The immobile group reaches only the
-  ! xylem-fed leaf, sheath and stalk; the mobile group stays nonstructural.
+  ! xylem-fed leaf, sheath and stalk. The mobile group stays nonstructural
+  ! except in grain, which it enters with grain C gain scaled by
+  ! PlantChemGrainFrac, so grain reaches that fraction of the shoot
+  ! nonstructural chemical to C ratio.
   ! Transpiration deposit: of the immobile chemical the xylem delivered this
   ! hour, what growing organs did not take is deposited in the leaves while
   ! live leaf C remains; earlier shoot nonstructural chemical stays there.
@@ -544,6 +548,9 @@ contains
         DO io=ichemorg_leaf,ichemorg_stalk
           Grow(io)=max(0._r8,aS(Ec,io)-bS(Ec,io))
         ENDDO
+      ELSE
+        ! the mobile group enters phloem-fed grain only, scaled by its grain entry factor
+        Grow(ichemorg_grain)=PlantChemGrainFrac(ic)*max(0._r8,aS(Ec,ichemorg_grain)-bS(Ec,ichemorg_grain))
       ENDIF
       Down=0._r8
       StorIn=0._r8
