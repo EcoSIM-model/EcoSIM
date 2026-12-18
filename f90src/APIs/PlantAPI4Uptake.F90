@@ -182,6 +182,7 @@ implicit none
     plt_ew%RawIsoTCanopy2Atm_pft(NZ)        = RawIsoTCanopy2Atm_pft(NZ,NY,NX)    !canopy resistance, updated iteratively
     plt_morph%CanopyHeightLive_pft(NZ)      = CanopyHeightLive_pft(NZ,NY,NX)       !canopy height, set as prescribed input
     plt_morph%CanopyHeightDead_pft(NZ)      = CanopyHeightDead_pft(NZ,NY,NX)
+    plt_morph%StubbleTurnoverKd_pft(NZ) = StubbleTurnoverKd_pft(NZ,NY,NX)
     plt_morph%CanopyStemSurfArea_pft(NZ)    = CanopyStemSurfArea_pft(NZ,NY,NX)     !canopy stem area, set as prescribed input
     plt_morph%CanopyLeafArea_pft(NZ)        = CanopyLeafArea_pft(NZ,NY,NX)     !canopy leaf area, set as prescribed input
     plt_morph%MaxSoilLays4Root_pft(NZ)      = NK_col(NY,NX)                     !can be derived from root type, set to maximum for simplicity

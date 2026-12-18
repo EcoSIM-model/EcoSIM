@@ -28,6 +28,7 @@ module grosubsMod
   use LitterFallMod
   use PlantBranchMod
   use PlantPhenolMod, only : PhenologyUpdate
+  use StandDeadTransformMod, only: Live2DeadTransformation, ApplyCropStubbleTillage
   use PlantBalMod
   implicit none
 
@@ -118,174 +119,14 @@ module grosubsMod
     !call CheckPlantBalanceZ(yearIJ,NZ,header=subname)
   ENDDO D9985
   !
-  call Live2DeadTransformation(yearIJ)     
+  ! Retained stubble responds even when no live plant entered D9985.
+  call ApplyCropStubbleTillage(yearIJ)
+  call Live2DeadTransformation(yearIJ)
   !call CheckPlantBalanceZ(yearIJ,NZ=1,header=subname//'L2DEAD')  
   !
   end associate
   call PrintInfo('end '//subname)
   END subroutine GrowPlants
-
-!----------------------------------------------------------------------------------------------------
-  subroutine Live2DeadTransformation(yearIJ)
-  ! Description:
-  ! Transfer standing residue to litter once per hour and update plant element budgets.
-  implicit none
-  type(yearIJ_type), intent(in) :: yearIJ  
-  character(len=*), parameter :: subname='Live2DeadTransformation'
-  integer :: L,K,NZ,M,NE,NB
-  real(r8) :: XFRE
-  real(r8), parameter :: StandingDeadKd_annual=1.0E-03_r8  !physical lodging of natural annual herbs [h-1]
-  real(r8), parameter :: StandingDeadKd_decid=1.5814E-04_r8  !first-order decay rate of deciduous standing dead biomass to litter
-  real(r8), parameter :: StandingDeadKd_other=1.5814E-05_r8  !first-order decay rate of non-deciduous standing dead biomass to litter
-  real(r8) :: FallFraction !fraction of standing residue transferred this hour [-]
-!     begin_execution
-
-  call PrintInfo('beg '//subname)
-  associate(                                                                    &
-    DeadHeight => plt_morph%CanopyHeightDead_pft, & !inout: standing residue height [m, PFT]
-    GrowthHabit => plt_pheno%iPlantPhenolPattern_pft, & !input: annual/perennial class [-, PFT]
-    PhenologyType => plt_pheno%iPlantPhenolType_pft, & !input: evergreen/deciduous class [-, PFT]
-    CanopyGrowEnergyLow_pft => plt_pheno%CanopyGrowEnergyLow_pft ,& !input: low-temperature inactivation, [J mol-1], PFT
-    CanopyGrowEnergyHigh_pft => plt_pheno%CanopyGrowEnergyHigh_pft ,& !input: high-temperature inactivation, [J mol-1], PFT
-    CH4ByFire_CumYr_pft            => plt_distb%CH4ByFire_CumYr_pft            ,& !input  :plant CH4 emission from fire, [g d-2 ]
-    CO2ByFire_CumYr_pft            => plt_distb%CO2ByFire_CumYr_pft            ,& !input  :plant CO2 emission from fire, [g d-2 ]
-    CumSoilThickness_vr            => plt_site%CumSoilThickness_vr             ,& !input  :depth to bottom of soil layer from surface of grid cell, [m]
-    EcoHavstElmntCum_pft           => plt_distb%EcoHavstElmntCum_pft           ,& !input  :total plant element harvest, [gC d-2 ]
-    GrossCO2Fix_pft                => plt_bgcr%GrossCO2Fix_pft                 ,& !input  :total gross CO2 fixation, [gC d-2 ]
-    GrossResp_pft                  => plt_bgcr%GrossResp_pft                   ,& !input  :total plant respiration, [gC d-2 ]
-    HourReq4LeafOut_brch           => plt_pheno%HourReq4LeafOut_brch           ,& !input  :hours above threshold temperature required for spring leafout/dehardening, [-]
-    Hours4Leafout_brch             => plt_pheno%Hours4Leafout_brch             ,& !input  :heat requirement for spring leafout/dehardening, [h]
-    IsPlantActive_pft              => plt_pheno%IsPlantActive_pft              ,& !input  :flag for living pft, [-]
-    MaxNumRootLays                 => plt_site%MaxNumRootLays                  ,& !input  :maximum root layer number,[-]
-    N2ObyFire_CumYr_pft            => plt_distb%N2ObyFire_CumYr_pft            ,& !input  :plant N2O emission from fire, [g d-2 ]
-    NH3Emis_CumYr_pft              => plt_bgcr%NH3Emis_CumYr_pft               ,& !input  :total canopy NH3 flux, [gN d-2 ]
-    NH3byFire_CumYr_pft            => plt_distb%NH3byFire_CumYr_pft            ,& !input  :plant NH3 emission from fire, [g d-2 ]
-    NP0                            => plt_site%NP0                             ,& !input  :intitial number of plant species,[-]
-    NP                             => plt_site%NP                              ,& !input  :current number of plant species,[-]
-    NU                             => plt_site%NU                              ,& !input  :current soil surface layer number, [-]
-    TKS_vr                         => plt_ew%TKS_vr                            ,& !input  :mean annual soil temperature, [K]
-    TempOffset_pft                 => plt_pheno%TempOffset_pft                 ,& !input  :adjustment of Arhhenius curves for plant thermal acclimation, [oC]
-    NetCumElmntFlx2Plant_pft       => plt_pheno%NetCumElmntFlx2Plant_pft       ,& !input  :effect of canopy element status on seed set, [-]
-    NumOfBranches_pft              => plt_morph%NumOfBranches_pft              ,& !input  :number of branches,[-]
-    PO4byFire_CumYr_pft            => plt_distb%PO4byFire_CumYr_pft            ,& !input  :plant PO4 emission from fire, [g d-2 ]
-    PlantExudElm_CumYr_pft         => plt_rbgc%PlantExudElm_CumYr_pft          ,& !input  :total net root element uptake (+ve) - exudation (-ve), [gC d-2 ]
-    PlantN2Fix_CumYr_pft           => plt_bgcr%PlantN2Fix_CumYr_pft            ,& !input  :total plant N2 fixation, [g d-2 ]
-    RootElms_pft                   => plt_biom%RootElms_pft                    ,& !input  :plant root element mass, [g d-2]
-    SeasonalNonstElms_pft          => plt_biom%SeasonalNonstElms_pft           ,& !input  :plant stored nonstructural element at current step, [g d-2]
-    ShootElms_pft                  => plt_biom%ShootElms_pft                   ,& !input  :canopy shoot structural chemical element mass, [g d-2]
-    EnablePlantLeafOut_brch        => plt_pheno%EnablePlantLeafOut_brch        ,& !input  :branch phenology flag, [-]
-    iPlant2ndGrothPattern_pft      => plt_pheno%iPlant2ndGrothPattern_pft      ,& !input  :plant expression of secondary growth, [-]                
-    fTCanopyGroth_pft              => plt_pheno%fTCanopyGroth_pft              ,& !inoput :canopy temperature growth function, [-]
-    iPlantRootProfile_pft          => plt_pheno%iPlantRootProfile_pft          ,& !input  :plant growth type (vascular, non-vascular),[-]
-    iPlantTurnoverPattern_pft      => plt_pheno%iPlantTurnoverPattern_pft      ,& !input  :phenologically-driven above-ground turnover: all, foliar only, none,[-]
-    iYearCurrent                   => plt_site%iYearCurrent                    ,& !input  :current year,[-]
-    k_fine_comp                    => pltpar%k_fine_comp                       ,& !input  :fine litter complex id
-    k_woody_comp                   => pltpar%k_woody_comp                      ,& !input  :woody litter complex id
-    SurfLitrfallElms_pft           => plt_bgcr%SurfLitrfallElms_pft            ,& !output :surface litterfall
-    LitrfalStrutElms_CumYr_pft     => plt_bgcr%LitrfalStrutElms_CumYr_pft      ,& !inoput :total plant element LitrFall, [g d-2 ]
-    LitrfallElms_pft               => plt_bgcr%LitrfallElms_pft                ,& !inoput :plant element LitrFall, [g d-2 h-1]
-    LitrfallElms_pvr               => plt_bgcr%LitrfallElms_pvr                ,& !inoput :plant LitrFall element, [g d-2 h-1]
-    StandDeadCompKElms_pft         => plt_biom%StandDeadCompKElms_pft          ,& !inoput :standing dead element fraction, [g d-2]
-    SurfLitrfalStrutElms_CumYr_pft => plt_bgcr%SurfLitrfalStrutElms_CumYr_pft  ,& !inoput :total surface LitrFall element, [g d-2]
-    doInitPlant_pft                => plt_pheno%doInitPlant_pft                ,& !inoput :PFT initialization flag:0=no,1=yes,[-]
-    NetPrimProduct_pft             => plt_bgcr%NetPrimProduct_pft              ,& !output :total net primary productivity, [gC d-2]
-    PlantinDepz_pft                => plt_morph%PlantinDepz_pft                ,& !output :planting depth, [m]
-    iDayPlanting_pft               => plt_distb%iDayPlanting_pft               ,& !output :day of planting,[-]
-    iYearPlanting_pft              => plt_distb%iYearPlanting_pft               & !output :year of planting,[-]
-  )
-  D9975: DO NZ=1,NP0
-    if(NZ.GT.NP)then
-      !fallow slot: residue only, so the canopy temperature function is not
-      !updated by the uptake model; use the soil surface temperature instead
-      fTCanopyGroth_pft(NZ)=calc_canopy_grow_tempf(real_truncate(TKS_vr(NU)+TempOffset_pft(NZ),1.e-3_r8), &
-        CanopyGrowEnergyLow_pft(NZ),CanopyGrowEnergyHigh_pft(NZ))
-    endif
-    if(UsesAnnualLodging(GrowthHabit(NZ),PhenologyType(NZ),iPlantRootProfile_pft(NZ)))then
-      ! Lodging moves intact material to surface litter independently of temperature.
-      ! Reducing height and mass together keeps stem radius constant at fixed density.
-      FallFraction=StandingDeadKd_annual
-      if(sum(StandDeadCompKElms_pft(ielmc,:,NZ))>0._r8)then
-        DeadHeight(NZ)=DeadHeight(NZ)*(1._r8-FallFraction)
-      else
-        DeadHeight(NZ)=0._r8
-      endif
-    else if(iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. .NOT.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))then
-      FallFraction=StandingDeadKd_decid*fTCanopyGroth_pft(NZ)
-    else
-      FallFraction=StandingDeadKd_other*fTCanopyGroth_pft(NZ)
-    endif
-    !
-    !     ACTIVATE DORMANT SEEDS
-    !
-    IF(doInitPlant_pft(NZ).EQ.itrue)THEN
-      D205: DO NB=1,NumOfBranches_pft(NZ)      
-        IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iTrue .AND. Hours4Leafout_brch(NB,NZ).GE.HourReq4LeafOut_brch(NB,NZ))THEN
-          iDayPlanting_pft(NZ)  = yearIJ%I
-          iYearPlanting_pft(NZ) = iYearCurrent
-          PlantinDepz_pft(NZ)   = 0.005_r8+CumSoilThickness_vr(0)
-          doInitPlant_pft(NZ)   = ifalse   !mark plant as initialized
-          exit  
-        ENDIF  
-      ENDDO D205
-    ENDIF
-    !
-    !     LitrFall FROM STANDING DEAD (i.e. loss of standing dead)
-    !
-    !     XFRE=transfer of one element in one residue fraction
-    !    
-    D6235: DO M=1,jsken
-      DO NE=1,NumPlantChemElms
-        XFRE=FallFraction*StandDeadCompKElms_pft(NE,M,NZ)
-        
-        IF(iPlantTurnoverPattern_pft(NZ).EQ.0 .OR. .not.is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))THEN
-          !grass/bryophyte
-          LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,0,NZ)+XFRE
-        ELSE
-          !trees
-          LitrfallElms_pvr(NE,M,k_woody_comp,0,NZ)=LitrfallElms_pvr(NE,M,k_woody_comp,0,NZ)+XFRE
-        ENDIF
-        StandDeadCompKElms_pft(NE,M,NZ)=StandDeadCompKElms_pft(NE,M,NZ)-XFRE
-      ENDDO
-    ENDDO D6235
-    !
-    !     ACCUMULATE TOTAL SURFACE, SUBSURFACE LitrFall
-    !
-    !   diagnose surface literfall 
-    !
-    SurfLitrfallElms_pft(:,NZ)=0._r8
-    DO K=1,pltpar%NumOfPlantLitrCmplxs      
-      D6431: DO M=1,jsken
-        DO NE=1,NumPlantChemElms
-          SurfLitrfallElms_pft(NE,NZ)           = SurfLitrfallElms_pft(NE,NZ)+LitrfallElms_pvr(NE,M,K,0,NZ)
-          SurfLitrfalStrutElms_CumYr_pft(NE,NZ) = SurfLitrfalStrutElms_CumYr_pft(NE,NZ)+LitrfallElms_pvr(NE,M,K,0,NZ)
-        ENDDO
-      ENDDO D6431  
-    ENDDO
-    !
-    !   the following purposely starts from layer 0.
-    !
-    LitrfallElms_pft(1:NumPlantChemElms,NZ)=0._r8
-    D8955: DO L=0,MaxNumRootLays
-      DO K=1,pltpar%NumOfPlantLitrCmplxs      
-        D6430: DO M=1,jsken
-          DO NE=1,NumPlantChemElms
-            LitrfallElms_pft(NE,NZ)=LitrfallElms_pft(NE,NZ)+LitrfallElms_pvr(NE,M,K,L,NZ)
-          enddo         
-        ENDDO D6430      
-      ENDDO
-    ENDDO D8955    
-
-    DO NE=1,NumPlantChemElms
-      LitrfalStrutElms_CumYr_pft(NE,NZ)=LitrfalStrutElms_CumYr_pft(NE,NZ)+LitrfallElms_pft(NE,NZ)
-    ENDDO
-
-    !   GrossResp_pft < 0 respired into atmosphere
-    NetPrimProduct_pft(NZ) = GrossCO2Fix_pft(NZ)+GrossResp_pft(NZ)
-
-  ENDDO D9975
-  end associate
-  call PrintInfo('end '//subname)
-  end subroutine Live2DeadTransformation
 
 !----------------------------------------------------------------------------------------------------
   subroutine GrowOnePlant(yearIJ,NZ,CanopyHeight_copy)

@@ -106,6 +106,7 @@ module PlantMorphologyAPIData
   real(r8), pointer :: ClumpFactor_pft(:)              => null() !clumping factor for self-shading in canopy layer,                           [-]
   real(r8), pointer :: ShootNodeNumAtPlanting_pft(:)   => null() !number of nodes in seed,                                                    [-]
   real(r8), pointer :: CanopyHeightLive_pft(:)             => null() !live plant canopy height,                                                              [m]
+  real(r8), pointer :: StubbleTurnoverKd_pft(:) => null() !crop-residue origin turnover coefficient; -1 unset, [h-1]
   real(r8), pointer :: CanopyHeightDead_pft(:)        => null() !canopy height for standing dead, [m]
   real(r8), pointer :: StalkHeight_pft(:)              => null() !stalk height/length, [m]
   real(r8), pointer :: StemSpecVolume_pft(:)               => null()  !stalk specific volume, [m3 gC-1]
@@ -289,6 +290,7 @@ contains
   allocate(this%Num1stRootAxesPP_pft(JP1)); this%Num1stRootAxesPP_pft=0._r8
   allocate(this%Radius95pctMature_pft(JP1)); this%Radius95pctMature_pft=0._r8
   allocate(this%CanopyHeightLive_pft(JP1));this%CanopyHeightLive_pft=spval
+  allocate(this%StubbleTurnoverKd_pft(JP1));this%StubbleTurnoverKd_pft=-1._r8
   allocate(this%CanopyHeightDead_pft(JP1)); this%CanopyHeightDead_pft=spval
   allocate(this%StalkHeight_pft(JP1)); this%StalkHeight_pft=spval
   allocate(this%StemSpecVolume_pft(JP1)); this%StemSpecVolume_pft=0._r8
@@ -499,6 +501,7 @@ contains
   if(associated(this%ClumpFactor_pft))deallocate(this%ClumpFactor_pft);nullify(this%ClumpFactor_pft)
   if(associated(this%ShootNodeNumAtPlanting_pft))deallocate(this%ShootNodeNumAtPlanting_pft);nullify(this%ShootNodeNumAtPlanting_pft)
   if(associated(this%CanopyHeightLive_pft))deallocate(this%CanopyHeightLive_pft);nullify(this%CanopyHeightLive_pft)
+  if(associated(this%StubbleTurnoverKd_pft))deallocate(this%StubbleTurnoverKd_pft);nullify(this%StubbleTurnoverKd_pft)
   if(associated(this%CanopyHeightDead_pft))deallocate(this%CanopyHeightDead_pft);nullify(this%CanopyHeightDead_pft)
   if(associated(this%StalkHeight_pft))deallocate(this%StalkHeight_pft);nullify(this%StalkHeight_pft)
   if(associated(this%StemSpecVolume_pft))deallocate(this%StemSpecVolume_pft);nullify(this%StemSpecVolume_pft)

@@ -351,6 +351,8 @@ module Hour1Mod
       QLaterFlow2Cell_col(NY,NX)    = 0._r8
       QCanopyWatLoss2Dist_col(NY,NX)     = 0._r8
       CanopyHeatLoss2Dist_col(NY,NX)     = 0._r8
+      TilledStubbleLitterC_col(NY,NX)    = 0._r8
+      TilledStubbleHeat_col(NY,NX)       = 0._r8
       HydroSufDOCFlx_col(NY,NX)      = 0._r8
       HydroSufDONFlx_col(NY,NX)      = 0._r8
       HydroSufDOPFlx_col(NY,NX)      = 0._r8

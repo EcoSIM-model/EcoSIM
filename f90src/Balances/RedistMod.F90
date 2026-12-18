@@ -6,7 +6,7 @@ module RedistMod
   use data_kind_mod,     only: r8 => DAT_KIND_R8
   use abortutils,        only: padr, print_info, endrun,  destroy
   use minimathmod,       only: safe_adb, AZMAX1, AZERO, fixEXConsumpFlux, fixnegmass, isclose
-  use EcoSiMParDataMod,  only: micpar
+  use EcoSiMParDataMod,  only: micpar, pltpar
   use SurfLitterPhysMod, only: UpdateLitRPhys
   use HydroThermData,    only: SurfSensHeatConduct_col, SurfLatHeatVapDeriv_col
   use InitSOMBGCMOD,     only: MicrobeByLitterFall
@@ -1424,7 +1424,7 @@ module RedistMod
   real(r8) :: HRAINR,RAINR
 
   real(r8) :: VLWatMicP1X,ENGYR,TK1X
-  real(r8) :: OSCMK,dOM
+  real(r8) :: OSCMK,dOM,DryStubbleC,DryCarbon,WetCarbon
 !     begin_execution
 !     ADD ABOVE-GROUND LitrFall FROM EXTRACT.F TO SURFACE RESIDUE
 !
@@ -1437,6 +1437,7 @@ module RedistMod
 !
   call PrintInfo('beg '//subname)
   dWat=0._r8; dHeat=0._r8
+  DryStubbleC=TilledStubbleLitterC_col(NY,NX)
   
   DO   K=1,micpar%NumOfPlantLitrCmplxs
     OSCMK=0._r8
@@ -1449,8 +1450,16 @@ module RedistMod
       ENDDO
       
       SoilOrgM_vr(ielmc,0,NY,NX)   = SoilOrgM_vr(ielmc,0,NY,NX)+dOM
-      RAINR                        = dOM*ThetaCX(K)
-      HRAINR                       = (RAINR*cpw+gOC_to_m3_OM(dOM)*cpo)*TairK_col(NY,NX)
+      ! Crop stubble is dry material with an explicit internal heat transfer.
+      ! Preserve legacy litterfall moisture/ambient enthalpy for other material.
+      DryCarbon=0._r8
+      if(K==pltpar%k_fine_comp)then
+        DryCarbon=min(dOM,DryStubbleC)
+        DryStubbleC=DryStubbleC-DryCarbon
+      endif
+      WetCarbon=dOM-DryCarbon
+      RAINR                        = WetCarbon*ThetaCX(K)
+      HRAINR                       = (RAINR*cpw+gOC_to_m3_OM(WetCarbon)*cpo)*TairK_col(NY,NX)
       WatFLo2LitR_col(NY,NX)       = WatFLo2LitR_col(NY,NX)+RAINR
 
       VLWatMicP_vr(0,NY,NX)          = VLWatMicP_vr(0,NY,NX)+RAINR
@@ -1470,6 +1479,12 @@ module RedistMod
   ENDDO
 
   call SumSurfMicBGCFluxes(I,J,NY,NX)
+
+  dHeat=dHeat+TilledStubbleHeat_col(NY,NX)
+  HeatFLoByWat2LitR_col(NY,NX)=HeatFLoByWat2LitR_col(NY,NX)+TilledStubbleHeat_col(NY,NX)
+  ! Offset the corresponding loss in HeatFlx2Canopy in the landscape inventory
+  ! ledger. This is internal heat, so it is not added to PrecHeat_col.
+  HEATIN_lnd=HEATIN_lnd+TilledStubbleHeat_col(NY,NX)
 
   !update litter physical property
   call UpdateLitRPhys(I,J,NY,NX,dWat,dHeat,HEATIN_lnd)

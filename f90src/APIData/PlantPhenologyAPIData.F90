@@ -45,6 +45,7 @@ module PlantPhenologyAPIData
   real(r8), pointer :: RateRefLeafAppearance_pft(:)      => null()     !rate of leaf initiation,                                [h-1 at 25 oC]
   real(r8), pointer :: CriticPhotoPeriod_pft(:)      => null()     !critical daylength for phenological progress,           [h]
   real(r8), pointer :: PhotoPeriodSens_pft(:)        => null()     !difference between current and critical daylengths used to calculate  phenological progress, [h]
+  real(r8), pointer :: StandingDeadKdCrop_pft(:) => null() !crop-stubble turnover coefficient by PFT, [h-1]
   real(r8), pointer :: FloralPhotoSens_pft(:) => null() !exponential floral photoperiod sensitivity, [h-1]
   real(r8), pointer :: FloralPhotoOpt_pft(:) => null() !fully inductive floral photoperiod; -1 uses resolved XDL, [h]
   integer,  pointer :: iEmbryophyteType_pft(:)       => null()      !plant embrophyte
@@ -198,6 +199,7 @@ contains
   allocate(this%RefNodeInitRate_pft(JP1));this%RefNodeInitRate_pft=spval
   allocate(this%CriticPhotoPeriod_pft(JP1));this%CriticPhotoPeriod_pft=spval
   allocate(this%PhotoPeriodSens_pft(JP1));this%PhotoPeriodSens_pft=spval
+  allocate(this%StandingDeadKdCrop_pft(JP1));this%StandingDeadKdCrop_pft=1.5814E-04_r8
   allocate(this%FloralPhotoSens_pft(JP1));this%FloralPhotoSens_pft=0.0_r8
   allocate(this%FloralPhotoOpt_pft(JP1));this%FloralPhotoOpt_pft=-1.0_r8
   allocate(this%isPlantBranchAlive_brch(MaxNumBranches,JP1));this%isPlantBranchAlive_brch=iFalse
@@ -260,6 +262,7 @@ contains
   if(associated(this%RateRefLeafAppearance_pft))deallocate(this%RateRefLeafAppearance_pft);nullify(this%RateRefLeafAppearance_pft)
   if(associated(this%CriticPhotoPeriod_pft))deallocate(this%CriticPhotoPeriod_pft);nullify(this%CriticPhotoPeriod_pft)
   if(associated(this%PhotoPeriodSens_pft))deallocate(this%PhotoPeriodSens_pft);nullify(this%PhotoPeriodSens_pft)
+  if(associated(this%StandingDeadKdCrop_pft))deallocate(this%StandingDeadKdCrop_pft);nullify(this%StandingDeadKdCrop_pft)
   if(associated(this%FloralPhotoSens_pft))deallocate(this%FloralPhotoSens_pft);nullify(this%FloralPhotoSens_pft)
   if(associated(this%FloralPhotoOpt_pft))deallocate(this%FloralPhotoOpt_pft);nullify(this%FloralPhotoOpt_pft)
   if(associated(this%iEmbryophyteType_pft))deallocate(this%iEmbryophyteType_pft);nullify(this%iEmbryophyteType_pft)

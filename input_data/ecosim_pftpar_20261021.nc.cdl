@@ -1174,10 +1174,19 @@ variables:
 		CanopySnowAreaCoeff:long_name = "Added interception area per retained snow volume by interception class" ;
 		CanopySnowAreaCoeff:comment = "Shared vector in ascending Fortran index order; first element maps to fortran_lower_bound; omitted fields use legacy defaults." ;
 
+	double STUB_KD(npfts) ;
+		STUB_KD:units = "h-1" ;
+		STUB_KD:long_name = "Crop standing-stubble turnover coefficient at unit canopy-temperature response" ;
+		STUB_KD:comment = "Per-PFT crop rate; applied only to annual herbaceous crop residue. Actual hourly transfer fraction is clipped(STUB_KD*fTCanopyGroth,0,1). Initial stubble height is the per-harvest HCUT. Maize and soybean use user-selected turnover times of 0.5 and 0.2 years (365 days/year), respectively, at unit canopy-temperature response; other PFTs retain the legacy coefficient." ;
+		STUB_KD:valid_range = 0., 1. ;
+		STUB_KD:default_value = 0.00015814 ;
+
 // global attributes:
 		:description = "plant trait parameterization for ecosim created on 2024/03/14/10:02:16" ;
 		:history = "2026-10-21: ecosim_pftpar_20261021.nc = ecosim_pftpar_20260915.nc + IROOTJK, CANHT from ecosim_pftpar_20261014.nc (matched by pft name; clva34<-clva35, bdlf42<-bdlf43, moss22<-moss62, lich22<-lich62)\n",
-			"Sat Oct 18 12:06:29 2025: ncrcat ecosim_pftpar_20240723.nc /Users/jinyuntang/work/github/ecosim_benchmark/RiceUSTWT/Rice_pftpar_20251017.nc ecosim_pftpar_20251018.nc" ;
+			"Sat Oct 18 12:06:29 2025: ncrcat ecosim_pftpar_20240723.nc /Users/jinyuntang/work/github/ecosim_benchmark/RiceUSTWT/Rice_pftpar_20251017.nc ecosim_pftpar_20251018.nc\n",
+			"2026-12-18: Added optional per-PFT STUB_KD, initialized to the legacy coefficient.\n",
+			"2026-12-18: Set STUB_KD for all maize and soybean PFTs to 1/(0.5*365*24) and 1/(0.2*365*24) h-1, respectively, using user-selected e-folding turnover times." ;
 		:NCO = "netCDF Operators version 5.3.5 (Homepage = http://nco.sf.net, Code = http://github.com/nco/nco, Citation = 10.1016/j.envsoft.2008.03.004)" ;
 data:
 
@@ -2754,4 +2763,19 @@ data:
  CanopySnowCapacityPerArea = 0.0001, 0.0002, 0.0003, 0.002, 0.007 ;
 
  CanopySnowAreaCoeff = 30, 20, 70, 40, 100 ;
+
+ STUB_KD = 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00022831050228310502, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00057077625570776253, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00022831050228310502, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00057077625570776253,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814,
+    0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00015814, 0.00022831050228310502,
+    0.00057077625570776253, 0.00015814, 0.00015814, 0.00015814, 0.00015814 ;
 }

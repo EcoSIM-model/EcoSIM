@@ -46,6 +46,8 @@ module PlantEnergyWaterAPIData
   real(r8) :: Eco_Heat_GrndSurf_col         !ecosystem storage heat flux, [MJ d-2 h-1]
   real(r8) :: CanopyHeatLoss2Dist_col           !canopy energy +/- due to disturbance, [MJ /d2]
   real(r8) :: QCanopyWatLoss2Dist_col           !canopy water +/- due to disturbance, [m3 H2O/d2]
+  real(r8) :: TilledStubbleLitterC_col=0._r8 !dry crop stubble moved to fine surface litter, [gC/cell/hour]
+  real(r8) :: TilledStubbleHeat_col=0._r8 !represented dry heat moved internally to litter, [MJ/cell/hour]
   real(r8) :: TPlantRootH2OUptake_col       !total water uptake by roots, [m3 H2O/d2]
   real(r8), pointer :: CdH2ORootxSoil_pft(:)          => null()    !total root and soil conductance for plant root water uptake, [mH2O h-1 d-2 MPa-1]
   REAL(R8), pointer :: BulkFactor4Snow_pft(:)         => null()    !pft bulking factor for canopy snow interception effect on radiation, [m2 (ton SWE)-1]
@@ -108,6 +110,8 @@ contains
   class(plant_ew_type) :: this
 
   this%canopy_exposed_col=.false.
+  this%TilledStubbleLitterC_col=0._r8
+  this%TilledStubbleHeat_col=0._r8
   allocate(this%RootResist4H2O_pvr(jroots,JZ1,JP1)); this%RootResist4H2O_pvr=spval
   allocate(this%RootRadialKond2H2O_pvr(jroots,JZ1,JP1));this%RootRadialKond2H2O_pvr=spval
   allocate(this%RootAxialKond2H2O_pvr(jroots,JZ1,JP1));this%RootAxialKond2H2O_pvr=spval

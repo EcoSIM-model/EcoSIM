@@ -18,6 +18,7 @@ module PlantDisturbByTillageMod
   use PlantRootBGCAPIData, only : plt_rbgc
   use ElmIDMod
   use PlantMathFuncMod
+  use StandDeadTransformMod, only: HasCropStubble
   implicit none
   private
   save
@@ -39,9 +40,14 @@ contains
   real(r8) :: WVPLT
   integer :: M,NB,NE,K,L,NR
   real(r8) :: FDM,VOLWPX
-  real(r8) :: VHeatCapCanopyPrev,watflx,heatflx
+  real(r8) :: VHeatCapCanopyPrev,watflx,heatflx,RetainedCapacity
   real(r8) :: dNonstLitr,dFoliarLitr,dNonFoliar  
   associate(                                                               &
+    Standing                    => plt_biom%StandDeadCompKElms_pft        ,& !input: retained standing C/N/P, [g/cell, element/fraction/PFT]
+    DeadArea                    => plt_morph%StandDeadSurfArea_pft        ,& !input: standing area by PFT, [m2/cell]
+    StemVolume                  => plt_morph%StemSpecVolume_pft           ,& !input: stem specific volume by PFT, [m3/gC]
+    InterceptedWater            => plt_ew%WatHeldOnCanopy_pft             ,& !input: intercepted liquid by PFT, [m3/cell]
+    InterceptedSnow             => plt_ew%SnowOnCanopy_pft                ,& !input: intercepted snow by PFT, [m3 SWE/cell]
     inonstruct                  => pltpar%inonstruct                      ,& !input  :group id of plant nonstructural litter
     istalk                      => pltpar%istalk                          ,& !input  :group id of plant stalk litter group
     inonfoliar                  => pltpar%inonfoliar                      ,& !input  :group id of plant non-foliar litter group
@@ -116,6 +122,14 @@ contains
   FracPARads2LiveCanopy_pft(NZ) = FracPARads2LiveCanopy_pft(NZ)*XHVST
   VHeatCapCanopyPrev           = VHeatCapCanopy_pft(NZ)
   VHeatCapCanopy_pft(NZ)       = VHeatCapCanopyPrev*XHVST
+  if(HasCropStubble(NZ))then
+    ! The dedicated stubble step owns its dry heat. Live-plant removal cannot
+    ! also remove that heat or the unchanged intercepted liquid/snow stores.
+    RetainedCapacity=cpo*gOC_to_m3_OM(CanopyStemThermalCarbon(sum(Standing(ielmc,:,NZ)), &
+      DeadArea(NZ),StemVolume(NZ)))+cpw*InterceptedWater(NZ)+cps*InterceptedSnow(NZ)
+    RetainedCapacity=min(VHeatCapCanopyPrev,RetainedCapacity)
+    VHeatCapCanopy_pft(NZ)=RetainedCapacity+(VHeatCapCanopyPrev-RetainedCapacity)*XHVST
+  endif
   !
   !     TERMINATE BRANCHES IF TILLAGE IMPLEMENT 10 IS SELECTED
   !
@@ -328,7 +342,9 @@ contains
         PPX_pft(NZ)           = PPX_pft(NZ)*XHVST
         
         PlantPopuLive_pft(NZ) = PlantPopuLive_pft(NZ)*XHVST
-        PlantPopuDead_pft(NZ) = PlantPopuDead_pft(NZ)*XHVST
+        ! Crop stubble population is reduced once by ApplyCropStubbleTillage,
+        ! including dead/fallow and first-slot residue omitted by this branch.
+        if(.not.HasCropStubble(NZ))PlantPopuDead_pft(NZ)=PlantPopuDead_pft(NZ)*XHVST
         
         call RemoveShootByTillage(yearIJ,NZ,XHVST)
 

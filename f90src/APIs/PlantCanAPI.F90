@@ -152,6 +152,7 @@ implicit none
     plt_pheno%iPlantSnowIntercepType_pft(NZ) = iPlantSnowIntercepType_pft(NZ,NY,NX)
     plt_morph%CanopyLeafArea_pft(NZ)        = CanopyLeafArea_pft(NZ,NY,NX)
     plt_morph%CanopyHeightDead_pft(NZ)      = CanopyHeightDead_pft(NZ,NY,NX)
+    plt_morph%StubbleTurnoverKd_pft(NZ) = StubbleTurnoverKd_pft(NZ,NY,NX)
     plt_morph%CanopyHeightLive_pft(NZ)      = CanopyHeightLive_pft(NZ,NY,NX)
     plt_morph%StandDeadSurfArea_pft(NZ)     = StandDeadSurfArea_pft(NZ,NY,NX)
     plt_morph%ClumpFactorNow_pft(NZ)        = ClumpFactorNow_pft(NZ,NY,NX)

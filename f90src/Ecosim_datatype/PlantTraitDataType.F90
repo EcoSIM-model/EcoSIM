@@ -31,7 +31,8 @@ module PlantTraitDataType
   real(r8),target,allocatable ::  CanopyStemSurfArea_pft(:,:,:)                  !plant stem area, [m2 d-2]
   real(r8),target,allocatable ::  CanopyHeightLive_pft(:,:,:)                !live pft canopy height, [m]
   real(r8),target,allocatable ::  StandDeadSurfArea_pft(:,:,:)               !surface area of standing dead, [m2 d-2]
-  real(r8),target,allocatable :: StandDeadSurfAreaAct_pft(:,:,:) ! hourly snow-exposed dead surface area [PFT,NY,NX], [m2]
+  real(r8),target,allocatable :: StandDeadSurfAreaAct_pft(:,:,:)             ! hourly snow-exposed dead surface area [PFT,NY,NX], [m2]
+  real(r8),target,allocatable :: StubbleTurnoverKd_pft(:,:,:)                !crop-residue origin turnover coefficient; -1 unset, [h-1]
   real(r8),target,allocatable ::  CanopyHeightDead_pft(:,:,:)                !standing dead plant canopy height, [m]
   real(r8),target,allocatable ::  StalkHeight_pft(:,:,:)                     !pft stalk height, [m]
   real(r8),target,allocatable ::  StalkAveRadius_pft(:,:,:)               !pft tree ring mean radius, [m]
@@ -208,28 +209,29 @@ module PlantTraitDataType
   real(r8),target,allocatable ::  SeedTempSens_pft(:,:,:)                    !sensitivity to canopy temperature, [oC-1]
   real(r8),target,allocatable ::  CriticPhotoPeriod_pft(:,:,:)               !critical daylength for phenological progress, [h]
   real(r8),target,allocatable ::  PhotoPeriodSens_pft(:,:,:)                 !difference between current and critical daylengths used to calculate  phenological progress, [h]
-  real(r8),target,allocatable :: FloralPhotoSens_pft(:,:,:) !exponential floral photoperiod sensitivity, [h-1]; PFT/y/x
-  real(r8),target,allocatable :: FloralPhotoOpt_pft(:,:,:) !fully inductive floral photoperiod; -1 uses resolved XDL, [h]; PFT/y/x
+  real(r8),target,allocatable :: StandingDeadKdCrop_pft(:,:,:)               !crop-stubble turnover coefficient, [h-1]; PFT/y/x
+  real(r8),target,allocatable :: FloralPhotoSens_pft(:,:,:)                  !exponential floral photoperiod sensitivity, [h-1]; PFT/y/x
+  real(r8),target,allocatable :: FloralPhotoOpt_pft(:,:,:)                   !fully inductive floral photoperiod; -1 uses resolved XDL, [h]; PFT/y/x
   real(r8),target,allocatable ::  ClumpFactorInit_pft(:,:,:)                 !initial clumping factor for self-shading in canopy layer, [-]
   real(r8),target,allocatable ::  HourReq4LeafOff_brch(:,:,:,:)              !number of hours below set temperature required for autumn leafoff/hardening, [-]
   real(r8),target,allocatable ::  StemSpecVolume_pft(:,:,:)                  !stalk specific volume, [m3 gC-1]
   real(r8),target,allocatable ::  TempOffset_pft(:,:,:)                      !adjustment of Arhhenius curves for plant thermal acclimation, [oC]
   integer,target,allocatable ::  iEmbryophyteType_pft(:,:,:)                 !plant embroytype [Bryophytes,Pteridophytes,Gymnosperms,Monocots and Eudicots]
-  integer,target,allocatable ::  iPlantPhotosynsType_pft(:,:,:)             !plant photosynthetic type (C3 or C4),[-]
+  integer,target,allocatable ::  iPlantPhotosynsType_pft(:,:,:)              !plant photosynthetic type (C3 or C4),[-]
   integer,target,allocatable ::  iPlantRootProfile_pft(:,:,:)                !plant growth type (vascular, non-vascular),[-]
   integer,target,allocatable ::  iPlantSnowIntercepType_pft(:,:,:)           !plant snow interception type, (bryophyte, grasses, shrubs, deciduous trees, confierous trees)
   integer,target,allocatable ::  iPlantPhenolPattern_pft(:,:,:)              !plant growth habit (annual or perennial),[-]
   integer,target,allocatable ::  iPlantDevelopPattern_pft(:,:,:)             !plant growth habit (determinate or indeterminate),[-]  
   integer,target,allocatable ::  iPlantNfixType_pft(:,:,:)                   !N2 fixation type,[-]
   integer,target,allocatable ::  Days4FalseBreak_pft(:,:,:)                  !accumulated days to singifying false break, [day]    
-  integer,target,allocatable :: SeedlingDryHours_pft(:,:,:)                !warm dry hours preventing seed-axis elongation in current day, [h]
+  integer,target,allocatable :: SeedlingDryHours_pft(:,:,:)                  !warm dry hours preventing seed-axis elongation in current day, [h]
   real(r8),target,allocatable :: HoursSeedlingStarved_pft(:,:,:)             !consecutive starved demand hours of a buried seedling axis, [h]
   integer,target,allocatable ::  iPlantPhenolType_pft(:,:,:)                 !climate signal for phenological progress none, temperature, water stress,[-]
   integer,target,allocatable ::  iPlantPhotoperiodType_pft(:,:,:)            !photoperiod type (neutral, long day, short day),[-]
   integer,target,allocatable ::  iPlantTurnoverPattern_pft(:,:,:)            !phenologically-driven above-ground turnover (all, foliar only, none),[-]
   integer,target,allocatable :: iPlant2ndGrothPattern_pft(:,:,:)             !does the plant express secondary growth, [-]
   integer,target,allocatable ::  iPlantGrainType_pft(:,:,:)                  !grain type (below or above-ground), e.g. potato and onion are below,[-]
-  integer,target,allocatable ::  Myco_pft(:,:,:)                               !mycorrhizal type, 1, 2 ,[-]
+  integer,target,allocatable ::  Myco_pft(:,:,:)                             !mycorrhizal type, 1, 2 ,[-]
   
 
 !----------------------------------------------------------------------
@@ -252,6 +254,7 @@ contains
   allocate(LeafStalkAreaAct_pft(JP,JY,JX));    LeafStalkAreaAct_pft=0._r8
   allocate(CanopyStemSurfArea_pft(JP,JY,JX));    CanopyStemSurfArea_pft=0._r8
   allocate(CanopyHeightLive_pft(JP,JY,JX));       CanopyHeightLive_pft=0._r8
+  allocate(StubbleTurnoverKd_pft(JP,JY,JX));StubbleTurnoverKd_pft=-1._r8
   allocate(CanopyHeightDead_pft(JP,JY,JX)); CanopyHeightDead_pft=0._r8
   allocate(StandDeadSurfArea_pft(JP,JY,JX)); StandDeadSurfArea_pft=0._r8
   allocate(StandDeadSurfAreaAct_pft(JP,JY,JX)); StandDeadSurfAreaAct_pft=0._r8
@@ -431,6 +434,7 @@ contains
   allocate(SeedTempSens_pft(JP,JY,JX));     SeedTempSens_pft=0._r8
   allocate(CriticPhotoPeriod_pft(JP,JY,JX));      CriticPhotoPeriod_pft=0._r8
   allocate(PhotoPeriodSens_pft(JP,JY,JX));     PhotoPeriodSens_pft=0._r8
+  allocate(StandingDeadKdCrop_pft(JP,JY,JX));StandingDeadKdCrop_pft=1.5814E-04_r8
   allocate(FloralPhotoSens_pft(JP,JY,JX));FloralPhotoSens_pft=0.0_r8
   allocate(FloralPhotoOpt_pft(JP,JY,JX));FloralPhotoOpt_pft=-1.0_r8
   allocate(ClumpFactorInit_pft(JP,JY,JX));      ClumpFactorInit_pft=0._r8
@@ -475,6 +479,7 @@ contains
   call destroy(CanopyLeafArea_pft)
   call destroy(LeafStalkAreaAct_pft)
   call destroy(CanopyStemSurfArea_pft)
+  call destroy(StubbleTurnoverKd_pft)
   call destroy(CanopyHeightDead_pft)
   call destroy(enh_cyto_pft)
   call destroy(StalkAxialResist_pft)
@@ -654,6 +659,7 @@ contains
   call destroy(SeedTempSens_pft)
   call destroy(CriticPhotoPeriod_pft)
   call destroy(PhotoPeriodSens_pft)
+  call destroy(StandingDeadKdCrop_pft)
   call destroy(FloralPhotoSens_pft)
   call destroy(FloralPhotoOpt_pft)
   call destroy(ClumpFactorInit_pft)

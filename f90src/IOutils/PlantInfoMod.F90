@@ -775,6 +775,7 @@ implicit none
   call ncd_getvar(pft_nfid, 'XPPD', loc,PhotoPeriodSens_pft(NZ,NY,NX))
   call ReadFloralTrait('FL_POPT',FloralPhotoOpt_pft(NZ:NZ,NY,NX),loc,-1._r8,-1._r8,24._r8)
   call ReadFloralTrait('FL_PSENS',FloralPhotoSens_pft(NZ:NZ,NY,NX),loc,0._r8,0._r8,1.e6_r8)
+  call ReadFloralTrait('STUB_KD',StandingDeadKdCrop_pft(NZ:NZ,NY,NX),loc,1.5814E-04_r8,0._r8,1._r8)
 
   call ncd_getvar(pft_nfid, 'SLA1', loc,SLA1_pft(NZ,NY,NX))
   ! Optional on the WDLF PFT axis; absent or <=0 keeps the uncapped leaf-area power law.
@@ -972,6 +973,7 @@ implicit none
   PhotoPeriodSens_pft(NZ,NY,NX)        = PhotoPeriodSens_tab(loc)
   FloralPhotoOpt_pft(NZ,NY,NX) = FloralPhotoOpt_tab(loc)
   FloralPhotoSens_pft(NZ,NY,NX) = FloralPhotoSens_tab(loc)
+  StandingDeadKdCrop_pft(NZ,NY,NX) = StandingDeadKdCrop_tab(loc)
 
   SLA1_pft(NZ,NY,NX)         = SLA1_tab(loc)
   SLAMax_pft(NZ,NY,NX)       = SLAMax_tab(loc)
@@ -1374,7 +1376,8 @@ implicit none
   subroutine ReadFloralTrait(varname,values,first_pft,default_value,min_value,max_value)
   ! Description:
   ! Read an optional trait on the WDLF PFT axis and validate its bounds (floral
-  ! traits FL_POPT/FL_PSENS, leaf-growth cap SLA_MAX, hypocotyl traits HYP_SLM/HYP_MAX/HYP_RTT/HYP_TB).
+  ! traits FL_POPT/FL_PSENS, leaf-growth cap SLA_MAX, crop-stubble STUB_KD,
+  ! hypocotyl traits HYP_SLM/HYP_MAX/HYP_RTT/HYP_TB).
   ! Defaults are explicit; FL_PSENS=0 gives no photoperiod delay; SLA_MAX, HYP_MAX<=0 disable.
   implicit none
   character(len=*), intent(in) :: varname !NetCDF floral trait name, [-]
@@ -1647,6 +1650,8 @@ implicit none
   id=addone(id)
   call writefixl(nu_plt,id,'GFILL','Grain filling rate at 25 oC [gC seed-1 h-1]',GrainFillRate25C_pft(NZ,NY,NX),100)
   id=addone(id)
+  call writefixl(nu_plt,id,'STUB_KD','Crop stubble turnover coefficient at unit temperature response [h-1]', &
+    StandingDeadKdCrop_pft(NZ,NY,NX),100)
   call writefixl(nu_plt,id,'WTSTDI','Mass of dead standing biomass at planting [gC m-2]',StandingDeadInitC_pft(NZ,NY,NX),100)
   if(is_plant_woody_vascular(iPlantRootProfile_pft(NZ,NY,NX),iPlant2ndGrothPattern_pft(NZ,NY,NX)))then
     id=addone(id)
@@ -2112,7 +2117,8 @@ implicit none
   !Slots NA+1..NS turn fallow: their plants must already be dead, because fallow
   !slots get no growth, respiration or senescence. Slots 1..NA that change PFT while
   !holding standing dead must keep the same woody status, because the litter class
-  !and decay rate of standing dead are taken from the current PFT traits.
+  !is taken from the current PFT traits. Crop stubble retains its originating
+  !turnover coefficient separately in StubbleTurnoverKd_pft.
   use ElmIDMod, only : ielmc
   implicit none
   integer, intent(in) :: NTOPO   !topographic unit
@@ -2291,6 +2297,7 @@ implicit none
   call ncd_getvar(pft_nfid, 'XPPD',PhotoPeriodSens_tab)
   call ReadFloralTrait('FL_POPT',FloralPhotoOpt_tab,1,-1._r8,-1._r8,24._r8)
   call ReadFloralTrait('FL_PSENS',FloralPhotoSens_tab,1,0._r8,0._r8,1.e6_r8)
+  call ReadFloralTrait('STUB_KD',StandingDeadKdCrop_tab,1,1.5814E-04_r8,0._r8,1._r8)
   call ncd_getvar(pft_nfid, 'SLA1', SLA1_tab)
   call ReadFloralTrait('SLA_MAX',SLAMax_tab,1,-1._r8,-1._r8,10._r8)
   call ReadFloralTrait('HYP_MAX',HypocotLenMax_tab,1,-1._r8,-1._r8,1._r8)

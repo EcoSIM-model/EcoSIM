@@ -25,6 +25,7 @@ module PlantDisturbsMod
   use PlantRootBGCAPIData, only : plt_rbgc
   use PlantBGCPars
   use PlantMathFuncMod
+  use StandDeadTransformMod, only: UsesCropStubbleHarvest, RetainCropStubble
   use PlantDisturbByFireMod
   use PlantDisturbByTillageMod
   use PlantDisturbByGrazingMod
@@ -50,6 +51,7 @@ module PlantDisturbsMod
   real(r8) :: WoodyElmntHarv2Litr(NumPlantChemElms)      !harvested woody element goes to litter
   real(r8) :: StandeadElmntHarv2Litr(NumPlantChemElms)   !harvested standing dead that turns into litter
   real(r8) :: GrainHarvst(NumPlantChemElms)
+  real(r8) :: CropPopulationBeforeHarvest !hourly PFT-local population before a terminating grain harvest, [plants/cell]
 
   public :: RemoveBiomassByDisturbance
   public :: InitPlantDisturbance
@@ -83,6 +85,7 @@ module PlantDisturbsMod
   PetolShethElmntHarv2Litr(1:NumPlantChemElms) = 0._r8
   WoodyElmntHarv2Litr(1:NumPlantChemElms)      = 0._r8
   GrainHarvst(1:NumPlantChemElms)              = 0._r8
+  CropPopulationBeforeHarvest               = 0._r8
   call PrintInfo('end '//subname)
   end subroutine StageDisturbances
 !----------------------------------------------------------------------------------------------------
@@ -253,11 +256,14 @@ module PlantDisturbsMod
   !     iHarvstType_pft=harvest type:0=none,1=grain,2=all above-ground
   !                       ,3=pruning,4=grazing,5=fire,6=herbivory
   !    
-  call RemoveBiomByMgmt(yearIJ,NZ)  
+  ! Clear older residue before creating crop stubble so the same harvest
+  ! cannot immediately flatten newly retained below-cut stalks.
+  if(UsesCropStubbleHarvest(NZ))call RemoveStandingDead(yearIJ,NZ)
+  call RemoveBiomByMgmt(yearIJ,NZ)
   
   IF(iHarvstType_pft(NZ).GE.iharvtyp_none)THEN
     !
-    CALL RemoveStandingDead(yearIJ,NZ)
+    if(.not.UsesCropStubbleHarvest(NZ))CALL RemoveStandingDead(yearIJ,NZ)
     !
     call PlantShootDisturbance(yearIJ,NZ)
   
@@ -753,6 +759,7 @@ module PlantDisturbsMod
     IF(iHarvstType_pft(NZ).NE.iharvtyp_grazing .AND. iHarvstType_pft(NZ).NE.iharvtyp_herbivo)THEN
 
       !not terminate and reseed, including fire
+      if(UsesCropStubbleHarvest(NZ))CropPopulationBeforeHarvest=PlantPopuLive_pft(NZ)
       IF(jHarvstType_pft(NZ).NE.jharvtyp_tmareseed)THEN                
         PPX_pft(NZ)           = PPX_pft(NZ)*(1._r8-THIN_pft(NZ))
         PlantPopuLive_pft(NZ) = PlantPopuLive_pft(NZ)*(1._r8-THIN_pft(NZ))
@@ -1071,6 +1078,14 @@ module PlantDisturbsMod
   ENDIF
 
   !
+  ! Retain the below-cut fraction of stalk material before computing export
+  ! and surface litter. Full termination leaves no live stalks; this fraction
+  ! remains dry standing residue with the event's HCUT height.
+  if(UsesCropStubbleHarvest(NZ).and.BranchLength>ZERO)then
+    call RetainCropStubble(NZ,StalkStrutElms_brch(:,NB,NZ),FracHeightLeft, &
+      min(CanopyCutProxy_pft(NZ),BranchLength),CropPopulationBeforeHarvest)
+  endif
+  !
   !     HARVESTED STALK C,N,P
   !
   !     WoodyElmntRemoval=harvested stalk C,N,P
@@ -1165,6 +1180,11 @@ module PlantDisturbsMod
       FHVSH                 = 0._r8
     ENDIF
   ENDIF
+  !
+  if(UsesCropStubbleHarvest(NZ).and.BranchLength>ZERO)then
+    call RetainCropStubble(NZ,StalkRsrvElms_brch(:,NB,NZ),FracHeightLeft, &
+      min(CanopyCutProxy_pft(NZ),BranchLength),CropPopulationBeforeHarvest)
+  endif
   !
   !     HARVESTED STALK RESERVE C,N,P
   !

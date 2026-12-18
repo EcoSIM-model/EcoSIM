@@ -244,6 +244,7 @@ contains
     RNFixCO2_pft(NZ,NY,NX)                     = plt_bgcr%RNFixCO2_pft(NZ)
     Km4RubiscoCarboxy_pft(NZ,NY,NX)            = plt_photo%Km4RubiscoCarboxy_pft(NZ)
     CanopyHeightDead_pft(NZ,NY,NX)             = plt_morph%CanopyHeightDead_pft(NZ)
+    StubbleTurnoverKd_pft(NZ,NY,NX) = plt_morph%StubbleTurnoverKd_pft(NZ)
     CanopyHeightLive_pft(NZ,NY,NX)             = plt_morph%CanopyHeightLive_pft(NZ)
     StalkHeight_pft(NZ,NY,NX)                  = plt_morph%StalkHeight_pft(NZ)
     StalkAveRadius_pft(NZ,NY,NX)               = plt_morph%StalkAveRadius_pft(NZ)
@@ -473,6 +474,7 @@ contains
     plt_biom%ZERO4LeafVar_pft(NZ)   = ZERO4LeafVar_pft(NZ,NY,NX)
     plt_biom%ZERO4Groth_pft(NZ)     = ZERO4Groth_pft(NZ,NY,NX)
     plt_morph%CanopyHeightDead_pft(NZ) = CanopyHeightDead_pft(NZ,NY,NX)
+    plt_morph%StubbleTurnoverKd_pft(NZ) = StubbleTurnoverKd_pft(NZ,NY,NX)
     plt_morph%CanopyHeightLive_pft(NZ)  = CanopyHeightLive_pft(NZ,NY,NX)
     plt_morph%StalkHeight_pft(NZ)   = StalkHeight_pft(NZ,NY,NX)
   end subroutine SendPlantState

@@ -16,6 +16,7 @@ set(PLANT_BGC_SOURCES
   PhotoSynsMod.F90
   LitterFallMod.F90
   PlantDisturbsMod.F90
+	StandDeadTransformMod.F90
 	ExtractsMod.F90
 	GrosubsMod.F90
 	StomatesMod.F90

@@ -72,6 +72,8 @@ contains
   StemArea_col(NY,NX)                                 = plt_morph%StemArea_col
   CanopyHeatLoss2Dist_col(NY,NX)                          = plt_ew%CanopyHeatLoss2Dist_col
   QCanopyWatLoss2Dist_col(NY,NX)                          = plt_ew%QCanopyWatLoss2Dist_col
+  TilledStubbleLitterC_col(NY,NX)                         = plt_ew%TilledStubbleLitterC_col
+  TilledStubbleHeat_col(NY,NX)                            = plt_ew%TilledStubbleHeat_col
   CanopyLeafArea_col(NY,NX)                           = plt_morph%CanopyLeafArea_col
   Eco_NetRad_col(NY,NX)                               = plt_rad%Eco_NetRad_col
   Eco_Heat_Latent_col(NY,NX)                          = plt_ew%Eco_Heat_Latent_col
@@ -361,6 +363,8 @@ contains
   plt_distb%FERT(1:20)                                   = FERT(1:20,I1,NY,NX)
   plt_ew%CanopyHeatLoss2Dist_col                             = CanopyHeatLoss2Dist_col(NY,NX)
   plt_ew%QCanopyWatLoss2Dist_col                             = QCanopyWatLoss2Dist_col(NY,NX)
+  plt_ew%TilledStubbleLitterC_col                            = TilledStubbleLitterC_col(NY,NX)
+  plt_ew%TilledStubbleHeat_col                               = TilledStubbleHeat_col(NY,NX)
   DO  L=1,NumCanopyLayers
     plt_morph%CanopyStemAareZ_col(L) = CanopyStemAareZ_col(L,NY,NX)
     plt_biom%tCanLeafC_clyr(L)         = tCanLeafC_clyr(L,NY,NX)

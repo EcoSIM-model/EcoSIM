@@ -1707,6 +1707,30 @@ implicit none
       data=datpr1, missing_value=spval, fill_value=spval)
   endif
 
+  ! Keep the originating crop rate through crop rotations and exact restarts.
+  ! Legacy files have no crop stubble in the production setup; -1 resolves the
+  ! coefficient from the selected PFT trait if such residue is encountered.
+  if(flag=='read')then
+    call ncd_inqvid(ncid,'StubbleTurnoverKd_pft',dead_height_varid,dead_height_vardesc, &
+      readvar=has_dead_height)
+    if(has_dead_height)then
+      datpr1 => datrp_1d
+      call restartvar(ncid, flag, varname='StubbleTurnoverKd_pft', dim1name='pft', &
+        long_name='originating crop stubble turnover coefficient; -1 unset', units='h-1', interpinic_flag='skip', &
+        data=datpr1, missing_value=spval, fill_value=spval)
+      call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,StubbleTurnoverKd_pft,datrp_1d)
+    else
+      StubbleTurnoverKd_pft=-1._r8
+      write(iulog,*) 'Restart lacks StubbleTurnoverKd_pft; use PFT coefficient for existing crop residue'
+    endif
+  else
+    if(flag=='write')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,StubbleTurnoverKd_pft,datrp_1d)
+    datpr1 => datrp_1d
+    call restartvar(ncid, flag, varname='StubbleTurnoverKd_pft', dim1name='pft', &
+      long_name='originating crop stubble turnover coefficient; -1 unset', units='h-1', interpinic_flag='skip', &
+      data=datpr1, missing_value=spval, fill_value=spval)
+  endif
+
   if(flag=='read')then
     datpr1 => datrp_1d
     call restartvar(ncid, flag, varname='SnowOnCanopy_pft', dim1name='pft',&
