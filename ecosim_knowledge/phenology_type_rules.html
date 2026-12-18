@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ecosim-source-sha256" content="f90src/Plant_bgc/PlantPhenolMod.F90:f42ce50d0d5815ca013aaa654d2a38865bb66eb297451a00b73b966f0962d764">
+<meta name="ecosim-source-sha256" content="f90src/Plant_bgc/PlantBranchMod.F90:e7c04947580b8301f5acbbaf338bfe77171a095105f3fb52d9aa565248033e24">
+<meta name="ecosim-source-sha256" content="f90src/Plant_bgc/PlantMathFuncMod.F90:ca3f75223113e3557c9181300bfe419b460df20b3b3957086bf611e17700424c">
+<meta name="ecosim-source-sha256" content="f90src/Plant_bgc/InitPlantMod.F90:08d665066681bddda65fdee2c3a403075c6dc9292250eec4b63b9eb4ebfb789f">
+<meta name="ecosim-source-sha256" content="f90src/IOutils/PlantInfoMod.F90:c3d60d2e7f457e1c6945c6c8ed82416fea96cb4b77f419049c5dd28b3d1b9f58">
+<meta name="ecosim-source-sha256" content="f90src/Modelconfig/ElmIDMod.F90:2bfab4adca89676f34d827f06a334a6f8ce21ea363b40a00add957ebe4b2968e">
+<meta name="ecosim-source-sha256" content="f90src/Modelpars/PlantBGCPars.F90:f27dde58ad42a54e8f457ea71f23760e1955b331fd1d9f142c11daac1b2226e0">
+<title>EcoSIM phenology rules — every seasonal type</title>
+<style>
+:root{--ink:#173a34;--muted:#51665f;--paper:#f6f7f2;--line:#cedbd3;--green:#14634e;--pale:#e6f0e8;--gold:#fff0ce;--red:#a1472e}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,-apple-system,sans-serif}header{background:#173f35;color:white;padding:48px max(22px,calc((100vw - 1100px)/2))}h1{font-size:clamp(32px,4.6vw,52px);line-height:1.13;max-width:900px;margin:12px 0 20px}header p{max-width:920px;color:#d7e8de}.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.13em}main{max-width:1144px;margin:auto;padding:0 22px 55px}nav{display:flex;flex-wrap:wrap;gap:10px 20px;padding:22px 0;border-bottom:1px solid var(--line)}a{color:var(--green);text-underline-offset:3px}header a{color:#d7f4e2}section{padding-top:38px;scroll-margin-top:18px}h2{font-size:27px;line-height:1.3;margin:0 0 17px}h3{font-size:20px;line-height:1.4;margin:23px 0 10px}p{margin:12px 0}code{font: .88em ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:20px;border:1px solid var(--line);background:#edf2eb;border-radius:10px;font-size:14px;line-height:1.65}pre code{font-size:inherit}.note{background:var(--pale);border-left:4px solid var(--green);border-radius:0 9px 9px 0;padding:17px 21px;margin:18px 0}.warn{background:var(--gold);border-color:#a97720}.small,.source{font-size:14px;color:var(--muted)}.tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;background:var(--pale);vertical-align:middle}.tag.warn{background:var(--gold)}.table-wrap{overflow:auto;background:white;border:1px solid var(--line);border-radius:10px;margin:18px 0}table{border-collapse:collapse;width:100%;font-size:15px}caption{text-align:left;font-weight:650;padding:14px 16px}th,td{text-align:left;vertical-align:top;padding:12px 16px;border-bottom:1px solid var(--line)}th{background:#e6eee5;font-size:13px}tr:last-child td{border-bottom:0}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:white;border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}.card h3{margin-top:0}.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:12px;align-items:center;margin:20px 0}.flow .card{text-align:center}.arrow{font-size:25px;color:var(--green)}details{padding:15px 20px;border:1px solid var(--line);border-radius:10px;background:white;margin:14px 0}summary{cursor:pointer;font-weight:650}ul,ol{padding-left:24px}li{margin:6px 0}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:22px;color:var(--muted);font-size:14px}:focus-visible{outline:3px solid #b98324;outline-offset:3px}
+@media(max-width:760px){header{padding:32px 20px}main{padding:0 16px 36px}h2{font-size:24px}.twocol{grid-template-columns:1fr}.flow{grid-template-columns:1fr}.arrow{text-align:center;transform:rotate(90deg)}.table-wrap table{min-width:670px}pre{font-size:12px;padding:14px}}
+@media print{body{background:white;font-size:10pt}header{background:white;color:var(--ink);padding:0}header p,header a{color:var(--ink)}h1{font-size:26pt}main{padding:0;max-width:none}nav{display:none}section{padding-top:22px}h2{font-size:17pt}h3{font-size:13pt}.table-wrap{overflow:visible}table{font-size:9pt;min-width:0!important}th,td{padding:7px}.card,.note,pre{break-inside:avoid}a{color:var(--ink)}pre{font-size:8pt}}
+</style>
+</head>
+<body>
+<header>
+<div class="eyebrow">EcoSIM · source-based rule reference · 30 November 2026</div>
+<h1>Phenology rules for every seasonal type</h1>
+<p>Leaf-out, leaf-off, reproductive development, allocation and reset rules for types 0–5. The tables describe the current working tree; the implemented issue A correction appears in its own section.</p>
+<p class="small" style="color:#c6ded1">Snapshot: HEAD <code>5c1f500b</code> plus the local issue A and F fixes in <code>PlantPhenolMod.F90</code>. This is a code reference, not a site-run evaluation.</p>
+</header>
+<main>
+<nav aria-label="Contents"><a href="#read">Reading the rules</a><a href="#matrix">All types</a><a href="#type0">0 · Evergreen</a><a href="#type1">1 · Cold</a><a href="#type2">2 · Drought</a><a href="#type3">3 · Combined</a><a href="#type4">4 · Placeholder</a><a href="#type5">5 · Placeholder</a><a href="#reset">Seasonal resets</a><a href="#allocation">Allocation</a><a href="#flower">Flowering</a><a href="#issue-a">Issue A fix</a><a href="#sources">Source map</a></nav>
+
+<section id="read">
+<h2>1. Reading the rules</h2>
+<p><strong>Seasonal type is separate from life span.</strong> <code>iPlantPhenolType_pft</code> selects the climate rule. <code>iPlantPhenolPattern_pft</code> is 0 for annual and 1 for perennial. Managed maize and soybean normally use annual + type 0. Growth form, botanical group, tissue turnover and photoperiod response are additional independent selectors.</p>
+<div class="table-wrap"><table><caption>Symbols used below</caption><thead><tr><th>Symbol</th><th>Production variable / meaning</th><th>Units or interpretation</th></tr></thead><tbody>
+<tr><td><code>E</code></td><td><code>EnablePlantLeafOut_brch</code></td><td>True = leaf-out enabled; false = leaf-out phase completed.</td></tr>
+<tr><td><code>O</code></td><td><code>doPlantLeaveOff_brch</code></td><td>True = leaf-off armed; false = disarmed.</td></tr>
+<tr><td><code>Hout / Rout</code></td><td><code>Hours4Leafout_brch / HourReq4LeafOut_brch</code></td><td>Accumulated / required leaf-out hours.</td></tr>
+<tr><td><code>Hoff / Roff</code></td><td><code>Hours4LeafOff_brch / HourReq4LeafOff_brch</code></td><td>Accumulated / required leaf-off hours.</td></tr>
+<tr><td><code>L / S</code></td><td><code>Hours4LenthenPhotoPeriod_brch / Hours4ShortenPhotoPeriod_brch</code></td><td>Consecutive elapsed model hours under nondecreasing / shortening daily daylength, not hours of daylight.</td></tr>
+<tr><td><code>D / Dprev / Dmax</code></td><td>Current / previous-day / annual maximum daylength.</td><td>h. “Increasing” below includes equality: <code>D ≥ Dprev</code>.</td></tr>
+<tr><td><code>T / Tout / Toff / Tchill</code></td><td><code>TCGroth_pft / TC4LeafOut_pft / TC4LeafOff_pft / TCChill4Seed_pft</code></td><td>°C. Growth temperature is distinct from actual canopy temperature used in remobilization.</td></tr>
+<tr><td><code>Ψ / P</code></td><td><code>PSICanopy_pft / PSICanopyTurg_pft</code></td><td>Total canopy water potential / canopy turgor, MPa.</td></tr>
+<tr><td><code>F</code></td><td><code>iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ) ≠ 0</code></td><td>A floral-initiation date has been recorded; not a separate seasonal-phase flag.</td></tr>
+</tbody></table></div>
+<div class="note"><strong>Use the executable tests, not inverted legacy comments.</strong> Some old comments say “0 = enable, 1 = disable.” The current comparisons use <code>iTrue</code> to enable the corresponding flag. All inequalities in this reference follow those comparisons.</div>
+<p>Within the active-PFT update, branch developmental checks run before the seasonal counter routine. Seasonal rules run for a live branch or an initializing PFT. Biomass allocation and seasonal reset occur later in branch growth. A new date or completed counter grants permission; actual canopy production still requires resources and growth.</p>
+<p>Before dispatch, <code>D ≥ Dprev</code> increments <code>L</code> by 1 and clears <code>S</code>; shortening days increment <code>S</code> and clear <code>L</code>. Unless explicitly cleared or overwritten below, an unfavorable leaf-off hour <strong>holds</strong> <code>Hoff</code>; it does not subtract accumulated stress.</p>
+<details><summary>Thresholds and requirements</summary>
+<p><code>Rout = VRNLI</code> and <code>Roff = VRNXI</code>, except evergreen perennials, whose branch requirements are <code>min(4380, base + 144 × initial thermal-adaptation zone × (NB−1))</code>.</p>
+<p>Thermal initialization sets <code>offset = 2.667 × (2.5 − adaptation zone)</code>, <code>Tout = 5 − offset</code>, and <code>Toff = min(15, 12 − offset)</code>. At zone 1.5 the thresholds are approximately 2.333 and 9.333 °C. The gap is not always 7 °C because of the cap.</p>
+<p>For drought leaf-out, <code>Ψout</code> is −0.5 MPa for gymnosperms (botanical group 2), −1.5 for monocots (3), and −0.5 for eudicots (4). This table is declared only for indices 2–4; type-2/4/5 use with botanical groups 0 or 1 is outside its bounds.</p>
+<p>For leaf-off, <code>Ψoff</code> is −200 MPa for botanical group 0 and −2 MPa for groups 1–4. Type 3 uses a separate turgor threshold of 0.1 MPa for leaf-out. At exactly 0.1 MPa neither the turgor gain nor the turgor penalty applies.</p>
+</details>
+</section>
+
+<section id="matrix">
+<h2>2. All seasonal types at a glance</h2>
+<div class="table-wrap"><table><thead><tr><th>Type</th><th>Leaf-out increment</th><th>Leaf-off increment / assignment</th><th>Important qualification</th></tr></thead><tbody>
+<tr><td><a href="#type0">0 · Evergreen</a></td><td><code>Hout ← L</code> during increasing days.</td><td><code>Hoff ← S</code> during shortening days.</td><td>No temperature/water gate in this counter routine. Annual crop flowering has its own induction clock.</td></tr>
+<tr><td><a href="#type1">1 · Cold deciduous</a></td><td><code>+1</code> for warmth, <code>−1</code> for chilling before completion, in the leaf-out window.</td><td><code>+1</code> for cool hours, only with shortening days, <code>O</code> and <code>F</code>.</td><td>Short days alone can arm leaf-off but cannot bypass the floral-date accumulation gate.</td></tr>
+<tr><td><a href="#type2">2 · Drought deciduous</a></td><td><code>+1</code> for <code>Ψ ≥ Ψout</code>; <code>−12</code> for severe drought before completion.</td><td><code>+1</code> for <code>Ψ &lt; Ψoff</code>, with <code>!E AND O</code>.</td><td>No direct temperature/daylength gate for these counters.</td></tr>
+<tr><td><a href="#type3">3 · Cold + drought</a></td><td><code>+1</code> for warmth and turgor; <code>−1.5</code> for chilling or low turgor before completion.</td><td><code>+1</code> for post-floral cold OR drought, with <code>!E AND O</code> in its daylength window.</td><td>Issue A fixed: cold requires a floral date; pre-floral drought is retained.</td></tr>
+<tr><td><a href="#type4">4 · Placeholder</a></td><td>Same moisture rule as type 2.</td><td>Type-2 drought rule, then <code>Hoff ← S</code> when <code>S &gt; 3600</code>.</td><td>Incomplete downstream class support.</td></tr>
+<tr><td><a href="#type5">5 · Placeholder</a></td><td>Same moisture rule as type 2.</td><td>Type-2 drought rule, then <code>Hoff ← L</code> when <code>L &gt; 3600</code>.</td><td>Incomplete downstream class support.</td></tr>
+</tbody></table></div>
+<p class="source">Types 0–3 have named enums in <a href="../f90src/Modelconfig/ElmIDMod.F90">ElmIDMod.F90</a>, lines 158–161. Types 4/5 are numeric branches explicitly described as placeholders for subtropical/tropical evergreen behavior.</p>
+</section>
+
+<section id="type0">
+<h2>3. Type 0 — evergreen</h2>
+<div class="twocol"><article class="card"><h3>Increasing-day half-cycle</h3>
+<pre><code>if D ≥ Dprev:
+    Hout = L
+    if Hout ≥ Rout OR summer-marker day:
+        Hoff = 0
+        O = true</code></pre>
+<p>Summer-marker day: day 173 north of the equator; day 355 south. These clauses are inside the increasing-day block.</p></article>
+<article class="card"><h3>Shortening-day half-cycle</h3>
+<pre><code>if D &lt; Dprev:
+    Hoff = S
+    if Hoff ≥ Roff OR winter-marker day:
+        Hout = 0
+        E = true</code></pre>
+<p>Winter-marker day: day 355 north of the equator; day 173 south. These clauses are inside the shortening-day block.</p></article></div>
+<p>These are counter assignments independent of <code>E</code> or <code>O</code>. The calendar markers do not set <code>Hout = Rout</code> or force both phases to complete. Neither latitude-specific clause applies at latitude exactly zero.</p>
+<p><strong>Perennial:</strong> seasonal reset and reserve/remobilization rules apply. <strong>Annual:</strong> the type-0 seasonal reset path is excluded by <code>ResetBranchPhenology</code>; emergence, floral induction, grain filling, maturity and management govern its life cycle. “Evergreen” therefore does not imply an annual crop keeps foliage through winter.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">CropEvergreenPhenology</a>, lines 823–876.</p>
+</section>
+
+<section id="type1">
+<h2>4. Type 1 — cold deciduous</h2>
+<h3>Leaf-out</h3>
+<pre><code>window = D ≥ Dprev OR (D &lt; Dprev AND Hoff &lt; Roff)
+if E AND window:
+    if T ≥ Tout: Hout += 1
+    if Hout &lt; Rout AND T &lt; Tchill:
+        Hout = max(0, Hout − 1)
+    if Hout ≥ Rout OR summer-marker day:
+        Hoff = 0</code></pre>
+<p>The marker days are the same 173 north / 355 south as above and only operate inside this leaf-out block. The penalty tests the updated <code>Hout</code>; reaching the requirement skips that penalty.</p>
+<h3>Arming and accumulating leaf-off</h3>
+<pre><code>if !E AND (F OR (D &lt; Dprev AND D &lt; 12)):
+    O = true                       # issue F rearm guard is present
+
+if D &lt; Dprev AND O AND F:
+    if T ≤ Toff: Hoff += 1
+    if Hoff ≥ Roff AND !E:
+        Hout = 0
+        E = true</code></pre>
+<p>The arming and accumulation gates differ: a shortening day below 12 hours can arm <code>O</code>, but <code>F</code> is still needed for cold-hour accumulation. There is no drought trigger in this seasonal routine. The existing rule also cannot finish accumulating cold leaf-off after days begin increasing.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">ColdDeciduousBranchPhenology</a>, lines 879–964.</p>
+</section>
+
+<section id="type2">
+<h2>5. Type 2 — drought deciduous</h2>
+<pre><code>if E:
+    if Ψ ≥ Ψout: Hout += 1
+    if Hout &lt; Rout AND Ψ &lt; Ψoff:
+        Hout = max(0, Hout − 12)
+    if Hout ≥ Rout: Hoff = 0
+
+if !E AND F: O = true              # issue F rearm guard is present
+
+if !E AND O:
+    if Ψ &lt; Ψoff: Hoff += 1
+    if Hoff ≥ Roff:
+        Hout = 0
+        E = true</code></pre>
+<p>Wet conditions enable progress regardless of temperature or daylength in this counter routine. Severe drought strongly reverses incomplete leaf-out. Intermediate water potential can leave the leaf-out clock unchanged.</p>
+<p><strong>Floral initiation is not required to start counting drought after a completed leaf-out reset:</strong> that reset already sets <code>O = true</code>. The floral-date line rearms the flag; it is not the accumulation gate. A wet year can leave <code>Hoff</code> below its requirement indefinitely. Whether that is inappropriate depends on the modeled plant strategy; an annual reset is not automatically ecologically required.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">branch_specific_phenology</a>, shared branch at lines 666–723.</p>
+</section>
+
+<section id="type3">
+<h2>6. Type 3 — combined cold and drought deciduous</h2>
+<h3>Leaf-out window, warmth and turgor</h3>
+<pre><code>out_window = D ≥ Dprev OR D ≥ Dmax − 2
+if E AND out_window:
+    if T ≥ Tout AND P &gt; 0.1: Hout += 1
+    if Hout &lt; Rout AND (T &lt; Tchill OR P &lt; 0.1):
+        Hout = max(0, Hout − 1.5)
+    if Hout ≥ Rout: Hoff = 0</code></pre>
+<p>Leaf-out uses <strong>turgor</strong>; drought leaf-off uses <strong>total water potential</strong>. The near-maximum-daylength clause can allow leaf-out during shortening summer days following stress recovery.</p>
+<h3>Current leaf-off rule</h3>
+<pre><code>if !E AND F: O = true              # issue F rearm guard is present
+
+off_window = D &lt; Dprev OR D &lt; 24 − Dmax + 2
+if off_window AND !E AND O:
+    if (F AND T ≤ Toff) OR Ψ &lt; Ψoff: Hoff += 1
+    if Hoff ≥ Roff AND !E:
+        Hout = 0
+        E = true</code></pre>
+<div class="note"><strong>Issue A fixed.</strong> Leaf-off accumulation now requires <code>!E AND O</code>. Cold counting additionally requires <code>F</code>; drought does not. Wet winter leaf-out can no longer immediately accumulate cool leaf-off hours before floral initiation. The separate issue F guard continues to prevent repeated dormant resets.</div>
+<p>For example, <code>Dmax = 15.12 h</code> gives a winter window <code>D &lt; 10.88 h</code>. At thermal-adaptation zone 1.5, a wet 5 °C canopy is warm enough for leaf-out yet cool enough for leaf-off. Before the fix, 240 eligible cool hours after leaf-out reached half of a 480-hour leaf-off requirement and could suppress new perennial leaf/petiole allocation. The new cold gate prevents this when no floral date is recorded.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">ColdDroughtDeciduPhenology</a>, lines 735–820. See <a href="#issue-a">the implemented split-trigger correction</a>.</p>
+</section>
+
+<section id="type4">
+<h2>7. Type 4 — placeholder with shortening-day fallback <span class="tag warn">Incomplete support</span></h2>
+<p>Uses the complete type-2 moisture-based leaf-out, penalty, arming and drought accumulation rules. Inside the <code>!E AND O</code> leaf-off block, after any drought increment:</p>
+<pre><code>if S &gt; 3600:
+    Hoff = S
+if Hoff ≥ Roff:
+    Hout = 0
+    E = true</code></pre>
+<p>This is an <strong>assignment</strong> to the elapsed shortening-day counter, not an extra increment or a maximum. More than 3,600 consecutive hours means more than 150 model days with shortening daily daylength. Completion still depends on the configured <code>Roff</code>.</p>
+<p>The source labels types 4 and 5 as subtropical/tropical evergreen placeholders without assigning a fully defined ecological class to each number. Type 4 is not named by a dedicated enum and lacks matching perennial drought-remobilization activation downstream.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">branch_specific_phenology</a>, lines 666–723; <a href="#allocation">downstream mismatch</a>.</p>
+</section>
+
+<section id="type5">
+<h2>8. Type 5 — placeholder with increasing-day fallback <span class="tag warn">Incomplete support</span></h2>
+<p>Uses the same type-2 base rules, but its fallback uses consecutive hours with nondecreasing daily daylength:</p>
+<pre><code>if !E AND O:
+    if Ψ &lt; Ψoff: Hoff += 1
+    if L &gt; 3600: Hoff = L
+    if Hoff ≥ Roff:
+        Hout = 0
+        E = true</code></pre>
+<p>The fallback is only evaluated inside the growing-phase/armed block. It is not an unconditional calendar reset. Like type 4, type 5 has incomplete downstream perennial remobilization support and should not be interpreted as a fully implemented evergreen alternative.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">branch_specific_phenology</a>, lines 666–723.</p>
+</section>
+
+<section id="reset">
+<h2>9. What happens when a seasonal requirement is met?</h2>
+<p><code>ResetBranchPhenology</code> evaluates seasonal completion for all perennials and for annuals satisfying <code>is_drought_deciduos(type)</code>. That helper currently means <code>type &gt; 1</code>, so within 0–5 it includes annual types 2, 3, 4 and 5. Annual types 0 and 1 do not enter this seasonal reset block.</p>
+<pre><code>LeafOutTest = E AND Hout ≥ Rout
+LeafOffTest = O AND Hoff ≥ Roff
+if either test is true:
+    call ResetNonAnnualBranch</code></pre>
+<div class="flow" aria-label="Usual perennial seasonal sequence">
+<div class="card"><strong>Leaf-out enabled</strong><br><code>E = true</code><br>Climate clock advances.</div><div class="arrow" aria-hidden="true">→</div>
+<div class="card"><strong>Leaf-out completed</strong><br><code>E = false; O = true</code><br>Growing phase; leaf-off armed.</div><div class="arrow" aria-hidden="true">→</div>
+<div class="card"><strong>Leaf-off completed</strong><br><code>E = true; O = false</code><br>Litterfall prepared; wait for renewal.</div>
+</div>
+<p class="small">This is the usual ordered cycle. Initialization, disturbance and coincident completion tests need their own state interpretation. These flags alone are not a complete dormancy model.</p>
+<div class="table-wrap"><table><thead><tr><th>Transition in ResetNonAnnualBranch</th><th>Flag changes</th><th>Other effects</th></tr></thead><tbody>
+<tr><td><code>E AND Hout ≥ Rout</code></td><td><code>E=false; O=true; Prep4Literfall=false</code>; litterfall timer zero.</td><td>For perennials, renews developmental baselines and clears reproductive stage dates, including floral initiation. Turnover/woody class determines tissue and geometry reset.</td></tr>
+<tr><td>Alternative seasonal transition</td><td><code>E=true; O=false; Prep4Literfall=true</code>; litterfall timer zero; <code>doInitLeafOut=true</code>.</td><td>Prepares finite-duration tissue loss and requests a reset of the reserve-use clock. It retains the existing floral date and leaf-off counter.</td></tr>
+</tbody></table></div>
+<p>The routine chooses its leaf-out flag-reset branch when <code>E AND Hout ≥ Rout</code>, even if both completion tests were true. The normal sequence avoids that ambiguity; it should not be assumed that the triggering test is passed as an explicit event identifier.</p>
+<div class="note"><strong>Implemented issue F correction:</strong> the rearming lines for types 1–5 now require <code>E = false</code>. A completed dormant leaf-off remains disarmed until the next leaf-out reset, rather than repeating the reset and restarting the litterfall timer every hour. Type 0 retains its existing trend-counter logic.</div>
+<p>The prepared litterfall window runs for 960 hourly calls (40 days), with <code>RSpecLiterFall = 0.002884 h⁻¹</code>. A pool subject only to that loss retains approximately <code>(1−0.002884)^960 = 0.06250</code> of its initial amount. Other growth, remobilization and disturbance can also change the pool.</p>
+<p>This prepared-loss path acts on husk, ear and grain; non-evergreen annual grain loss is routed to seasonal storage. For perennials, stalk loss in this path applies when turnover class is 0 or the plant is not woody vascular. Woody vascular means treelike growth form with secondary growth. Remaining stalk can also be cleared at the next perennial leaf-out under the same turnover/nonwoody condition. Leaf/sheath turnover has separate seasonal-reset and remobilization handling.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantBranchMod.F90">ResetNonAnnualBranch and ResetBranchPhenology</a>, lines 2415–2827; <a href="../f90src/Plant_bgc/PlantMathFuncMod.F90">is_drought_deciduos and is_plant_woody_vascular</a>; <a href="../tests/check_leaf_off_reset.py">focused issue F regression test</a>.</p>
+</section>
+
+<section id="allocation">
+<h2>10. Leaf-off progress affects allocation before full leaf-off</h2>
+<p><code>CalcPartitionCoeff</code> distinguishes eligibility (<code>BegRemoblize</code>) from active remobilization (<code>LRemob_brch</code>). The cold trigger below uses <strong>actual canopy temperature</strong>, and its threshold is <code>Tchill</code>, not the growth-temperature <code>Toff</code> threshold used to accumulate cold leaf-off hours.</p>
+<div class="table-wrap"><table><thead><tr><th>Plant class</th><th>Eligibility</th><th>Additional hourly condition for active remobilization</th><th>New leaf/petiole allocation</th></tr></thead><tbody>
+<tr><td>Annual, any type</td><td>Seed-number-setting date recorded.</td><td>None once eligible.</td><td>The perennial seasonal redirection below does not apply.</td></tr>
+<tr><td>Perennial type 0</td><td><code>Hoff ≥ 0.75 × Roff</code></td><td>None once eligible.</td><td>No deciduous redirection.</td></tr>
+<tr><td>Perennial type 1</td><td><code>Hoff ≥ 0.50 × Roff</code></td><td>Actual canopy temperature <code>&lt; Tchill</code>.</td><td>Set to zero upon eligibility.</td></tr>
+<tr><td>Perennial type 2</td><td><code>Hoff ≥ 0.50 × Roff</code></td><td><code>Ψ &lt; PSILY(growth form)</code>.</td><td>Set to zero upon eligibility.</td></tr>
+<tr><td>Perennial type 3</td><td><code>Hoff ≥ 0.50 × Roff</code></td><td>Either the type-1 cold or type-2 drought condition.</td><td>Set to zero upon eligibility.</td></tr>
+<tr><td>Perennial types 4/5</td><td><code>Hoff ≥ 0.50 × Roff</code></td><td><strong>No matching activation branch.</strong> The local class tests accept cold 1/3 and drought 2/3 only.</td><td>Still set to zero upon eligibility: inconsistent placeholder support.</td></tr>
+</tbody></table></div>
+<p>For eligible non-evergreen perennials, the former leaf/petiole allocation is divided equally between stalk and reserve before later normalization. This happens even when active remobilization is false. Thus an accidentally advanced <code>Hoff</code> can stop canopy rebuilding without the full leaf-off threshold being reached.</p>
+<p><code>PSILY</code> is indexed by growth form: −200 MPa for the bryophyte form and −2 MPa for grasslike/treelike forms. It is a different table from the botanical-group <code>Ψoff</code> table. Active hours increment <code>HoursDoingRemob_brch</code>; eligible but inactive hours hold it; loss of eligibility clears it. Seasonal storage-to-shoot transfer has its own eligibility check, so diagnosing an absent canopy requires both allocation and reserve-flux diagnostics.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantBranchMod.F90">CalcPartitionCoeff</a>, lines 840–878, and <code>BranchElmntTransfer</code>; <a href="../f90src/Modelpars/PlantBGCPars.F90">FracHour4LeafoffRemob</a>, line 226.</p>
+</section>
+
+<section id="flower">
+<h2>11. Flowering is a separate decision</h2>
+<h3>Annual + type 0: cumulative crop induction</h3>
+<pre><code>adverse_hours = 0                                      # neutral
+adverse_hours = max(0, D − FL_POPT)                     # short-day
+adverse_hours = max(0, FL_POPT − D)                     # long-day
+photo_factor = exp(−min(50, FL_PSENS × adverse_hours))
+FloralDevNodes += stressed_node_increment × photo_factor
+
+initiate floral when the physical-node test is met
+AND FloralDevNodes &gt; MatureGroup_brch</code></pre>
+<p><code>FL_POPT</code> is in h and <code>FL_PSENS</code> in h⁻¹. A zero sensitivity gives no photoperiod delay. The physical-node test is <code>ShootNodeNum &gt; MatureGroup_brch + ShootNodeNumAtInitFloral</code>. Induction accumulates before floral initiation using the same stressed node increment; there is no universal juvenile delay in this accumulator. This path does not wait for the type-1/3 perennial seasonal floral override.</p>
+<h3>Other life-span/type combinations: legacy floral checks</h3>
+<p>The ordinary route requires the physical-node test and either completed leaf-out or the planting-year/day exception (on/after planting with strictly increasing days). It then applies the legacy photoperiod filter:</p>
+<pre><code>PPD = max(0, resolved_XDL − D)
+if short-day AND D ≥ Dprev: PPD = 0
+neutral:   accept
+short-day: accept if PPD &gt; XPPD
+long-day:  accept if PPD &lt; XPPD</code></pre>
+<p>For <strong>perennial types 1 and 3</strong>, canopy height above the snow criterion together with shortening days can force floral initiation, bypassing ordinary node/leaf-out and photoperiod checks. Types 2/4/5 have no such cold-deciduous override. Floral status is therefore a useful but imperfect proxy for seasonal progress.</p>
+<p>The active trait reader resolves negative <code>XDL</code> to site maximum daylength. A negative input does not by itself mean day-neutral behavior; inspect the resolved traits and restart state. Later development follows stage-specific node/leaf thresholds, with additional seasonal overrides for some classes. Maturity, mortality and disturbance are separate from the leaf-on/off rules above.</p>
+<p class="source"><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">UpdateBranchNodeNumber, CheckBranchNodeState and InitiateBranchFloral</a>, lines 1129–1298 and 1526–1625; <a href="../f90src/IOutils/PlantInfoMod.F90">SetPlantTraits</a>, including negative-XDL resolution. See also <a href="crop_phenology.html">the crop phenology document</a> and <a href="sink_driven_embryonic_emergence.html">embryonic emergence</a> for their respective process descriptions.</p>
+</section>
+
+<section id="issue-a">
+<h2>12. Implemented issue A correction <span class="tag">Implemented · focused tests passed</span></h2>
+<p>For type 3, the fix retains the existing daylength windows, thresholds and requirements, allows accumulation only in the growing phase, and separates the cold trigger from the drought trigger:</p>
+<pre><code>eligible = !E AND O AND off_window
+cold_trigger = F AND T ≤ Toff
+dry_trigger = Ψ &lt; Ψoff
+
+if eligible:
+    if cold_trigger OR dry_trigger:
+        Hoff += 1
+    if Hoff ≥ Roff:
+        Hout = 0
+        E = true</code></pre>
+<div class="table-wrap"><table><thead><tr><th>Situation</th><th>Before issue A fix</th><th>Current rule</th></tr></thead><tbody>
+<tr><td>Winter leaf-out completed; no floral date; wet but cool; off-window open.</td><td>Cold leaf-off hours accumulate immediately.</td><td>Cold accumulation waits for the floral-date proxy.</td></tr>
+<tr><td>Growing phase; no floral date; severe drought; off-window open.</td><td>Drought hours accumulate.</td><td>Drought hours still accumulate.</td></tr>
+<tr><td>Unfinished autumn leaf-off extends into increasing winter days; floral date retained; off-window open.</td><td>Can continue accumulating.</td><td>Can continue while still in the growing phase; no new shortening-day restriction.</td></tr>
+<tr><td>Leaf-out is still enabled; leaf-off flag also armed.</td><td>Can accumulate leaf-off hours when its window/stress gate is met.</td><td>Leaf-off accumulation waits until leaf-out completes.</td></tr>
+<tr><td>Floral initiation occurs unusually early.</td><td>Cool hours may count.</td><td>Cool hours may still count: the floral date remains an imperfect seasonal proxy.</td></tr>
+</tbody></table></div>
+<p>This preserves pre-floral drought response <strong>within the existing off-window</strong>. It does not create year-round drought leaf-off. It also avoids treating a temperature-threshold adjustment as a repair for a phase-gating defect.</p>
+<p>Validation: GNU Fortran 13 Release build passed. The extracted-production regression now passes 256 assertions, including wet winter leaf-out, pre-floral drought in annuals/perennials, an unfinished autumn cycle, incomplete leaf-out with both flags armed, branch isolation, daylength/stress boundaries, single reset per transition, finite litterfall and C/N/P accounting. The pre-A source fails the 300-hour wet winter case. Phase, crop-flowering and resprout tests also pass. No new state, parameter changes or full site run are included. Site evaluation is still needed for coupled canopy and reserve-flux responses; early floral initiation remains an imperfect seasonal proxy.</p>
+</section>
+
+<section id="sources">
+<h2>13. Source map and validation scope</h2>
+<div class="table-wrap"><table><thead><tr><th>Source</th><th>Rules traced</th></tr></thead><tbody>
+<tr><td><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">PlantPhenolMod.F90</a></td><td>Threshold tables; branch dispatch; all six seasonal paths; node and floral clocks. Named routines are the durable anchors if line numbers shift.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">PlantBranchMod.F90</a></td><td>Allocation/remobilization eligibility, branch reset, finite litterfall and storage transfer.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/PlantMathFuncMod.F90">PlantMathFuncMod.F90</a></td><td>Cold/drought and woody-class helpers.</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/InitPlantMod.F90">InitPlantMod.F90</a></td><td>Thermal-acclimation thresholds and initial phenology state.</td></tr>
+<tr><td><a href="../f90src/IOutils/PlantInfoMod.F90">PlantInfoMod.F90</a></td><td>Active trait setup; seasonal requirements; resolved photoperiod values.</td></tr>
+<tr><td><a href="../f90src/Modelconfig/ElmIDMod.F90">ElmIDMod.F90</a> · <a href="../f90src/Modelpars/PlantBGCPars.F90">PlantBGCPars.F90</a></td><td>Class IDs, eligibility fractions, litterfall rate and duration.</td></tr>
+<tr><td><a href="../tests/check_leaf_off_reset.py">check_leaf_off_reset.py</a></td><td>Issue A/F validation: 256 assertions on extracted production routines, covering types 0–5, winter cold suppression, pre-floral drought, finite litterfall, transition rearming and C/N/P accounting. No full site simulation was performed for these fixes.</td></tr>
+</tbody></table></div>
+<p>The rules were checked against the current source, including the local A and F patches. Build and focused routine tests passed; no site-run success or ecological calibration is implied by this reference.</p>
+<p>Related overview: <a href="plant_phenology.html">Plant phenology: clocks, seasons and life cycles</a>. This dated reference provides the current seasonal-type and issue A/F details; older overview sections retain their original snapshot context.</p>
+</section>
+<footer>Prepared 30 November 2026. Self-contained HTML; no network resources or JavaScript required. Source file fingerprints are recorded in the HTML metadata after generation.</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embryonic emergence — current EcoSIM implementation</title>
+<style>
+:root { color-scheme: light; --ink:#20302b; --green:#164c3a; --line:#ccd8cf; --pale:#eaf1eb; }
+* { box-sizing:border-box; }
+body { max-width:1020px; margin:44px auto; padding:0 26px 40px; font:16px/1.65 system-ui,sans-serif; color:var(--ink); background:#fafbf8; }
+h1,h2,h3 { line-height:1.25; color:var(--green); }
+h1 { font-size:2.1rem; max-width:820px; }
+h2 { margin-top:2.1em; padding-top:.3em; border-top:1px solid var(--line); }
+h3 { margin-top:1.4em; }
+a { color:#12644f; text-underline-offset:3px; overflow-wrap:anywhere; }
+code { font-size:.9em; overflow-wrap:anywhere; }
+.meta,.loc { color:#56685f; font-size:.87em; }
+.badge { display:inline-block; padding:3px 10px; border:1px solid #a3c4b0; border-radius:20px; background:var(--pale); color:var(--green); font-size:.8rem; font-weight:650; }
+.equation,.note { padding:16px 20px; background:var(--pale); border-radius:8px; }
+.equation { font: .87rem/1.65 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.caution { background:#f6efdf; border-left:4px solid #a67a20; }
+.tw { width:100%; overflow-x:auto; margin:1em 0; }
+table { border-collapse:collapse; width:100%; font-size:.92em; }
+caption { text-align:left; font-weight:650; padding-bottom:8px; }
+th,td { text-align:left; vertical-align:top; padding:10px 12px; border-bottom:1px solid var(--line); }
+th { background:#edf2ed; }
+.n { text-align:right; font-variant-numeric:tabular-nums; }
+nav { padding:14px 18px; border:1px solid var(--line); border-radius:8px; }
+nav ul { display:flex; flex-wrap:wrap; gap:5px 22px; list-style:none; margin:0; padding:0; font-size:.9rem; }
+.flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:20px 0; }
+.flow div { padding:14px; border:1px solid var(--line); border-radius:8px; background:white; font-size:.9rem; }
+.flow strong { display:block; color:var(--green); margin-bottom:4px; }
+li { margin:.45em 0; }
+details { border:1px solid var(--line); padding:12px 16px; border-radius:8px; margin:1em 0; }
+summary { cursor:pointer; font-weight:650; }
+.hash { font-size:.78rem; overflow-wrap:anywhere; }
+footer { border-top:1px solid var(--line); margin-top:2em; padding-top:14px; }
+@media(max-width:620px) { body { margin:24px auto; padding:0 16px 28px; font-size:15px; } h1 { font-size:1.7rem; } .flow { grid-template-columns:1fr 1fr; } .equation,.note { padding:12px; } th,td { padding:8px; } }
+@media print { body { margin:0; max-width:none; padding:0; background:white; font-size:10pt; } nav { display:none; } .tw { overflow:visible; } h2,h3 { break-after:avoid; } tr,.flow,.note { break-inside:avoid; } a { color:inherit; } }
+</style>
+</head>
+<body>
+<header>
+<span class="badge">Implemented in the working tree</span>
+<h1>Embryonic emergence in EcoSIM</h1>
+<p class="meta">Implementation reference · Updated 30 November 2026 · Base commit <code>97cf41a6</code> plus uncommitted source changes.</p>
+<p><strong>A buried seedling axis now draws carbon according to seed-zone thermal time and water potential.</strong> Maintenance is funded first; axis construction then competes with other shoot growth for reserves. Carbon, nitrogen and phosphorus constrain realized growth, and hypocotyl or mesocotyl height follows the axis carbon actually accumulated.</p>
+<p>This replaces the earlier rule in which a fixed share of supply-driven shoot growth became axis tissue. The current implementation separates <strong>potential elongation speed</strong> (<code>HYP_RTT</code>, <code>HYP_TB</code>) from <strong>carbon cost per length</strong> (<code>HYP_SLM</code>). It represents elongation before emergence; it has no separate imbibition or germination phase.</p>
+</header>
+<nav aria-label="Contents"><ul>
+<li><a href="#sequence">Hourly sequence</a></li><li><a href="#demand">Axis demand</a></li><li><a href="#budget">Respiration and reserves</a></li><li><a href="#oxygen">Oxygen predictor</a></li><li><a href="#allocation">Allocation and emergence</a></li><li><a href="#traits">Parameters</a></li><li><a href="#validation">Verification</a></li><li><a href="#limits">Limitations</a></li><li><a href="#source-map">Source map</a></li>
+</ul></nav>
+<section id="sequence">
+<h2>1. Scope and hourly sequence</h2>
+<pre class="equation">SeedlingAxisActive = (branch == main branch)
+                     AND (emergence calendar == 0)
+                     AND (hypocotyl height &lt;= seeding depth)</pre><p>The three allocation/budget/storage gate checks occur before elongation in the hour, so they see the same height. An established perennial resprout retaining a height above the seed depth is outside this gate even if branch cleanup zeroed its emergence calendar. An emerged plant or non-main branch is also outside it. A reseeded plant starts a new seedling axis.</p>
+<div class="flow" aria-label="Growth priorities">
+<div><strong>1 · Seed environment</strong>Temperature and local soil water potential set axis demand.</div>
+<div><strong>2 · Maintenance</strong>Mobilizable reserves pay existing tissue maintenance first.</div>
+<div><strong>3 · Axis</strong>Remaining oxidation capacity and N/P fund axis construction.</div>
+<div><strong>4 · Other shoot organs</strong>Remaining canopy-water-limited capacity funds folded-leaf and other shoot growth.</div>
+</div>
+<pre class="equation">Phenology preparation: TestPlantEmergence
+  -&gt; GrowOneBranch
+       CalcPartitionCoeff -&gt; LimitNodeGrowthAllocation
+       -&gt; UpdateBranchAllometry
+       -&gt; UpdatePhotosynthates
+            -&gt; ComputeRAutoB4Emergence
+                 -&gt; SeedlingAxisGrowth: potential and realized
+            -&gt; debit actual non-structural C/N/P
+       -&gt; BranchBiomAllocate -&gt; GrowLeavesOnBranch
+       -&gt; GrowHypocotylAxis (or ordinary petiole/sheath growth)
+       -&gt; GrowStalkOnBranch -&gt; ElongateHypocotyl
+       -&gt; recovery / remobilization / canopy geometry updates
+  -&gt; following phenology preparation: record emergence if conditions pass</pre><p>Roots have their own growth and reserve-transfer routines. <code>RNonstC4Groth_brch</code> below is substrate for other <em>shoot</em> organs, not the root-growth flux.</p>
+</section>
+<section id="demand">
+<h2>2. Axis demand and resource constraints</h2>
+<p>The seed layer is <code>NGTopRootLayer_pft</code>. Temperature is the current soil temperature in that layer, converted from kelvin. The hydrothermal response uses local soil water potential after removing the landscape elevation contribution, consistently with root-water uptake.</p>
+<pre class="equation">T_seed = TKS_vr(seed layer) - TC2K                       [degrees C]
+psi_seed = ElvAdjstedSoilH2OPSIMPa_vr(seed layer)
+           - mGravAccelerat * ALT                        [MPa]
+
+DD_hour = max(0, min(T_seed, 30) - HYP_TB) / 24           [degrees C d]
+f_psi   = clamp((psi_seed - (-1.5)) / 1.5, 0, 1)         [dimensionless]
+dH_demand = HYP_RTT * DD_hour * f_psi                     [m per hour]
+D_axis = dH_demand * PP / HYP_SLM                         [structural gC per cell per hour]</pre><p><code>PP</code> is the live plant population in the cell. <code>ALT</code> is relative landscape surface elevation in this API; the correction removes transport head from the local growth-stress input. The 30 °C plateau and −1.5 MPa base are model constants, not PFT input traits.</p>
+<pre class="equation">Y_axis = DMSHB                          structural C / substrate C
+k_axis = (1 - Y_axis) / Y_axis           respiration C / structural C
+
+G_axis,C = min(D_axis,
+               max(0, A - D_m) / k_axis,
+               max(0, N_pool) / rNC_axis,
+               max(0, P_pool) / rPC_axis)
+G_axis,N = G_axis,C * rNC_axis
+G_axis,P = G_axis,C * rPC_axis
+R_axis   = G_axis,C * k_axis
+U_axis   = G_axis,C + R_axis = G_axis,C / Y_axis</pre><p><code>A</code> is the oxygen-limited oxidation allowance defined below; <code>D_m</code> is maintenance demand. The N/P bounds are applied when the corresponding tissue ratio is positive. The routine returns zero growth unless population and <code>HYP_SLM</code> are positive and <code>0 &lt; Y_axis &lt; 1</code>.</p>
+<p>Before emergence, <code>UpdateBranchAllometry</code> supplies the <strong>root growth yield and root N:C/P:C ratios</strong> as <code>DMSHB</code>, <code>CNSHB</code> and <code>CPSHB</code>. The axis is stored in the sheath pool, but its pre-emergence construction coefficients are root-like. No second <code>CNPG</code>, canopy turgor or oxygen multiplier is applied to its funded tissue increment.</p>
+</section>
+<section id="budget">
+<h2>3. Maintenance, axis respiration and the carbon ledger</h2>
+<p><strong>Axis construction has its own growth respiration, added to maintenance and growth respiration of other organs.</strong> It is deducted from the allowance for other growth before those organs are funded. It therefore competes for reserves rather than receiving an unconstrained extra carbon source.</p>
+<pre class="equation">A0 = max(0, C_pool) * min(1, max(0, VMXC * fT_root)) * F
+A  = A0 * f_O2
+B0 = max(0, C_pool) * min(1, max(0, VMXC * fT_root * W_canopy)) * F
+B  = B0 * f_O2
+
+D_m = max(0, RmSpecPlant * TFN6(seed layer) * ShootStructN)
+M   = min(D_m, A)
+maintenance deficit = max(0, D_m - A)
+
+R_other,pre = max(0, B - D_m - R_axis) * W_turgor * CNPG
+R_other     = R_other,pre after the residual N/P substrate cap
+U_other     = R_other / YCO2Gro_brch</pre><p>Here <code>F = GrainFillDowreg_brch</code>, <code>W_canopy = WaterStress4Groth</code> and <code>W_turgor = TurgEff4CanopyResp</code>. <code>A0/A</code> omit canopy water stress for gated-seedling maintenance and axis funding; <code>B0/B</code> retain it for other shoot growth. For bryophytes or drought-deciduous plants, the existing code additionally multiplies maintenance demand by <code>WaterStress4Groth</code>.</p>
+<p>When the gate is false, maintenance uses <code>B0/B</code> and axis growth is zero, retaining the prior supply-driven path. The names <code>RCO2Mob4Maint_ulm/ltd</code> hold the selected maintenance allowances. <code>YCO2Gro_brch</code> is the <em>respired fraction</em> of other-organ growth substrate, whereas <code>Y_axis</code> is a structural growth yield.</p>
+<pre class="equation">R_Nassim = 1.70 * (N_other + G_axis,N)
+
+Actual respiration:
+R_total = M + R_other + R_axis + R_Nassim
+
+Actual reserve-C withdrawal:
+Delta C_pool,out = M + U_other + G_axis,C + R_axis + R_Nassim
+
+Actual structural-C growth:
+G_total,C = (U_other - R_other) + G_axis,C
+
+Therefore: Delta C_pool,out = R_total + G_total,C
+
+Actual nutrient withdrawals:
+Delta N_pool,out = N_other + G_axis,N
+Delta P_pool,out = P_other + G_axis,P</pre><p><code>CanopyNonstElm4Gros</code> carries these actual debits to <code>UpdatePhotosynthates</code>. The latter subtracts them from the branch non-structural pools. N-assimilation respiration includes the axis N once; it is separate from the yield-based <code>R_axis</code>.</p>
+<p class="note"><strong>Arithmetic example:</strong> at axis yield 0.6, building 0.006 gC of axis tissue costs 0.004 gC of growth respiration, hence 0.010 gC of substrate, plus the separately booked N-assimilation cost. Existing axis tissue subsequently contributes to shoot structural N and maintenance. This example illustrates the equations; it is not a site observation.</p>
+<details><summary>How other-organ N/P availability is reduced</summary>
+<pre class="equation">qN = CNSHX + CNLFM + CNLFX * CNPG
+qP = CPSHX + CPLFM + CPLFX * CNPG
+FNP = min(max(0, N_pool - G_axis,N) * YCO2Gro_brch / qN,
+          max(0, P_pool - G_axis,P) * YCO2Gro_brch / qP)
+R_other = min(R_other,pre, FNP * f_O2)
+N_other = U_other * qN
+P_other = U_other * qP</pre><p>These expressions describe the active substrate-cap branch; the code checks eligibility before the divisions. The oxygen-unlimited path uses <code>GrowthAxisPot</code> and its own <code>FNPPot</code>, without the final oxygen multiplier. Thus potential axis nutrient use never debits actual pools.</p></details>
+<p class="note caution"><strong>Reserve-cap limitation:</strong> the supply cap bounds an oxidation allowance. It is not a strict final bound on the sum of structural substrate and assimilation withdrawals for every possible parameter combination. An artificial extreme-temperature-factor test still overdraws C. Ordinary diagnostic ledgers close, but closure alone does not guarantee nonnegative pools. A hard total-substrate guard remains a robustness improvement.</p>
+</section>
+<section id="oxygen">
+<h2>4. Potential and realized oxygen demand</h2>
+<p><code>SeedlingAxisGrowth</code> is evaluated twice from the same seed environment and starting nutrient pools:</p>
+<div class="tw"><table><thead><tr><th scope="col">Calculation</th><th scope="col">Allowance after maintenance</th><th scope="col">Outputs and use</th></tr></thead><tbody>
+<tr><td>Potential, oxygen unlimited</td><td><code>max(0, A0 − D_m)</code></td><td><code>GrowthAxisPot</code>, <code>RgroAxisPot</code>; potential respiration, potential N assimilation and potential residual N/P allowance.</td></tr>
+<tr><td>Realized, oxygen limited</td><td><code>max(0, A − D_m)</code></td><td><code>GrowthAxis</code>, <code>RgroAxis</code>; actual tissue increments, actual pool withdrawals and respiration.</td></tr>
+</tbody></table></div>
+<pre class="equation">RCO2TM     = M_potential + R_other,potential + R_Nassim,potential + RgroAxisPot
+Rauto_brch = M_actual    + R_other,actual    + R_Nassim,actual    + RgroAxis
+
+RootRespPotent_pvr(seed layer) += RCO2TM
+RootCO2EmisPot_pvr(seed layer) += Rauto_brch
+RootCO2Autor_pvr(seed layer)   -= Rauto_brch
+
+Downstream oxygen demand = 2.667 * RootRespPotent_pvr</pre><p>Pre-emergence branch respiration is routed through the seed-layer root-gas accounting, as in the existing model. Keeping the potential axis calculation independent of the current oxygen limiter prevents the realized, already-limited flux from being reused as the next oxygen-demand predictor.</p>
+</section>
+<section id="allocation">
+<h2>5. Tissue storage, height and emergence</h2>
+<ul>
+<li><strong>Folded leaves:</strong> while gated, <code>PART(leaf) = PART1 + PART2</code> and <code>PART(petole) = 0</code>. With the existing 0.75/0.25 coefficients, all remaining pre-floral shoot substrate goes to folded leaves. This is a substantive allocation change, separate from the thermal-time change.</li>
+<li><strong>Axis storage:</strong> <code>GrowHypocotylAxis</code> adds realized C/N/P to <code>PetolShethElmntNode_brch(:,0,...)</code> and to <code>PetolShethStrutElms_brch</code> once. It also updates node-0 protein C using the existing minimum of N- and P-supported amounts.</li>
+<li><strong>No duplicate sheath growth:</strong> ordinary petiole/sheath growth is skipped under the gate, and the axis adds no ordinary petiole length. The axis remains a basal-tissue proxy in the sheath pool rather than a newly introduced anatomical organ.</li>
+<li><strong>Growth diagnostic:</strong> <code>canopy_growth_pft</code> gains <code>G_axis,C / DMSHB</code>, in addition to other shoot growth substrate. Despite its structural-growth comment, this update uses the substrate-C basis of the existing diagnostic.</li>
+<li><strong>Exposed leaf area:</strong> the existing pre-emergence cap remains <code>SeedAreaMean × live population</code>. Leaf mass can accumulate while area remains capped.</li>
+</ul>
+<pre class="equation">H_supported = HYP_SLM * max(0, C_axis,node0) / PP
+H           = max(H_previous, H_supported)
+if HYP_MAX &gt; 0: H = min(H, HYP_MAX)
+
+Emergence requires all of:
+  H &gt; SeedDepth
+  canopy leaf area + canopy stem surface area &gt; the leaf-area zero threshold
+  primary-root depth &gt; SeedDepth + 1e-8 m</pre><p>Height does not shrink when axis C is subsequently withdrawn. Elongation stops once height has cleared the seed depth; the next preparation pass records emergence if root-depth and shoot-area tests also pass. A surface-sown seedling at <code>H = SeedDepth = 0</code> initially enters the axis gate and needs positive height to satisfy the strict test.</p>
+<p>Node-0 axis pools and hypocotyl height already have restart storage; this revision adds trait inputs and local calculation variables rather than a new persistent axis state.</p>
+</section>
+<section id="traits">
+<h2>6. Parameters and input wiring</h2>
+<div class="tw"><table><caption>Current inputs and defaults</caption><thead><tr><th scope="col">Name</th><th scope="col">Meaning / units</th><th scope="col">Default and checked crop values</th></tr></thead><tbody>
+<tr><td><code>HYP_RTT</code></td><td>Potential axis elongation per seed-zone degree-day above the base, m (°C d)<sup>−1</sup>.</td><td>Absent or ≤0: 3.1×10<sup>−4</sup>. Maize variants: 8.3×10<sup>−4</sup>; soybean variants: 6.1×10<sup>−4</sup>.</td></tr>
+<tr><td><code>HYP_TB</code></td><td>Base seed-zone temperature, °C.</td><td>Absent: 0 °C. Checked maize and soybean variants: 10 °C.</td></tr>
+<tr><td><code>HYP_SLM</code></td><td>Axis length per structural axis C per plant, m gC<sup>−1</sup>.</td><td>Absent or ≤0: 8. Checked standard datasets: 8 for all PFTs. A larger value lowers C cost per length.</td></tr>
+<tr><td><code>HYP_MAX</code></td><td>Optional maximum axis length, m.</td><td>Absent / ≤0: no cap. A positive cap at or below seed depth prevents the strict emergence-height test from passing.</td></tr>
+<tr><td><code>SeedlingTempPlateau</code></td><td>Upper temperature for linear degree-day demand, °C.</td><td>30 °C; constant in <code>PlantBGCPars</code>.</td></tr>
+<tr><td><code>SeedlingPSIBase</code></td><td>Local soil water potential at zero axis demand, MPa.</td><td>−1.5 MPa; constant in <code>PlantBGCPars</code>.</td></tr>
+</tbody></table></div>
+<p>The old <code>HYP_RATE</code> ceiling is not part of this implementation. Under sufficient resources and <code>f_psi = 1</code>, required capped thermal time is approximately <code>depth / HYP_RTT</code>: about 60.2 °C·d for maize at 5 cm, or 65.6 °C·d for soybean at 4 cm. These are the calibration targets encoded by the chosen rates, not a guarantee of observed emergence when other constraints bind.</p>
+<p>Traits are allocated and initialized in <code>PlantTraitDataType</code>, <code>PlantTraitTableMod</code> and <code>PlantMorphologyAPIData</code>; both input-reader paths use <code>ReadFloralTrait</code>. Table-to-PFT and plant-API transfers are wired, and the resolved values appear in <code>.plant_trait.desc</code>.</p>
+<p>Checked parameter datasets: <a href="../input_data/ecosim_pftpar_20261021.nc">EcoSIM/input_data/ecosim_pftpar_20261021.nc</a> and the <a href="../../work-space/share_tang_USNe_3sites/inputs/ecosim_pftpar_20261021.nc">three-site workspace copy</a>. Both include <code>HYP_RTT</code> and <code>HYP_TB</code>. Proposed names <code>HYP_RREF</code>, <code>HYP_TREF</code> and <code>HYP_PSIB</code> were not implemented.</p>
+</section>
+<section id="validation">
+<h2>7. Verification and archived simulation evidence</h2>
+<h3>Checks of the corrected integration</h3>
+<p>The 30 November review verified the following behavior using complete extracted production procedures and isolated API state. These are diagnostic examples, not field measurements.</p>
+<div class="tw"><table><thead><tr><th scope="col">Issue</th><th scope="col">Verified behavior after correction</th></tr></thead><tbody>
+<tr><td>Maintenance priority</td><td>At canopy water factors 1, 0.02 and 0, maintenance is fully paid (0.001 gC cell<sup>−1</sup> h<sup>−1</sup>), with zero deficit and the same funded axis increment in the diagnostic state.</td></tr>
+<tr><td>Landscape water potential</td><td>Identical local potential at relative elevations 0, −50 and −100 m gives identical axis growth after the elevation correction.</td></tr>
+<tr><td>Potential oxygen demand</td><td>Lowering the O<sub>2</sub> factor from 1 to 0.5 leaves potential respiration at 0.016785 while actual respiration falls to 0.00832875 gC cell<sup>−1</sup> h<sup>−1</sup> in the supply-limited example.</td></tr>
+<tr><td>Carbon ledger</td><td>Actual C withdrawal equals actual respiration plus structural C growth to rounding precision in these examples.</td></tr>
+</tbody></table></div>
+<p>GNU Fortran 13 release build passed during verification. The focused seedling-axis test passed 20 checks and the hypocotyl test passed 15 scenarios. The earlier leaf-area test passed 5 cases and the phenology-phase test passed. The complete legacy <code>check_branch_maintenance.py</code> still references the previous routine name/interface and needs updating. No new full simulation or restart experiment was performed as part of the integration-fix verification or this documentation update.</p>
+<h3>Earlier Ne2 comparison: 2014–2022</h3>
+<p class="note caution"><strong>Historical evidence:</strong> the archived <code>cur_sink</code> run predates the three integration corrections. It demonstrates the behavior of the initial sink-driven scheme; it is not validation of the exact current source. Thermal time below is computed from daily mean 2–5 cm soil temperature, not the exact hourly, capped seed-layer demand.</p>
+<div class="tw"><table><thead><tr><th scope="col">Metric</th><th scope="col">Supply-driven, SLM 8</th><th scope="col">Supply-driven, maize SLM 4</th><th scope="col">Initial sink-driven</th></tr></thead><tbody>
+<tr><td>Maize emergence delay after planting</td><td>4–9 d</td><td>12–22 d</td><td>6–19 d</td></tr>
+<tr><td>Maize emergence GDD10</td><td>23–43 °C·d</td><td>74–121 °C·d</td><td>50–59 °C·d</td></tr>
+<tr><td>Mean maize green-up delay relative to tower</td><td>+7.3 d</td><td>+18.3 d</td><td>+12.0 d</td></tr>
+<tr><td>Mean yearly maize GPP bias</td><td>−8.2%</td><td>−15.1%</td><td>−13.4%</td></tr>
+<tr><td>Mean yearly soybean GPP bias</td><td>+10.3%</td><td>+14.0%</td><td>+16.3%</td></tr>
+</tbody></table></div>
+<p>The narrower maize thermal-time range is accompanied by later green-up and poorer GPP agreement. Timing and allocation changed together, so this experiment does not isolate their contributions or prove the cause of slow post-emergence growth. The GPP figures are arithmetic means of yearly percentage biases, not pooled multi-year biases. Changed soybean behavior can include deterministic carryover; it should not be labeled unexplained random noise.</p>
+<p>Local archived data: <a href="../../work-space/share_tang_USNe_3sites/ne1_run/experiments/ne2_hypslm_calib_2014_2022_20261130T041134Z/emerge_yearly.csv">yearly emergence and GPP metrics</a>, <a href="../../work-space/share_tang_USNe_3sites/ne1_run/experiments/ne2_hypslm_calib_2014_2022_20261130T041134Z/emerge_monthly_maize.csv">monthly maize GPP</a>, and <a href="../../work-space/share_tang_USNe_3sites/ne1_run/experiments/ne2_hypslm_calib_2014_2022_20261130T041134Z/emerge_eval.py">evaluation method</a>. The sink run completed 78,888 hours to the start of 2023. Smoke/restart results described in the earlier review note were not independently repeated for the final corrected source.</p>
+</section>
+<section id="limits">
+<h2>8. Chilling and remaining model limitations</h2>
+<ul>
+<li><strong>Thermal slowing is active; seedling chilling injury is absent.</strong> Axis demand stops below <code>HYP_TB</code>. There is no explicit imbibitional injury, accumulated seedling cold-damage state, recovery lag or chilling-induced stand-loss mechanism. Indirect reserve or tissue changes can still carry over between hours.</li>
+<li><strong>The named chilling-hours photosynthesis penalty is disabled.</strong> <code>ChillHours_pft</code> increases below <code>CTC</code> and decreases during warmer hours, but its Rubisco multiplier in <code>StomatesMod</code> is commented out. Checked maiz41/soyb41 records have <code>CTC = 0 °C</code>, distinct from <code>HYP_TB = 10 °C</code>. Reproductive seed loss and selected seasonal phenology pathways have other active cold responses.</li>
+<li><strong>No high-temperature decline in axis demand.</strong> The demand plateaus above 30 °C. Metabolic supply and maintenance can restrict realized growth at high temperature, but the axis demand itself has no heat-injury response.</li>
+<li><strong>No thermal-adaptation offset in demand.</strong> <code>HYP_TB</code> is applied to raw seed-layer temperature. Root mobilization has its existing adapted temperature function. Adding <code>TempOffset</code> or a beta response is a separate modeling choice requiring an explicit reference convention and recalibration.</li>
+<li><strong>No explicit germination delay, soil impedance or light-regulated stop.</strong> These are not separately resolved by the hydrothermal demand rule.</li>
+<li><strong>Non-crop defaults and hydrothermal constants need calibration.</strong> Do not interpret the current default rate, temperature plateau or water threshold as universally validated values.</li>
+<li><strong>Next evaluation:</strong> restore full maintenance/accounting regression coverage; test reserve exhaustion and the full substrate bound; repeat emergence-window restart checks; separate the PART redirect from the timing change in controlled simulations from identical checkpoints.</li>
+</ul>
+</section>
+<section id="source-map">
+<h2>9. Source map and provenance</h2>
+<div class="tw"><table><thead><tr><th scope="col">Responsibility</th><th scope="col">Current source</th></tr></thead><tbody>
+<tr><td>Hourly branch orchestration</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">GrowOneBranch</a> <span class="loc">(PlantBranchMod.F90:47)</span></td></tr>
+<tr><td>Gate-aware shoot partitioning</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">CalcPartitionCoeff</a> <span class="loc">(PlantBranchMod.F90:599)</span></td></tr>
+<tr><td>Growth yields, tissue ratios and maintenance N</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">UpdateBranchAllometry</a> <span class="loc">(PlantBranchMod.F90:459)</span></td></tr>
+<tr><td>Actual non-structural pool debits</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">UpdatePhotosynthates</a> <span class="loc">(PlantBranchMod.F90:903)</span></td></tr>
+<tr><td>Pre-emergence budgets and respiration</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">ComputeRAutoB4Emergence</a> <span class="loc">(PlantBranchMod.F90:3407)</span></td></tr>
+<tr><td>Buried seedling gate</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">SeedlingAxisActive</a> <span class="loc">(PlantBranchMod.F90:3691)</span></td></tr>
+<tr><td>Hydrothermal axis demand and limits</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">SeedlingAxisGrowth</a> <span class="loc">(PlantBranchMod.F90:3717)</span></td></tr>
+<tr><td>Node-0 and branch axis storage</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">GrowHypocotylAxis</a> <span class="loc">(PlantBranchMod.F90:3883)</span></td></tr>
+<tr><td>Height from accumulated axis C</td><td><a href="../f90src/Plant_bgc/PlantBranchMod.F90">ElongateHypocotyl</a> <span class="loc">(PlantBranchMod.F90:3917)</span></td></tr>
+<tr><td>Height, root-depth and area emergence test</td><td><a href="../f90src/Plant_bgc/PlantPhenolMod.F90">TestPlantEmergence</a> <span class="loc">(PlantPhenolMod.F90:561)</span></td></tr>
+<tr><td>Trait readers and resolved defaults</td><td><a href="../f90src/IOutils/PlantInfoMod.F90">ReadFloralTrait / HYP_RTT</a> <span class="loc">(PlantInfoMod.F90:788)</span></td></tr>
+<tr><td>Hydrothermal constants</td><td><a href="../f90src/Modelpars/PlantBGCPars.F90">SeedlingTempPlateau / SeedlingPSIBase</a> <span class="loc">(PlantBGCPars.F90:76)</span></td></tr>
+<tr><td>Oxygen demand consumer</td><td><a href="../f90src/Plant_bgc/NutUptakeMod.F90">RootO2Dmnd4Resp_pvr</a> <span class="loc">(NutUptakeMod.F90:238)</span></td></tr>
+<tr><td>Chilling counter</td><td><a href="../f90src/Plant_bgc/UptakesMod.F90">ChillHours update</a> <span class="loc">(UptakesMod.F90:2170)</span></td></tr>
+<tr><td>Disabled chilling multiplier</td><td><a href="../f90src/Plant_bgc/StomatesMod.F90">Commented Rubisco multiplier</a> <span class="loc">(StomatesMod.F90:868)</span></td></tr>
+</tbody></table></div>
+<p>Related implementation notes: <a href="leaf_petiole_stalk_geometry.html">leaf, petiole and stalk geometry</a> and <a href="plant_phenology.html">plant phenology</a>. This page documents equations read from the current source; it does not treat earlier literature recollections as verified parameter evidence.</p>
+<p class="meta">Source snapshot: <code>PlantBranchMod.F90</code> SHA256</p><p class="hash"><code>77e5543b960171ec3f3575b172eb21522ed145541def13ca663c6b6b16cd3b1a</code></p>
+</section>
+<footer class="meta">Self-contained HTML; no external scripts, fonts or equation-rendering service. Line numbers describe the reviewed working tree and will move with later edits.</footer>
+</body>
+</html>
