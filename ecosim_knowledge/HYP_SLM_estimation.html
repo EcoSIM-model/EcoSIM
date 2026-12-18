@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estimating HYP_SLM · seedling axis geometry and carbon</title>
+<style>
+:root{--ink:#193a38;--muted:#526864;--green:#147c6c;--paper:#f4f6ef;--line:#d8e0d5;--red:#a32b2b}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 system-ui,-apple-system,sans-serif}main{max-width:1120px;margin:auto;padding:56px 32px 70px}header{padding:24px 0 40px;border-bottom:1px solid var(--line)}.eyebrow{font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--green);font-weight:750}h1{font-size:clamp(34px,5vw,56px);line-height:1.12;letter-spacing:-.04em;max-width:850px;margin:16px 0 22px}h2{font-size:28px;line-height:1.2;margin:0 0 20px;letter-spacing:-.02em}h3{font-size:19px;margin:12px 0}p{margin:12px 0}.lead{font-size:21px;max-width:850px;color:var(--muted)}section{margin-top:46px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px;min-width:0}.formula{font-family:ui-monospace,monospace;background:#e8efe4;padding:22px;border-radius:12px;overflow-wrap:anywhere;font-size:18px}.note{color:var(--muted);font-size:14px}.warning{border-left:4px solid var(--red);background:#fff4ee;padding:18px 24px}.warning h2,.warning h3{color:var(--red)}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.scroll{overflow-x:auto}a{color:#086e68;text-underline-offset:3px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:16px}label{display:block;font-size:14px;font-weight:600}input{width:100%;font:inherit;color:var(--ink);padding:9px 10px;border:1px solid #acbfb5;background:#fbfcf8;border-radius:7px;margin-top:4px}input:focus{outline:3px solid #a4d4c6}.result{font-size:42px;font-weight:750;letter-spacing:-.04em;color:var(--green);line-height:1.2}.units{font-size:16px;font-weight:500;letter-spacing:0}.badge{display:inline-block;font-size:12px;padding:4px 10px;border-radius:99px;background:#dcece3;color:#185247}.statrow{display:flex;gap:20px;flex-wrap:wrap;margin:20px 0}.stat{flex:1;min-width:160px;border-top:2px solid var(--line);padding-top:12px}.stat b{display:block;font-size:23px}.list{padding-left:22px}.list li{margin:9px 0}footer{margin-top:50px;padding-top:20px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}svg{max-width:100%;height:auto}button{cursor:pointer;border:1px solid var(--green);border-radius:7px;color:var(--green);background:white;padding:9px 14px;font:inherit;font-size:14px;margin-top:16px}.error{color:var(--red);font-weight:650}code{font-size:.9em}#estimate-error:empty{display:none}@media(max-width:760px){main{padding:28px 18px}.grid{grid-template-columns:1fr}.card{padding:20px}.controls{gap:12px}th,td{padding:10px 7px}.lead{font-size:18px}}@media print{body{background:white}main{padding:0;max-width:none}section,.card{break-inside:avoid}input{border:0}button{display:none}a{color:inherit}}
+</style>
+</head>
+<body><main>
+<header><div class="eyebrow">EcoSIM · parameter estimation · 11 December 2026</div>
+<h1>How much axis length can one gram of carbon build?</h1>
+<p class="lead"><code>HYP_SLM</code> is seedling-axis length per gram of structural axis carbon per plant, in <strong>m gC⁻¹</strong>. Geometry, hydration and tissue composition jointly determine a conditional estimate.</p>
+<span class="badge">US-Var · grass gr3a34 + clover clva34</span>
+</header>
+
+<section class="grid"><div><h2>1 · Start from the carbon cylinder</h2>
+<p>For a uniform solid axis of radius <i>r</i>, length <i>L</i> and carbon density ρ<sub>C</sub>, its carbon mass is <i>C</i> = π<i>r</i>²<i>L</i>ρ<sub>C</sub>. Therefore:</p>
+<div class="formula">HYP_SLM = L / C = 1 / (π r² ρ<sub>C</sub>)</div>
+<p>Use <i>r</i> in metres and ρ<sub>C</sub> in gC m⁻³. This is a <strong>radius</strong>: a 1 mm radius means a 2 mm diameter. Doubling the radius makes carbon cost four times larger and <code>HYP_SLM</code> four times smaller.</p>
+</div><div class="card"><svg viewBox="0 0 460 260" role="img" aria-label="A solid cylindrical axis, showing radius and length">
+<path d="M105 79 L345 79 A35 75 0 0 1 345 229 L105 229Z" fill="#cce0bd" stroke="#477258" stroke-width="2"/>
+<ellipse cx="105" cy="154" rx="35" ry="75" fill="#e8efcf" stroke="#477258" stroke-width="2"/>
+<path d="M105 154 L105 79" stroke="#ac4d23" stroke-width="3"/><circle cx="105" cy="154" r="4" fill="#ac4d23"/>
+<text x="30" y="117" font-size="18" fill="#8f361b">r = 1 mm</text>
+<path d="M105 48 L345 48 M105 42 L105 55 M345 42 L345 55" stroke="#193a38" stroke-width="2"/>
+<text x="182" y="35" font-size="18" fill="#193a38">length L</text>
+<text x="180" y="151" font-size="17" fill="#193a38">fresh tissue</text>
+<text x="159" y="180" font-size="15" fill="#526864">water + dry matter</text>
+</svg><p class="note">Schematic only. A tapered, hollow or air-filled organ needs an effective cross-section or a measured bulk carbon density. Do not count air space twice.</p></div></section>
+
+<section><h2>2 · Separate water, dry matter and carbon</h2>
+<div class="formula">ρ<sub>C</sub> = ρ<sub>fresh</sub> × (1 − w) × f<sub>C</sub></div>
+<div class="scroll"><table><thead><tr><th>Quantity</th><th>Illustrative assumption</th><th>Meaning and status</th></tr></thead><tbody>
+<tr><td>Radius r</td><td>1 mm</td><td>User-selected scenario; not an anatomical measurement of either PFT.</td></tr>
+<tr><td>Water fraction w</td><td>0.90 of fresh mass</td><td>Fresh-mass basis: (fresh − dry) / fresh. Explore 0.85–0.95 as scenarios, not a validated species range.</td></tr>
+<tr><td>Fresh bulk density ρ<sub>fresh</sub></td><td>1 g fresh mass cm⁻³</td><td>Water-like density assumed for hydrated, solid tissue; not measured here.</td></tr>
+<tr><td>Carbon fraction f<sub>C</sub></td><td>0.45 gC / g dry matter</td><td>Provisional conversion assumption. Match the model's structural axis pool; total dry matter can also contain nonstructural reserves and ash.</td></tr>
+<tr><td>Geometry / represented pool</td><td>Uniform solid cylinder</td><td>All carbon estimated by the formula is assigned to the modeled axis structural pool. Cotyledons, roots, leaves and reserves are outside this cylinder.</td></tr>
+<tr><td>Axis growth yield Y</td><td>0.76 g structural C / g reserve C consumed</td><td>Saved US-Var setting. Used for the reserve budget, not to define geometric HYP_SLM.</td></tr>
+</tbody></table></div>
+<p class="note">For the same assumed radius, hydration, density and composition, grass and clover receive the same coefficient. Species-specific values require species- and organ-specific measurements.</p>
+</section>
+
+<section><h2>3 · Worked examples</h2><div class="grid"><div class="card"><h3>A hydrated axis, radius 1 mm</h3>
+<p>At 90% water and 45% carbon in dry matter:</p><div class="formula">ρ<sub>C</sub> = 1 × 0.10 × 0.45<br>= 0.045 gC cm⁻³<br>= 45,000 gC m⁻³</div>
+<p>Then 1 / [π × (0.001)² × 45,000] =</p><div class="result">7.07 <span class="units">m gC⁻¹</span></div>
+</div><div class="card"><h3>What does HYP_SLM = 10 imply?</h3>
+<p>Keeping radius at 1 mm gives ρ<sub>C</sub> = <strong>0.03183 gC cm⁻³</strong>. At the same fresh density and dry-matter carbon fraction, this corresponds to <strong>92.93% water</strong>.</p>
+<p>Alternatively, at 90% water it corresponds to a radius of about <strong>0.841 mm</strong>.</p>
+<p class="note">These are equivalent geometries under assumptions, not proof that either PFT has that hydration or radius.</p>
+</div></div>
+<div class="scroll"><table><thead><tr><th>Water, fresh-mass basis</th><th>ρC (gC cm⁻³)</th><th>HYP_SLM at r = 1 mm</th></tr></thead><tbody>
+<tr><td>85%</td><td>0.06750</td><td>4.72 m gC⁻¹</td></tr><tr><td>90%</td><td>0.04500</td><td>7.07 m gC⁻¹</td></tr><tr><td>92.93%</td><td>0.03183</td><td>10.00 m gC⁻¹</td></tr><tr><td>95%</td><td>0.02250</td><td>14.15 m gC⁻¹</td></tr></tbody></table></div>
+<p class="note">At 90% water, changing radius from 1 mm to 0.5 mm raises HYP_SLM from 7.07 to 28.29; changing it to 2 mm lowers it to 1.77.</p>
+</section>
+
+<section class="warning"><h2>Why the earlier estimate was 1.415</h2>
+<p>The earlier calculation substituted the saved stalk parameter <code>STDENS = 0.225 gC cm⁻³</code> directly as the juvenile-axis carbon density. That gives HYP_SLM ≈ 1.415 at radius 1 mm. Under the fresh-density and carbon-fraction assumptions above, this carbon density would imply only 50% water.</p>
+<p>The arithmetic is consistent; transferring stalk density to a hydrated juvenile axis is unverified. Use a measured juvenile-axis carbon mass per volume when available. This estimation does not change <code>STDENS</code>.</p></section>
+
+<section><h2>4 · Check whether the seed can afford emergence</h2>
+<p>For seed depth <i>d</i>, the minimum axis structural carbon is <i>C</i><sub>axis</sub> = <i>d</i> / HYP_SLM. Including growth respiration, the minimum reserve consumption is <i>C</i><sub>reserve</sub> = <i>d</i> / (HYP_SLM × <i>Y</i>).</p>
+<div class="scroll"><table><thead><tr><th>Quantity at d = 5 mm, Y = 0.76</th><th>Saved baseline: 8</th><th>Requested test: 10</th></tr></thead><tbody>
+<tr><td>Axis structural carbon / seed</td><td>0.625 mg C</td><td>0.500 mg C</td></tr>
+<tr><td>Minimum reserve consumption / seed</td><td>0.822 mg C</td><td>0.658 mg C</td></tr>
+<tr><td>Fraction of grass seed C (2 mg C)</td><td>41.1%</td><td>32.9%</td></tr>
+<tr><td>Fraction of clover seed C (0.8 mg C)</td><td>102.8%</td><td>82.2%</td></tr>
+<tr><td>Maximum clover axis if all seed C funds only axis</td><td>4.864 mm</td><td>6.080 mm</td></tr>
+</tbody></table></div>
+<p class="note">These are optimistic lower bounds: seed carbon is assumed to be the only pre-emergence supply, while roots, other tissues and maintenance also need carbon. At HYP_SLM = 10, clover has only 0.142 mg C left after this idealized axis cost. Clearing the axis-only budget does not establish successful emergence.</p>
+</section>
+
+<section><h2>5 · Explore the assumptions</h2><div class="grid">
+<div class="card"><div class="controls">
+<label>Axis radius (mm)<input id="radius" type="number" min="0.001" step="0.1" value="1"></label>
+<label>Water (% fresh mass)<input id="water" type="number" min="0" max="99.99" step="1" value="90"></label>
+<label>Fresh density (g cm⁻³)<input id="density" type="number" min="0.001" step="0.05" value="1"></label>
+<label>Carbon / dry mass (fraction)<input id="carbon" type="number" min="0.001" max="1" step="0.01" value="0.45"></label>
+<label>Emergence depth (mm)<input id="depth" type="number" min="0" step="1" value="5"></label>
+<label>Growth yield (fraction)<input id="yield" type="number" min="0.001" max="1" step="0.01" value="0.76"></label>
+</div><button id="reset" type="button">Reset illustrative assumptions</button></div>
+<div class="card" aria-live="polite"><h3>Conditional HYP_SLM</h3><div id="estimate-error" class="error"></div><div class="result"><span id="slm">7.07</span> <span class="units">m gC⁻¹</span></div>
+<div class="statrow"><div class="stat"><span>Carbon density</span><b id="rhoc">0.04500</b><small>gC cm⁻³</small></div><div class="stat"><span>Minimum reserve C</span><b id="reserve">0.930</b><small>mg C per seed</small></div></div>
+<p id="fractions">Grass: 46.5% of 2 mg C; clover: 116.3% of 0.8 mg C.</p><p class="note">Calculations update locally in your browser. This calculator does not modify EcoSIM inputs.</p></div>
+</div></section>
+
+<section><h2>6 · What the EcoSIM test isolates</h2>
+<p>The requested sensitivity sets <code>HYP_SLM = 10 m gC⁻¹</code> for <code>gr3a34</code> and <code>clva34</code>. The saved production executable and other selected parameters are retained. A five-day check confirms model loading; a separate fresh 1961–1962 test covers the first establishment season and compares against the saved HYP_SLM = 8 control.</p>
+<p>The frozen model calculates potential structural axis-C demand as population × potential elongation / HYP_SLM, then limits realized growth by respiration supply and N/P. Increasing HYP_SLM lowers structural demand for the same potential length. It does not increase the thermal elongation rate <code>HYP_RTT</code> or repair reserve-access and false-break rules.</p>
+<div class="warning"><h3>Completed test: both PFTs still fail to emerge</h3><p>The two-year test completed 17,520 hourly steps with exit 0 and finite history. Maximum daily mean axis length increased from 3.109 to 3.886 mm for grass and from 1.101 to 1.377 mm for clover, remaining below the 5 mm emergence distance. GPP stayed zero. Grass died on 17 March 1962, 18 days earlier than the control; clover died on 19 January 1962 in both runs. Numerical success does not establish biological success.</p></div>
+<p><a href="../../work-space/US-Var/evaluations/HYP_SLM10_20261211/report.html">Open the HYP_SLM = 10 test report</a> · <a href="../../work-space/US-Var/experiments/HYP_SLM10_20261211/manifest.json">Experiment assumptions and provenance</a></p>
+</section>
+
+<div id="HYP_SLM12_followup" class="warning"><h3>Follow-up: HYP_SLM = 12</h3><p>The matched two-year test also completed all 17,520 steps, but both PFTs still failed to emerge and GPP remained zero. Maximum daily mean axis lengths were 4.663 mm for grass and 1.652 mm for clover. <a href="../../work-space/US-Var/evaluations/HYP_SLM12_20261211/report.html">Compare HYP_SLM 8, 10 and 12</a>.</p></div>
+<div id="HYP_SLM20_followup" class="warning"><h3>Follow-up: HYP_SLM = 20</h3><p>The matched two-year run completed all 17,520 steps. gr3a34: emergence and positive GPP observed; clva34: no emergence observed. <a href="../../work-space/US-Var/evaluations/HYP_SLM20_20261211/report.html">Compare HYP_SLM 8, 10, 12 and 20</a>. This does not establish a calibrated axis radius or field performance.</p></div>
+<div id="HYP_SLMg20_c40_followup" class="warning"><h3>Follow-up: grass20 / clover40</h3><p>The matched two-year run completed all 17,520 steps. gr3a34: emergence and positive GPP observed; clva34: emergence and positive GPP observed. Grass is retained at HYP_SLM = 20; clover40 is a prescribed sensitivity. <a href="../../work-space/US-Var/evaluations/HYP_SLMg20_c40_20261211/report.html">Open the matched 20/20 versus 20/40 comparison</a>. Emergence does not establish field calibration or annual persistence.</p></div>
+<section><h2>Evidence and limits</h2><ol class="list">
+<li><a href="https://www.mdpi.com/1422-0067/24/9/8429">Szablińska-Piernik et al., 2023: wheat shoot hydration</a>. The study reports 86–89% water on a fresh-mass basis for well-watered juvenile wheat shoots, 14–34 days after sowing. Whole shoots of wheat are indirect evidence for the US-Var grass emergence axis.</li>
+<li><a href="https://etd.auburn.edu/bitstream/handle/10415/9881/Thesis_AlineBernegossi_final%20submission.pdf?sequence=4#page=65">Bernegossi, 2025, Table 5: red-clover plant hydration</a>. Control plants have about 94.5% water; this plant-level measurement is not a hypocotyl-only density measurement and does not directly calibrate the US-Var clover PFT.</li>
+<li><a href="../../work-space/US-Var/experiments/corrected_traits_full_20261206/source/f90src/Plant_bgc/PlantBranchMod.F90">Frozen model: SeedlingAxisGrowth and ElongateHypocotyl</a>. Actual demand, growth respiration and axis length equations; <a href="../../work-space/US-Var/experiments/corrected_traits_full_20261206/source/f90src/IOutils/PlantInfoMod.F90">PlantInfoMod</a> supplies the optional HYP_SLM default of 8.</li>
+<li>The 45% dry-matter carbon fraction, 1 g cm⁻³ fresh density and cylindrical cross-section are explicit assumptions. The 85–95% water scenarios bracket illustrative hydration states; they are not a measured range for either US-Var PFT. Fresh-mass water fraction is different from relative water content, which compares actual hydration with fully turgid tissue.</li>
+</ol></section>
+<footer>Prepared for US-Var · 11 December 2026, America/Los_Angeles. Geometric estimation, parameter loading, numerical execution and biological establishment are separate claims. No parameter value here is promoted to a shared default.</footer>
+</main>
+<script>
+function estimateAxis(p){
+ const {radius,water,density,carbon,depth,yield:y}=p;
+ if(!Object.values(p).every(Number.isFinite)||radius<=0||water<0||water>=100||density<=0||carbon<=0||carbon>1||depth<0||y<=0||y>1) throw Error('Enter a positive radius and density; water must be 0–<100%, carbon and yield >0–1, and depth ≥0.');
+ const rho=density*(1-water/100)*carbon;
+ const slm=1/(Math.PI*(radius/1000)**2*rho*1e6);
+ const reserve=depth/slm/y;
+ return {rho,slm,reserve,grass:reserve/2*100,clover:reserve/.8*100};
+}
+const ids=['radius','water','density','carbon','depth','yield'];
+function update(){
+ try{const result=estimateAxis(Object.fromEntries(ids.map(id=>[id,document.getElementById(id).value.trim()===''?NaN:Number(document.getElementById(id).value)])));
+ document.getElementById('estimate-error').textContent='';
+ document.getElementById('slm').textContent=result.slm.toFixed(2);
+ document.getElementById('rhoc').textContent=result.rho.toFixed(5);
+ document.getElementById('reserve').textContent=result.reserve.toFixed(3);
+ document.getElementById('fractions').textContent=`Grass: ${result.grass.toFixed(1)}% of 2 mg C; clover: ${result.clover.toFixed(1)}% of 0.8 mg C.`;
+ }catch(e){document.getElementById('estimate-error').textContent=e.message;for(const id of ['slm','rhoc','reserve','fractions'])document.getElementById(id).textContent='—';}
+}
+for(const id of ids)document.getElementById(id).addEventListener('input',update);
+document.getElementById('reset').addEventListener('click',()=>{const values=[1,90,1,.45,5,.76];ids.forEach((id,i)=>document.getElementById(id).value=values[i]);update();});
+update();
+</script></body></html>
