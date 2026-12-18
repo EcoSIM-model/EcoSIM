@@ -13,7 +13,8 @@ module PlantChemUptakeMod
   ! structural pools draw chemical from the nonstructural pools as they grow,
   ! immobile chemical delivered by the transpiration stream is deposited in
   ! the leaves, phloem carries the N-like and mobile groups with the shoot-root
-  ! nonstructural exchange, root and mycorrhizal nonstructural pools in each
+  ! nonstructural exchange and with the exchange between seasonal storage
+  ! (part of the shoot nonstructural pool) and root nonstructural pools, root and mycorrhizal nonstructural pools in each
   ! layer exchange chemical down their concentration difference, and tissue
   ! losing C loses chemical to litter,
   ! off-site removal or standing dead, or back to the nonstructural pool,
@@ -128,8 +129,10 @@ contains
   ! Record, before plant growth, the element mass of each plant's shoot organ
   ! classes, shoot nonstructural pool, and root structural and nonstructural
   ! pools by root type and layer, together with the shoot-root nonstructural
-  ! exchange accumulated so far this hour. PlantChemTissueDynamics compares
-  ! them with the masses after growth to move plant chemical among tissues.
+  ! exchange accumulated so far this hour, and reset the seasonal storage to
+  ! root transfer that plant growth accumulates. PlantChemTissueDynamics
+  ! compares them with the masses after growth to move plant chemical among
+  ! tissues.
   implicit none
   integer, intent(in) :: NP   !number of plant species in the column, [-]
 
@@ -139,6 +142,7 @@ contains
   call PrintInfo('beg '//subname)
   associate(                                                           &
     RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr          , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
+    RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr       , & !output :seasonal storage to root nonstructural element transfer (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
     ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft       , & !output :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
     ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr  , & !output :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
     ChemRootNonstCarrBeg_rpvr => plt_rbgc%ChemRootNonstCarrBeg_rpvr  , & !output :root nonstructural element mass before growth, (element,root type,layer,PFT), [g d-2]
@@ -148,6 +152,7 @@ contains
     call ShootCarriers(NZ,ChemShootCarrBeg_pft(:,:,NZ))
     call RootCarriers(NZ,ChemRootStrutCarrBeg_rpvr(:,:,:,NZ),ChemRootNonstCarrBeg_rpvr(:,:,:,NZ))
     ChemRootShootExchBeg_pvr(:,:,NZ)=RootShootExch_pvr(:,:,NZ)
+    RootSeaStorExch_rpvr(:,:,:,NZ)=0._r8
   ENDDO
   end associate
   call PrintInfo('end '//subname)
@@ -249,13 +254,20 @@ contains
   ! disturbance. Each tissue is compared with its mass before growth.
   ! Carrier element: N for the N-like group, C otherwise.
   ! Phloem: the N-like and mobile groups move with the shoot-root
-  ! nonstructural exchange of their carrier at the donor's chemical to
-  ! carrier ratio; the immobile group has no phloem transport.
+  ! nonstructural exchange of their carrier, and with the exchange between
+  ! seasonal storage and each root and mycorrhizal nonstructural pool, at the
+  ! donor's chemical to carrier ratio; seasonal storage is part of the shoot
+  ! nonstructural pool. The immobile group has no phloem transport.
   ! Growth: a shoot organ or root structural pool that gained carrier draws
   ! chemical from its nonstructural source (the shoot pool, or the root pool
   ! of the same type and layer) in the ratio Q/(V+Q), where Q is the gain
   ! and V the source carrier after the step; the shared form never draws
-  ! more than the source holds. The immobile group reaches only the
+  ! more than the source holds. When the source carrier before the step
+  ! exceeds V plus all its sinks (the source also lost carrier to
+  ! respiration, litter or removal), the sinks draw at the starting ratio
+  ! instead, and the rest stays in the source for the loss step, so a source
+  ! emptied by a loss does not send its chemical along a small remaining
+  ! transfer. The immobile group reaches only the
   ! xylem-fed leaf, sheath and stalk; the mobile group stays nonstructural.
   ! Transpiration deposit: of the immobile chemical the xylem delivered this
   ! hour, what growing organs did not take is deposited in the leaves while
@@ -310,8 +322,9 @@ contains
   real(r8) :: ShootAlive             !live shoot C after the step, [g d-2]
   real(r8) :: Remob                  !retained fraction of litter-bound chemical, [-]
   real(r8) :: Gain                   !carrier gain of a growing tissue, [g d-2]
-  real(r8) :: Up                     !root-to-shoot phloem carrier flux, [g d-2 h-1]
-  real(r8) :: Den                    !source carrier after the step plus its sinks, [g d-2]
+  real(r8) :: Up                     !root-to-shoot phloem and root-to-storage carrier flux, [g d-2 h-1]
+  real(r8) :: Den                    !source carrier after the step plus its sinks, or before the step if larger, [g d-2]
+  real(r8) :: KeepFrac               !share of a nonstructural source that stays in it after the step, [-]
   real(r8) :: Xsrc                   !chemical in a nonstructural source pool, [g d-2]
   real(r8) :: Xlost                  !chemical associated with lost tissue C, [g d-2 h-1]
   real(r8) :: Xexp                   !chemical exported from the plant, [g d-2 h-1]
@@ -319,7 +332,8 @@ contains
   real(r8) :: Retained               !N-like chemical kept from litter-bound export, [g d-2 h-1]
   real(r8) :: XlitL                  !root chemical to litter in one layer, [g d-2 h-1]
   real(r8) :: ShareC                 !C decrease of one root tissue or its export share, [g d-2 h-1]
-  real(r8) :: Down(size(plt_rbgc%RootChemStrut_rpvr,3))   !shoot-to-root phloem chemical, (layer), [g d-2 h-1]
+  real(r8) :: Down(size(plt_rbgc%RootChemStrut_rpvr,3))   !shoot-to-root phloem carrier flux, (layer), [g d-2 h-1]
+  real(r8) :: StorIn(size(plt_rbgc%RootChemStrut_rpvr,2),size(plt_rbgc%RootChemStrut_rpvr,3)) !seasonal storage to root carrier flux, (root type,layer), [g d-2 h-1]
   real(r8) :: Grow(NumShootChemOrgs)                       !shoot organ carrier gain, (organ class), [g d-2]
 
   call PrintInfo('beg '//subname)
@@ -331,6 +345,7 @@ contains
     PlantElmDistLoss_pft      => plt_distb%PlantElmDistLoss_pft       , & !input  :plant element removed off site by disturbance, (element,PFT), [g d-2 h-1]
     RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr           , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
     ShootChemXylem_pft        => plt_rbgc%ShootChemXylem_pft          , & !input  :root-to-shoot xylem transport this hour, (chem,PFT), [g d-2 h-1]
+    RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr        , & !input  :seasonal storage to root nonstructural element transfer this hour (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
     iHarvstType_pft           => plt_distb%iHarvstType_pft            , & !input  :type of harvest, (PFT), [-]
     ChemShootCarrBeg_pft      => plt_rbgc%ChemShootCarrBeg_pft        , & !input  :shoot organ and nonstructural element mass before growth, (element,organ class+1,PFT), [g d-2]
     ChemRootStrutCarrBeg_rpvr => plt_rbgc%ChemRootStrutCarrBeg_rpvr   , & !input  :root structural element mass before growth, (element,root type,layer,PFT), [g d-2]
@@ -435,12 +450,16 @@ contains
           Gain=0._r8
           IF(PlantChemGroup(ic)/=ichem_mobile)Gain=max(0._r8,aRS(Ec,N,L)-ChemRootStrutCarrBeg_rpvr(Ec,N,L,NZ))
           Up=0._r8
-          IF(PlantChemGroup(ic)/=ichem_immobile .AND. N==ipltroot)Up=max(0._r8,-Exch(Ec,L))
-          Den=aRN(Ec,N,L)+Gain+Up
+          IF(PlantChemGroup(ic)/=ichem_immobile)THEN
+            IF(N==ipltroot)Up=max(0._r8,-Exch(Ec,L))
+            ! root to seasonal storage, which is part of the shoot nonstructural pool
+            Up=Up+max(0._r8,-RootSeaStorExch_rpvr(Ec,N,L,NZ))
+          ENDIF
+          Den=max(aRN(Ec,N,L)+Gain+Up,ChemRootNonstCarrBeg_rpvr(Ec,N,L,NZ))
           IF(Den.LE.0._r8)cycle
           RootChemStrut_rpvr(ic,N,L,NZ) = RootChemStrut_rpvr(ic,N,L,NZ)+Xsrc*Gain/Den
           ShootChem_pft(ic,NZ)          = ShootChem_pft(ic,NZ)+Xsrc*Up/Den
-          RootChemNonst_rpvr(ic,N,L,NZ) = Xsrc*aRN(Ec,N,L)/Den
+          RootChemNonst_rpvr(ic,N,L,NZ) = Xsrc*(Den-Gain-Up)/Den
         ENDDO
       ENDDO
 
@@ -458,29 +477,37 @@ contains
         ENDDO
       ENDIF
       Down=0._r8
+      StorIn=0._r8
       IF(PlantChemGroup(ic)/=ichem_immobile)THEN
         DO L=NU,NK
           Down(L)=max(0._r8,Exch(Ec,L))
+          DO N=1,Myco_pft(NZ)
+            StorIn(N,L)=max(0._r8,RootSeaStorExch_rpvr(Ec,N,L,NZ))
+          ENDDO
         ENDDO
       ENDIF
       Xsrc=ShootChem_pft(ic,NZ)
-      Den=aS(Ec,ishootns)+sum(Grow)+sum(Down)
+      Den=max(aS(Ec,ishootns)+sum(Grow)+sum(Down)+sum(StorIn),bS(Ec,ishootns))
+      KeepFrac=1._r8
+      IF(Den.GT.0._r8)KeepFrac=1._r8-(sum(Grow)+sum(Down)+sum(StorIn))/Den
       IF(Xsrc.GT.0._r8 .AND. Den.GT.0._r8)THEN
         DO io=1,ichemorg_grain
           ShootChemOrg_pft(ic,io,NZ)=ShootChemOrg_pft(ic,io,NZ)+Xsrc*Grow(io)/Den
         ENDDO
         DO L=NU,NK
           RootChemNonst_rpvr(ic,ipltroot,L,NZ)=RootChemNonst_rpvr(ic,ipltroot,L,NZ)+Xsrc*Down(L)/Den
+          DO N=1,Myco_pft(NZ)
+            RootChemNonst_rpvr(ic,N,L,NZ)=RootChemNonst_rpvr(ic,N,L,NZ)+Xsrc*StorIn(N,L)/Den
+          ENDDO
         ENDDO
-        ShootChem_pft(ic,NZ)=Xsrc*aS(Ec,ishootns)/Den
+        ShootChem_pft(ic,NZ)=Xsrc*KeepFrac
       ENDIF
 
       ! Immobile chemical carried up by transpiration and not taken by growing organs
       ! is left in the leaves, where the water evaporates. The hour's xylem delivery is
       ! part of the source above and kept the same nonstructural share as the rest.
-      IF(PlantChemGroup(ic)==ichem_immobile .AND. aS(ielmc,ichemorg_leaf).GT.TinyC &
-        .AND. Xsrc.GT.0._r8)THEN
-        Xdep=min(ShootChem_pft(ic,NZ),max(0._r8,ShootChemXylem_pft(ic,NZ))*ShootChem_pft(ic,NZ)/Xsrc)
+      IF(PlantChemGroup(ic)==ichem_immobile .AND. aS(ielmc,ichemorg_leaf).GT.TinyC)THEN
+        Xdep=min(ShootChem_pft(ic,NZ),max(0._r8,ShootChemXylem_pft(ic,NZ))*KeepFrac)
         ShootChemOrg_pft(ic,ichemorg_leaf,NZ)=ShootChemOrg_pft(ic,ichemorg_leaf,NZ)+Xdep
         ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)-Xdep
       ENDIF

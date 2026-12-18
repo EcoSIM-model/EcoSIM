@@ -280,6 +280,7 @@ module PlantNonstElmDynMod
     iPlantTurnoverPattern_pft => plt_pheno%iPlantTurnoverPattern_pft  ,& !input  :phenologically-driven above-ground turnover: all, foliar only, none,[-]
     RootNonstructElmConc_pvr => plt_biom%RootNonstructElmConc_pvr   ,& !input  :root layer nonstructural C concentration, [g g-1]
     SeasonalNonstElms_pft     => plt_biom%SeasonalNonstElms_pft       ,& !inoput :plant stored nonstructural element at current step, [g d-2]
+    RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr        ,& !inoput :seasonal storage to root nonstructural element transfer (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
     RootMycoNonstElms_rpvr    => plt_biom%RootMycoNonstElms_rpvr       & !inoput :root layer nonstructural element, [g d-2]
   )
   call PrintInfo('beg '//subname)
@@ -308,6 +309,7 @@ module PlantNonstElmDynMod
         call ExchFluxLimiter(RootMycoNonstElms_rpvr(NE,N,L,NZ),SeasonalNonstElms_pft(NE,NZ),XFRE(NE))
         RootMycoNonstElms_rpvr(NE,N,L,NZ) = RootMycoNonstElms_rpvr(NE,N,L,NZ)-XFRE(NE)
         SeasonalNonstElms_pft(NE,NZ)      = SeasonalNonstElms_pft(NE,NZ)+XFRE(NE)
+        RootSeaStorExch_rpvr(NE,N,L,NZ)   = RootSeaStorExch_rpvr(NE,N,L,NZ)-XFRE(NE)
       ENDDO
     ENDDO D5550      
   ENDDO D5545
@@ -943,6 +945,7 @@ module PlantNonstElmDynMod
     RootMycoActiveBiomC_pvr   => plt_biom%RootMycoActiveBiomC_pvr        ,& !input  :root layer structural C, [gC d-2]
     NMaxRootBotLayer_pft      => plt_morph%NMaxRootBotLayer_pft          ,& !input  :maximum soil layer number for all root axes, [-]    
     RootMycoNonstElms_rpvr    => plt_biom%RootMycoNonstElms_rpvr         ,& !inoput :root layer nonstructural element, [g d-2]
+    RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr           ,& !inoput :seasonal storage to root nonstructural element transfer (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
     SeasonalNonstElms_pft     => plt_biom%SeasonalNonstElms_pft           & !inoput :plant stored nonstructural element at current step, [g d-2]
   )
   !     Note, 03/28/2024, Jinyun Tang: I need to take a careful look at the following code, particularly for WTRTLX and WTRTTX,
@@ -967,6 +970,7 @@ module PlantNonstElmDynMod
       XFRC                                 = XFRY*AZMIN1(NonstElmGradt)
       RootMycoNonstElms_rpvr(ielmc,N,L,NZ) = RootMycoNonstElms_rpvr(ielmc,N,L,NZ)+XFRC
       SeasonalNonstElms_pft(ielmc,NZ)      = SeasonalNonstElms_pft(ielmc,NZ)-XFRC
+      RootSeaStorExch_rpvr(ielmc,N,L,NZ)   = RootSeaStorExch_rpvr(ielmc,N,L,NZ)+XFRC
 
       CPOOLT=WTRTLX+RootElms_pft(ielmc,NZ)
 
@@ -981,6 +985,7 @@ module PlantNonstElmDynMod
         call ExchFluxLimiter(SeasonalNonstElms_pft(NE,NZ),RootMycoNonstElms_rpvr(NE,N,L,NZ),XFRC)
         RootMycoNonstElms_rpvr(NE,N,L,NZ) = RootMycoNonstElms_rpvr(NE,N,L,NZ)+XFRC
         SeasonalNonstElms_pft(NE,NZ)      = SeasonalNonstElms_pft(NE,NZ)-XFRC
+        RootSeaStorExch_rpvr(NE,N,L,NZ)   = RootSeaStorExch_rpvr(NE,N,L,NZ)+XFRC
       ENDDO
     ENDIF
   ENDIF
