@@ -8,7 +8,9 @@ module PlantChemDataType
   ! entered soil in plant litter: bound in solid organic matter (by component,
   ! complex and layer, including the surface litter layer 0) or dissolved
   ! with DOM (per layer). Chemical removed off site by harvest, grazing, fire
-  ! and residue removal is accumulated per column. The leading dimension indexes the chemicals
+  ! and residue removal is accumulated per column. The start-of-hour inventory
+  ! and cumulative losses of each column are kept for the hourly column
+  ! balance check. The leading dimension indexes the chemicals
   ! defined in PlantChemConfigMod; it has zero extent when none are simulated.
   use data_kind_mod,      only: r8 => DAT_KIND_R8
   use GridConsts,         only: JZ, JP, JY, JX, JV, JH
@@ -36,6 +38,9 @@ module PlantChemDataType
   real(r8), target, allocatable :: ChemRemov_col(:,:,:)             !chemical removed off site during the current plant step, (chem,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: ChemRemovCum_col(:,:,:)          !cumulative chemical removed off site by harvest, grazing, fire and residue removal, (chem,row,column), [g d-2]
   real(r8), target, allocatable :: DOMChemLossCum_col(:,:,:)        !cumulative dissolved organic chemical carried out of the domain by water, (chem,row,column), [g d-2]
+  real(r8), target, allocatable :: DOMChemLatGain_col(:,:,:)        !net dissolved organic chemical gained from neighbouring columns by water this hour (<0 loss), (chem,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: ChemInvHourBeg_col(:,:,:)        !soil plus plant chemical inventory at the start of the hour, (chem,row,column), [g d-2]
+  real(r8), target, allocatable :: ChemLossCumHourBeg_col(:,:,:)    !cumulative chemical lost from the column at the start of the hour, (chem,row,column), [g d-2]
 
   public :: InitPlantChemData, DestructPlantChemData
 contains
@@ -63,6 +68,9 @@ contains
   allocate(ChemRemov_col(NumPlantChems,JY,JX));          ChemRemov_col=0._r8
   allocate(ChemRemovCum_col(NumPlantChems,JY,JX));       ChemRemovCum_col=0._r8
   allocate(DOMChemLossCum_col(NumPlantChems,JY,JX));     DOMChemLossCum_col=0._r8
+  allocate(DOMChemLatGain_col(NumPlantChems,JY,JX));     DOMChemLatGain_col=0._r8
+  allocate(ChemInvHourBeg_col(NumPlantChems,JY,JX));     ChemInvHourBeg_col=0._r8
+  allocate(ChemLossCumHourBeg_col(NumPlantChems,JY,JX)); ChemLossCumHourBeg_col=0._r8
   end subroutine InitPlantChemData
 !------------------------------------------------------------------------------------------
   subroutine DestructPlantChemData
@@ -87,5 +95,8 @@ contains
   if(allocated(ChemRemov_col))deallocate(ChemRemov_col)
   if(allocated(ChemRemovCum_col))deallocate(ChemRemovCum_col)
   if(allocated(DOMChemLossCum_col))deallocate(DOMChemLossCum_col)
+  if(allocated(DOMChemLatGain_col))deallocate(DOMChemLatGain_col)
+  if(allocated(ChemInvHourBeg_col))deallocate(ChemInvHourBeg_col)
+  if(allocated(ChemLossCumHourBeg_col))deallocate(ChemLossCumHourBeg_col)
   end subroutine DestructPlantChemData
 end module PlantChemDataType

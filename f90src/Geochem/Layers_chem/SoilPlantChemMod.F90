@@ -7,7 +7,10 @@ module SoilPlantChemMod
   ! represented. The module also removes plant root uptake from the dissolved
   ! pools, adds plant litterfall chemical to the solid organic pools, and
   ! checks that soil plus plant inventories are conserved across the plant
-  ! chemistry step apart from off-site removal.
+  ! chemistry step apart from off-site removal. An hourly column check covers
+  ! the whole model step: the change of each column's inventory must equal
+  ! its gains minus its losses (off-site removal, net erosion, dissolved
+  ! organic chemical leaving the domain or exchanged with neighbour columns).
   use data_kind_mod,        only: r8 => DAT_KIND_R8
   use abortutils,           only: endrun, iulog
   use DebugToolMod,         only: PrintInfo
@@ -18,7 +21,9 @@ module SoilPlantChemMod
   use PlantChemConfigMod,   only: NumPlantChems, PlantChemName, PlantChemSolubility, PlantChemSoilInit
   use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemUptk_vr, &
                                   RootChemNonst_rpvr, ShootChem_pft, SolidOMChem_vr, DOMChem_vr, &
-                                  LitrfallChem_vr, ChemRemov_col, ChemRemovCum_col
+                                  LitrfallChem_vr, ChemRemov_col, ChemRemovCum_col, &
+                                  SoilChemErosCum_col, DOMChemLossCum_col, DOMChemLatGain_col, &
+                                  ChemInvHourBeg_col, ChemLossCumHourBeg_col
   implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
@@ -33,6 +38,8 @@ module SoilPlantChemMod
   public :: ApplyPlantChemLitterfall
   public :: PlantChemInventory
   public :: CheckPlantChemBalance
+  public :: BeginColumnChemBalance
+  public :: CheckColumnChemBalance
 contains
 !------------------------------------------------------------------------------------------
   subroutine InitSoilPlantChem(NY,NX)
@@ -228,4 +235,97 @@ contains
   ENDDO
   call PrintInfo('end '//subname)
   end subroutine CheckPlantChemBalance
+!------------------------------------------------------------------------------------------
+  subroutine ColumnChemLossCum(NY,NX,ChemLossCum)
+  ! Description:
+  ! Cumulative chemical lost from a column since the run began: off-site
+  ! removal plus dissolved organic chemical leaving the domain, minus the net
+  ! gain by erosion (which is negative when the column loses sediment).
+  implicit none
+  integer, intent(in)   :: NY,NX            !grid row and column indices, [-]
+  real(r8), intent(out) :: ChemLossCum(:)   !cumulative chemical lost, (chem), [g d-2]
+
+  character(len=*), parameter :: subname='ColumnChemLossCum'
+
+  call PrintInfo('beg '//subname)
+  associate(                                     &
+    ChemRemovCum      => ChemRemovCum_col      , & !input  :cumulative chemical removed off site, (chem,row,column), [g d-2]
+    DOMChemLossCum    => DOMChemLossCum_col    , & !input  :cumulative dissolved organic chemical carried out of the domain, (chem,row,column), [g d-2]
+    SoilChemErosCum   => SoilChemErosCum_col     & !input  :cumulative net chemical gained by erosion (<0 loss), (chem,row,column), [g d-2]
+  )
+  ChemLossCum(1:NumPlantChems)=ChemRemovCum(:,NY,NX)+DOMChemLossCum(:,NY,NX)-SoilChemErosCum(:,NY,NX)
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ColumnChemLossCum
+!------------------------------------------------------------------------------------------
+  subroutine BeginColumnChemBalance(NHW,NHE,NVN,NVS)
+  ! Description:
+  ! Record each column's chemical inventory and cumulative losses at the
+  ! start of the hourly model step.
+  implicit none
+  integer, intent(in) :: NHW,NHE,NVN,NVS   !domain column and row bounds, [-]
+
+  character(len=*), parameter :: subname='BeginColumnChemBalance'
+  integer :: NY,NX
+
+  call PrintInfo('beg '//subname)
+  associate(                                       &
+    ChemInvHourBeg    => ChemInvHourBeg_col      , & !output :chemical inventory at the start of the hour, (chem,row,column), [g d-2]
+    ChemLossCumHourBeg=> ChemLossCumHourBeg_col    & !output :cumulative chemical lost at the start of the hour, (chem,row,column), [g d-2]
+  )
+  DO NX=NHW,NHE
+    DO NY=NVN,NVS
+      call PlantChemInventory(NY,NX,ChemInvHourBeg(:,NY,NX))
+      call ColumnChemLossCum(NY,NX,ChemLossCumHourBeg(:,NY,NX))
+    ENDDO
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine BeginColumnChemBalance
+!------------------------------------------------------------------------------------------
+  subroutine CheckColumnChemBalance(I,J,NHW,NHE,NVN,NVS)
+  ! Description:
+  ! Stop if, over the hourly model step, a column's chemical inventory
+  ! changed by other than its net lateral gain of dissolved organic chemical
+  ! minus the increase of its cumulative losses. The tolerance is relative
+  ! to the largest of the inventories and the cumulative losses.
+  implicit none
+  integer, intent(in) :: I,J               !day of year and hour of day, [-]
+  integer, intent(in) :: NHW,NHE,NVN,NVS   !domain column and row bounds, [-]
+
+  character(len=*), parameter :: subname='CheckColumnChemBalance'
+  integer  :: NY,NX,ic
+  real(r8) :: ChemInvEnd(NumPlantChems)    !chemical inventory at the end of the hour, (chem), [g d-2]
+  real(r8) :: ChemLossCum(NumPlantChems)   !cumulative chemical lost at the end of the hour, (chem), [g d-2]
+  real(r8) :: ChemErr                      !inventory change not explained by gains and losses, [g d-2]
+  real(r8) :: ChemScale                    !magnitude for the relative tolerance, [g d-2]
+
+  call PrintInfo('beg '//subname)
+  associate(                                       &
+    ChemInvHourBeg    => ChemInvHourBeg_col      , & !input  :chemical inventory at the start of the hour, (chem,row,column), [g d-2]
+    ChemLossCumHourBeg=> ChemLossCumHourBeg_col  , & !input  :cumulative chemical lost at the start of the hour, (chem,row,column), [g d-2]
+    DOMChemLatGain    => DOMChemLatGain_col        & !input  :net dissolved organic chemical gained from neighbour columns this hour, (chem,row,column), [g d-2 h-1]
+  )
+  DO NX=NHW,NHE
+    DO NY=NVN,NVS
+      call PlantChemInventory(NY,NX,ChemInvEnd)
+      call ColumnChemLossCum(NY,NX,ChemLossCum)
+      DO ic=1,NumPlantChems
+        ChemErr=ChemInvEnd(ic)-ChemInvHourBeg(ic,NY,NX)-DOMChemLatGain(ic,NY,NX) &
+          +(ChemLossCum(ic)-ChemLossCumHourBeg(ic,NY,NX))
+        ChemScale=max(abs(ChemInvHourBeg(ic,NY,NX)),abs(ChemInvEnd(ic)),abs(ChemLossCum(ic)),tiny(1._r8))
+        IF(abs(ChemErr).GT.RelTolChemBal*ChemScale)THEN
+          write(iulog,*)'hourly column plant chemical balance error: ',trim(PlantChemName(ic)), &
+            ' NY,NX ',NY,NX,' day ',I,' hour ',J
+          write(iulog,*)'  inventory begin ',ChemInvHourBeg(ic,NY,NX),' end ',ChemInvEnd(ic)
+          write(iulog,*)'  lateral DOM gain ',DOMChemLatGain(ic,NY,NX), &
+            ' loss increase ',ChemLossCum(ic)-ChemLossCumHourBeg(ic,NY,NX),' error ',ChemErr
+          call endrun('stopped in '//trim(mod_filename), __LINE__)
+        ENDIF
+      ENDDO
+    ENDDO
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine CheckColumnChemBalance
 end module SoilPlantChemMod

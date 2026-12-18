@@ -14,6 +14,8 @@ module EcoSIMAPI
   use RedistMod,         only: redist
   use GeochemAPI,        only: soluteModel
   use PlantMod,          only: PlantModel, UpdateDailyGPP
+  use PlantChemConfigMod, only: NumPlantChems
+  use SoilPlantChemMod,  only: BeginColumnChemBalance, CheckColumnChemBalance
   use PlantHydraulicMod, only: PlantHydraulicModel
   use TranspNoSaltMod,   only: TranspNoSalt
   use TranspSaltMod,     only: TranspSalt
@@ -50,6 +52,7 @@ contains
   character(len=*), parameter :: subname='Run_EcoSIM_one_step'
 
   call PrintInfo('beg '//subname)
+  if(NumPlantChems>0)call BeginColumnChemBalance(NHW,NHE,NVN,NVS)
   if(do_timing)call start_timer(t1)
   
   !do surface energy and water processes
@@ -132,6 +135,7 @@ contains
   call DiagSoilGasPressure(yearIJ%I,yearIJ%J,NHW,NHE,NVN,NVS)    
 
   call EndCheckBalances(yearIJ,NHW,NHE,NVN,NVS)
+  if(NumPlantChems>0)call CheckColumnChemBalance(yearIJ%I,yearIJ%J,NHW,NHE,NVN,NVS)
 
   if(do_timing)call end_timer('Diagnostics',t1)
   call PrintInfo('end '//subname)

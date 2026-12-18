@@ -12,7 +12,8 @@ module TranspDOMChemMod
   ! loses more chemical than it held: when its gross DOC outflow exceeds its
   ! starting DOC, all its chemical leaves, split among its outflow faces.
   ! Chemical leaving the domain (drainage, lateral subsurface flow and
-  ! runoff across the boundary) is added to DOMChemLossCum_col. Water
+  ! runoff across the boundary) is added to DOMChemLossCum_col; chemical
+  ! moving between columns is tallied per column in DOMChemLatGain_col. Water
   ! entering across the boundary carries no chemical, as it carries no DOC.
   ! Microbial DOC uptake deficits carried from the microbial model are paid
   ! during transport; the chemical in the DOC so removed is released to the
@@ -30,7 +31,7 @@ module TranspDOMChemMod
   use SoilFaceMappingMod,   only: SoilFaceSlot
   use TranspNoSaltDataMod,  only: DOM_MicpTranspFlxM_3D, DOM_MacpTranspFlxM_3D, DOM_FloXSurRof_flxM_2DH
   use PlantChemConfigMod,   only: NumPlantChems
-  use PlantChemDataType,    only: DOMChem_vr, DOMChemLossCum_col, SoilChemDisol_vr
+  use PlantChemDataType,    only: DOMChem_vr, DOMChemLossCum_col, DOMChemLatGain_col, SoilChemDisol_vr
   implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
@@ -56,7 +57,7 @@ contains
   subroutine BeginDOMChemTransp(NHW,NHE,NVN,NVS)
   ! Description:
   ! Record each layer's dissolved plus sorbed DOC before transport and clear
-  ! the hourly face-flux sums.
+  ! the hourly face-flux sums and the lateral chemical exchange.
   implicit none
   integer, intent(in) :: NHW,NHE,NVN,NVS   !domain column and row bounds, [-]
 
@@ -77,6 +78,7 @@ contains
     DOCFace_3D  = 0._r8
     DOCRof_2DH  = 0._r8
     DOCStart_vr = 0._r8
+    DOMChemLatGain_col = 0._r8
     DO NX=NHW,NHE
       DO NY=NVN,NVS
         DO L=0,NL_col(NY,NX)
@@ -301,6 +303,10 @@ contains
         DOMChem_vr(:,LD,NYD,NXD)=DOMChem_vr(:,LD,NYD,NXD)-ChemMoved
         IF(LR.GE.0)THEN
           DOMChem_vr(:,LR,NYR,NXR)=DOMChem_vr(:,LR,NYR,NXR)+ChemMoved
+          IF(NYR.NE.NYD .OR. NXR.NE.NXD)THEN
+            DOMChemLatGain_col(:,NYD,NXD)=DOMChemLatGain_col(:,NYD,NXD)-ChemMoved
+            DOMChemLatGain_col(:,NYR,NXR)=DOMChemLatGain_col(:,NYR,NXR)+ChemMoved
+          ENDIF
         ELSE
           DOMChemLossCum_col(:,NYD,NXD)=DOMChemLossCum_col(:,NYD,NXD)+ChemMoved
         ENDIF
