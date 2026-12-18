@@ -53,6 +53,7 @@ module Hour1Mod
   use CanopyDataType
   use EcoSimSumDataType
   use RootDataType
+  use PlantChemDataType, only: SoilChemPrecip_Eros_2D
   use EcosimBGCFluxType
   use AqueChemDatatype
   use EcoSIMHistMod
@@ -420,6 +421,7 @@ module Hour1Mod
 
         trcx_Eros_mol_2D(idx_beg:idx_end,1:2,1:2,NY,NX)  = 0._r8
         trcp_Eros_mol_2D(idsp_beg:idsp_end,1:2,1:2,NY,NX) = 0._r8
+        SoilChemPrecip_Eros_2D(:,1:2,1:2,NY,NX)           = 0._r8
 
         OMEERhetr_2D(:,:,:,1:2,1:2,NY,NX) = 0._r8
         OMEERauto_2D(:,:,1:2,1:2,NY,NX)   = 0._r8

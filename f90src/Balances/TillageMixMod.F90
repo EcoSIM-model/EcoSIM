@@ -29,6 +29,7 @@ module TillageMixMod
   USE FlagDataType
   use EcoSIMCtrlDataType
   USE EcoSimSumDataType
+  use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr
   implicit none
   character(len=*),private, parameter :: mod_filename =&
      __FILE__
@@ -144,6 +145,11 @@ module TillageMixMod
   CALL MixExtensive2D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, trcp_saltpml_vr(idsp_beg_band:idsp_end,1:JZ,NY,NX))
 
   CALL MixExtensive2D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, trcp_saltpml_vr(idsp_psoi_beg:idsp_psoi_end,0:JZ,NY,NX),XCORP0)
+
+  ! Plant chemicals have soil pools only (no surface-litter layer).
+  CALL MixExtensive2D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, SoilChemDisol_vr(:,1:JZ,NY,NX))
+
+  CALL MixExtensive2D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, SoilChemPrecip_vr(:,1:JZ,NY,NX))
 
   CALL MixExtensive2D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, trcx_solml_vr(idx_Hp:idx_cation_end,1:JZ,NY,NX))
 

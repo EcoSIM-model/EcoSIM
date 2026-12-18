@@ -11,6 +11,7 @@ module ErosionBalMod
   USE SOMDataType
   use SedimentDataType
   use GridDataType
+  use PlantChemDataType, only: SoilChemPrecip_TER_col
   USE AqueChemDatatype
   use FlagDataType
   use FertilizerDataType
@@ -226,6 +227,7 @@ implicit none
 
     trcx_TER_col(idx_beg:idx_end,NY,NX)   = 0.0_r8
     trcp_TER_col(idsp_beg:idsp_end,NY,NX) = 0.0_r8
+    SoilChemPrecip_TER_col(:,NY,NX)       = 0.0_r8
 
     TOMEERhetr_col(1:NumPlantChemElms,1:NumLiveHeterBioms,1:jcplx,NY,NX) = 0.0_r8
     TOMEERauto_col(1:NumPlantChemElms,1:NumLiveAutoBioms,NY,NX)          = 0.0_r8

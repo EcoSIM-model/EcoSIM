@@ -21,6 +21,7 @@ module RedistMod
   use EcosimConst
   use FlagDataType
   use GridDataType
+  use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_TER_col
   use ErosionBalMod
 !  use RunoffBalMod
   use RedistDataMod
@@ -652,6 +653,8 @@ module RedistMod
     DO idsp=idsp_beg,idsp_end
       trcp_saltpml_vr(idsp,NU_col(NY,NX),NY,NX)=trcp_saltpml_vr(idsp,NU_col(NY,NX),NY,NX)+trcp_TER_col(idsp,NY,NX)
     ENDDO
+    ! Sediment-bound plant chemicals follow the precipitates.
+    SoilChemPrecip_vr(:,NU_col(NY,NX),NY,NX)=SoilChemPrecip_vr(:,NU_col(NY,NX),NY,NX)+SoilChemPrecip_TER_col(:,NY,NX)
 !
 !   ORGANIC CONSTITUENTS
 !

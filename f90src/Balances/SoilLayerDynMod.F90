@@ -30,6 +30,8 @@ module SoilLayerDynMod
   use SurfSoilDataType
   use SurfLitterDataType
   use EcosimConst
+  use PlantChemConfigMod, only: NumPlantChems
+  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr
 implicit none
 
 
@@ -152,6 +154,12 @@ implicit none
             !     SOIL FERTILIZER
             !
             call MoveFertSalt(L,L_donor,L_rcept,NY,NX,FX,FWO)
+            !
+            !     PLANT CHEMICALS (soil layers only)
+            !
+            IF(L_donor.NE.0 .AND. L_rcept.NE.0)THEN
+              call MoveSoilPlantChem(L,L_donor,L_rcept,NY,NX,FX,FWO)
+            ENDIF
             !
             !     SOIL SOLUTES IN BAND
             !
@@ -1104,6 +1112,10 @@ implicit none
       trcp_saltpml_vr(NTP,L1,NY,NX)=trcp_saltpml_vr(NTP,L1,NY,NX)+FX*trcp_saltpml_vr(NTP,L0,NY,NX)
     ENDDO
 
+    ! Plant chemicals are allocated only for soil layers 1:JZ.
+    SoilChemDisol_vr(:,L1,NY,NX)  = SoilChemDisol_vr(:,L1,NY,NX)+FX*SoilChemDisol_vr(:,L0,NY,NX)
+    SoilChemPrecip_vr(:,L1,NY,NX) = SoilChemPrecip_vr(:,L1,NY,NX)+FX*SoilChemPrecip_vr(:,L0,NY,NX)
+
     DO idg=idg_beg,idg_NH3
       trcg_gasml_vr(idg,L1,NY,NX)=trcg_gasml_vr(idg,L1,NY,NX)+FX*trcg_gasml_vr(idg,L0,NY,NX)
       trcg_root_vr(idg,L1,NY,NX)=trcg_root_vr(idg,L1,NY,NX)+FX*trcg_root_vr(idg,L0,NY,NX)
@@ -1298,6 +1310,9 @@ implicit none
     DO NTP=idsp_beg,idsp_end
       trcp_saltpml_vr(NTP,L0,NY,NX)=FY*trcp_saltpml_vr(NTP,L0,NY,NX)
     ENDDO
+
+    SoilChemDisol_vr(:,L0,NY,NX)  = FY*SoilChemDisol_vr(:,L0,NY,NX)
+    SoilChemPrecip_vr(:,L0,NY,NX) = FY*SoilChemPrecip_vr(:,L0,NY,NX)
 
     DO idg=idg_beg,idg_NH3
       trcg_gasml_vr(idg,L0,NY,NX)=FY*trcg_gasml_vr(idg,L0,NY,NX)
@@ -1861,6 +1876,36 @@ implicit none
 
 !------------------------------------------------------------------------------------------
 
+  subroutine MoveSoilPlantChem(L,L0,L1,NY,NX,FX,FWO)
+  ! Description:
+  ! Move plant chemicals between soil layers when layer edges shift. The
+  ! dissolved pool follows soil water, like the other solutes, and the
+  ! precipitated pool follows the soil solid, like the other precipitates.
+  implicit none
+  integer, intent(in)  :: L       !layer whose edge moved, [-]
+  integer, intent(in)  :: L0      !source layer, [-]
+  integer, intent(in)  :: L1      !receiving layer, [-]
+  integer, intent(in)  :: NY,NX   !grid row and column indices, [-]
+  real(r8), intent(in) :: FX      !fraction of layer L transferred, [-]
+  real(r8), intent(in) :: FWO     !fraction of source-layer water transferred, [-]
+
+  character(len=*), parameter :: subname='MoveSoilPlantChem'
+  integer  :: ic
+  real(r8) :: ChemMoved           !chemical transferred from L0 to L1, [g d-2]
+
+  call PrintInfo('beg '//subname)
+  DO ic=1,NumPlantChems
+    ChemMoved                     = FWO*SoilChemDisol_vr(ic,L0,NY,NX)
+    SoilChemDisol_vr(ic,L1,NY,NX) = SoilChemDisol_vr(ic,L1,NY,NX)+ChemMoved
+    SoilChemDisol_vr(ic,L0,NY,NX) = SoilChemDisol_vr(ic,L0,NY,NX)-ChemMoved
+
+    ChemMoved                      = AMIN1(FX*SoilChemPrecip_vr(ic,L,NY,NX),SoilChemPrecip_vr(ic,L0,NY,NX))
+    SoilChemPrecip_vr(ic,L1,NY,NX) = SoilChemPrecip_vr(ic,L1,NY,NX)+ChemMoved
+    SoilChemPrecip_vr(ic,L0,NY,NX) = SoilChemPrecip_vr(ic,L0,NY,NX)-ChemMoved
+  ENDDO
+  call PrintInfo('end '//subname)
+  end subroutine MoveSoilPlantChem
+!------------------------------------------------------------------------------------------
   subroutine MoveFertMinerals(L,L0,L1,NY,NX,FX,FO,FHO)
   implicit none
   integer, intent(in) :: L,L0,L1,NY,NX

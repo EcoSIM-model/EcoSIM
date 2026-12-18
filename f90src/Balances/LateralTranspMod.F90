@@ -10,6 +10,7 @@ module LateralTranspMod
   use ClimForcDataType, only: PBOT_col
   use DebugToolMod
   use GridDataType
+  use PlantChemDataType, only: SoilChemPrecip_Eros_2D, SoilChemPrecip_TER_col
   use RedistDataMod
   use TracerIDMod
   use SoilBGCDataType
@@ -188,6 +189,7 @@ implicit none
         DO NTP=idsp_beg,idsp_end
           trcp_TER_col(NTP,N2,N1)=trcp_TER_col(NTP,N2,N1)+trcp_Eros_mol_2D(NTP,N,NN,N2,N1)
         ENDDO
+        SoilChemPrecip_TER_col(:,N2,N1)=SoilChemPrecip_TER_col(:,N2,N1)+SoilChemPrecip_Eros_2D(:,N,NN,N2,N1)
 
         DO  K=1,jcplx
           DO NO=1,NumMicbHFunGrupsPerCmplx
@@ -254,6 +256,7 @@ implicit none
           DO NTP=idsp_beg,idsp_end
             trcp_TER_col(NTP,N2,N1)=trcp_TER_col(NTP,N2,N1)-trcp_Eros_mol_2D(NTP,N,NN,N5,N4)
           ENDDO
+          SoilChemPrecip_TER_col(:,N2,N1)=SoilChemPrecip_TER_col(:,N2,N1)-SoilChemPrecip_Eros_2D(:,N,NN,N5,N4)
 
           DO  K=1,jcplx
             DO  NO=1,NumMicbHFunGrupsPerCmplx
@@ -322,6 +325,7 @@ implicit none
           DO NTP=idsp_beg,idsp_end
             trcp_TER_col(NTP,N2,N1)=trcp_TER_col(NTP,N2,N1)-trcp_Eros_mol_2D(NTP,N,NN,N5B,N4B)
           ENDDO
+          SoilChemPrecip_TER_col(:,N2,N1)=SoilChemPrecip_TER_col(:,N2,N1)-SoilChemPrecip_Eros_2D(:,N,NN,N5B,N4B)
 
           D8380: DO K=1,jcplx
             DO  NO=1,NumMicbHFunGrupsPerCmplx
