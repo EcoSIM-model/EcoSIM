@@ -60,7 +60,7 @@ module RestartMod
   use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, RootChemStrut_rpvr, RootChemNodul_pvr, &
                                 ShootChem_pft, ShootChemOrg_pft, &
                                 SoilChemErosCum_col, SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, &
-                                DOMChemLossCum_col, DisolChemLossCum_col
+                                DOMChemLossCum_col, DisolChemLossCum_col, ChemLatGainCum_col
   use SoilPlantChemMod,   only: InitSoilChemProfile
 implicit none
   private
@@ -5485,6 +5485,7 @@ implicit none
     call restart_column_memory(ncid,flag,'LitrChemDisol_col'//trim(suffix),SoilChemDisol_vr(ic,0,:,:),'g d-2')
     call restart_column_memory(ncid,flag,'LitrChemPrecip_col'//trim(suffix),SoilChemPrecip_vr(ic,0,:,:),'g d-2')
     call restart_column_memory(ncid,flag,'DisolChemLossCum_col'//trim(suffix),DisolChemLossCum_col(ic,:,:),'g d-2')
+    call restart_column_memory(ncid,flag,'ChemLatGainCum_col'//trim(suffix),ChemLatGainCum_col(ic,:,:),'g d-2')
   ENDDO
   call PrintInfo('end '//subname)
   end subroutine restartnc_plant_chem

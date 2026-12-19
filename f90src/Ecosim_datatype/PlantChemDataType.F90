@@ -46,6 +46,7 @@ module PlantChemDataType
   real(r8), target, allocatable :: DOMChemLossCum_col(:,:,:)        !cumulative dissolved organic chemical carried out of the domain by water, (chem,row,column), [g d-2]
   real(r8), target, allocatable :: DisolChemLossCum_col(:,:,:)      !cumulative dissolved inorganic chemical carried out of the domain by water, (chem,row,column), [g d-2]
   real(r8), target, allocatable :: ChemLatGain_col(:,:,:)           !net dissolved (organic and inorganic) chemical gained from neighbouring columns by water this hour (<0 loss), (chem,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: ChemLatGainCum_col(:,:,:)        !cumulative net dissolved chemical gained from neighbouring columns by water since the run began (<0 loss), (chem,row,column), [g d-2]
   real(r8), target, allocatable :: ChemInvHourBeg_col(:,:,:)        !soil plus plant chemical inventory at the start of the hour, (chem,row,column), [g d-2]
   real(r8), target, allocatable :: ChemLossCumHourBeg_col(:,:,:)    !cumulative chemical lost from the column at the start of the hour, (chem,row,column), [g d-2]
 
@@ -80,6 +81,7 @@ contains
   allocate(DOMChemLossCum_col(NumPlantChems,JY,JX));     DOMChemLossCum_col=0._r8
   allocate(DisolChemLossCum_col(NumPlantChems,JY,JX));   DisolChemLossCum_col=0._r8
   allocate(ChemLatGain_col(NumPlantChems,JY,JX));        ChemLatGain_col=0._r8
+  allocate(ChemLatGainCum_col(NumPlantChems,JY,JX));     ChemLatGainCum_col=0._r8
   allocate(ChemInvHourBeg_col(NumPlantChems,JY,JX));     ChemInvHourBeg_col=0._r8
   allocate(ChemLossCumHourBeg_col(NumPlantChems,JY,JX)); ChemLossCumHourBeg_col=0._r8
   end subroutine InitPlantChemData
@@ -111,6 +113,7 @@ contains
   if(allocated(DOMChemLossCum_col))deallocate(DOMChemLossCum_col)
   if(allocated(DisolChemLossCum_col))deallocate(DisolChemLossCum_col)
   if(allocated(ChemLatGain_col))deallocate(ChemLatGain_col)
+  if(allocated(ChemLatGainCum_col))deallocate(ChemLatGainCum_col)
   if(allocated(ChemInvHourBeg_col))deallocate(ChemInvHourBeg_col)
   if(allocated(ChemLossCumHourBeg_col))deallocate(ChemLossCumHourBeg_col)
   end subroutine DestructPlantChemData

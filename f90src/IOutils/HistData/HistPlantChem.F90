@@ -3,7 +3,8 @@ submodule (HistDataType) HistPlantChem
   ! History output of plant chemicals other than C, N and P: per chemical,
   ! grid-cell totals of the soil dissolved and precipitated pools, the
   ! inorganic pool of the surface litter layer, root and live shoot pools,
-  ! grain, standing dead and nodule pools, the root uptake rate, the cumulative net gain by erosion, the pools held in
+  ! grain, standing dead and nodule pools, the root uptake rate, the cumulative net gain by erosion
+  ! and by water from neighbouring columns, the pools held in
   ! litter and soil organic matter, and the cumulative off-site removal and
   ! dissolved organic and inorganic loss by water. Fields are named after each
   ! chemical and exist only when plant chemicals are simulated.
@@ -17,7 +18,7 @@ submodule (HistDataType) HistPlantChem
                                 RootChemNonst_rpvr, RootChemStrut_rpvr, RootChemNodul_pvr, ShootChem_pft, ShootChemOrg_pft, &
                                 SoilChemErosCum_col, &
                                 SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, DOMChemLossCum_col, &
-                                DisolChemLossCum_col
+                                DisolChemLossCum_col, ChemLatGainCum_col
   implicit none
 contains
 
@@ -47,6 +48,7 @@ contains
     allocate(this%h2D_GrainChem_col(beg_col:end_col,NumPlantChems));      this%h2D_GrainChem_col=spval
     allocate(this%h2D_StandDeadChem_col(beg_col:end_col,NumPlantChems));  this%h2D_StandDeadChem_col=spval
     allocate(this%h2D_NodulChem_col(beg_col:end_col,NumPlantChems));      this%h2D_NodulChem_col=spval
+    allocate(this%h2D_ChemLatGainCum_col(beg_col:end_col,NumPlantChems)); this%h2D_ChemLatGainCum_col=spval
 
     DO ic=1,NumPlantChems
       cname=PlantChemName(ic)
@@ -115,6 +117,11 @@ contains
       data1d_ptr => this%h2D_NodulChem_col(beg_col:end_col,ic)
       call hist_addfld1d(fname='NodulChem_'//trim(cname)//'_col',units='g m-2',avgflag='A', &
         long_name=trim(cname)//' in root and canopy nodule structure (part of RootChem and ShootChem)',ptr_col=data1d_ptr)
+
+      data1d_ptr => this%h2D_ChemLatGainCum_col(beg_col:end_col,ic)
+      call hist_addfld1d(fname='ChemLatGainCum_'//trim(cname)//'_col',units='g m-2',avgflag='I', &
+        long_name='cumulative net dissolved '//trim(cname)//' gained from neighbouring columns by water (<0 loss)', &
+        ptr_col=data1d_ptr)
     ENDDO
     call PrintInfo('end '//subname)
   end procedure register_hist_plant_chem
@@ -148,6 +155,7 @@ contains
       this%h2D_DOMChemLossCum_col(ncol,ic) = DOMChemLossCum_col(ic,NY,NX)/area
       this%h2D_LitrChemInorg_col(ncol,ic)  = (SoilChemDisol_vr(ic,0,NY,NX)+SoilChemPrecip_vr(ic,0,NY,NX))/area
       this%h2D_DisolChemLossCum_col(ncol,ic) = DisolChemLossCum_col(ic,NY,NX)/area
+      this%h2D_ChemLatGainCum_col(ncol,ic) = ChemLatGainCum_col(ic,NY,NX)/area
     ENDDO
     call PrintInfo('end '//subname)
   end procedure update_hist_plant_chem

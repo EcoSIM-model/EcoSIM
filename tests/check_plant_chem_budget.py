@@ -10,10 +10,11 @@ chemicals, X_1 (immobile), X_2 (N-like) and X_3 (mobile, entering grain), and
 once with none. The check passes when
   - both runs complete with no ENDRUN, which also means the model's hourly
     column and plant chemical balance checks passed;
-  - in an hourly history tape, every chemical's pools plus its cumulative
-    losses stay at their first-hour total within --rel-tol. The tape is
-    written in double precision (hist_ndens=1), so this also bounds slow leaks
-    accumulating over the year;
+  - in an hourly history tape, in every column, each chemical's pools plus
+    its cumulative losses, minus its cumulative net gains by erosion and by
+    water from neighbouring columns, stay at their first-hour total within
+    --rel-tol. The tape is written in double precision (hist_ndens=1), so this
+    also bounds slow leaks accumulating over the year;
   - all history fields other than plant chemical ones are bitwise identical in
     the two runs, so the chemicals do not feed back on the rest of the model;
   - every chemical is taken up, pools stay finite and non-negative, X_1 never
@@ -56,7 +57,7 @@ plant_chem_grain_frac=0.0,0.0,1.0
 POOLS = ("SoilChemDisol", "SoilChemPrecip", "LitrChemInorg", "DOMChem", "SOMChem",
          "LitrChem", "RootChem", "ShootChem", "StandDeadChem")
 LOSSES = ("DisolChemLossCum", "DOMChemLossCum", "ChemRemovCum")
-EROSION = "SoilChemErosCum"   # net gain by erosion, negative for a loss
+GAINS = ("SoilChemErosCum", "ChemLatGainCum")   # cumulative net gains by erosion and from neighbour columns, <0 a loss
 OTHER = ("RootChemUptk", "GrainChem", "NodulChem")
 
 
@@ -73,8 +74,9 @@ def field(name, chem):
 
 
 def read(path, names):
+    """Return each field as an array of (time, column)."""
     with Dataset(path) as ds:
-        return {n: np.ma.filled(np.ma.asarray(ds[n][:], dtype=float), np.nan).reshape(len(ds[n]), -1)[:, 0]
+        return {n: np.ma.filled(np.ma.asarray(ds[n][:], dtype=float), np.nan).reshape(len(ds[n]), -1)
                 for n in names}
 
 
@@ -129,7 +131,7 @@ def main():
     hours = args.days * 24
 
     # Hourly double-precision tape of every chemical field, beside the case's own tape.
-    names = [field(n, c) for c in CHEMS for n in POOLS + LOSSES + (EROSION,) + OTHER]
+    names = [field(n, c) for c in CHEMS for n in POOLS + LOSSES + GAINS + OTHER]
     chem_text = setting(source, "hist_nhtfrq", "-24,1")
     chem_text = setting(chem_text, "hist_mfilt", f"3650,{hours}")
     chem_text = re.sub(r"(?m)^(\s*hist_mfilt\s*=[^\n]*\n)", lambda m: m[1] + "hist_ndens=2,1\n",
@@ -185,38 +187,43 @@ def main():
     budget_ok, finite_ok, uptake_ok = True, True, True
     for c in CHEMS:
         stock = sum(data[field(n, c)] for n in POOLS)
-        out = sum(data[field(n, c)] for n in LOSSES) - data[field(EROSION, c)]
-        total = stock + out
-        scale = max(abs(total[0]), np.finfo(float).tiny)
-        drift = float(np.max(np.abs(total - total[0])) / scale)
+        out = sum(data[field(n, c)] for n in LOSSES) - sum(data[field(n, c)] for n in GAINS)
+        total = stock + out                                   # (time, column)
+        scale = np.maximum(np.abs(total[0]), np.finfo(float).tiny)
+        drift = np.max(np.abs(total - total[0]), axis=0) / scale
         pools = np.array([data[field(n, c)] for n in POOLS + OTHER])
         finite = bool(np.isfinite(total).all() and np.isfinite(pools).all() and (pools >= 0).all())
-        uptake = float(np.nansum(data[field("RootChemUptk", c)]))
-        report["budget"][c] = {"first_hour_total_g_m2": float(total[0]),
-                               "max_relative_drift": drift, "hourly_samples": int(len(total)),
-                               "cumulative_uptake_g_m2": uptake}
-        budget_ok &= bool(drift <= args.rel_tol and len(total) == hours)
+        uptake = np.nansum(data[field("RootChemUptk", c)], axis=0)
+        report["budget"][c] = {"first_hour_total_g_m2": total[0].tolist(),
+                               "max_relative_drift": float(np.max(drift)),
+                               "max_relative_drift_by_column": drift.tolist(),
+                               "hourly_samples": int(len(total)),
+                               "cumulative_uptake_g_m2": uptake.tolist()}
+        budget_ok &= bool(np.max(drift) <= args.rel_tol and len(total) == hours)
         finite_ok &= finite
-        uptake_ok &= bool(uptake > 0 and np.nanmax(data[field("RootChem", c)] + data[field("ShootChem", c)]) > 0)
+        uptake_ok &= bool(uptake.sum() > 0 and np.nanmax(data[field("RootChem", c)] + data[field("ShootChem", c)]) > 0)
     report["checks"]["budget_closed_every_hour"] = budget_ok
     report["checks"]["pools_finite_and_nonnegative"] = finite_ok
     report["checks"]["every_chemical_taken_up"] = uptake_ok
 
-    grain = {c: float(np.nanmax(data[field("GrainChem", c)])) for c in CHEMS}
-    removed = {c: float(data[field("ChemRemovCum", c)][-1]) for c in CHEMS}
-    harvested = removed["X_2"] > 0
-    nodule = {c: float(np.nanmax(data[field("NodulChem", c)])) for c in CHEMS}
-    report["groups"] = {"peak_grain_g_m2": grain, "peak_nodule_g_m2": nodule,
-                        "removed_g_m2": removed, "harvest_reached": harvested}
-    report["checks"]["immobile_never_in_grain"] = grain["X_1"] == 0
-    report["checks"]["mobile_never_in_nodules"] = nodule["X_3"] == 0
+    # Group rules, per column.
+    grain = {c: np.nanmax(data[field("GrainChem", c)], axis=0) for c in CHEMS}
+    removed = {c: data[field("ChemRemovCum", c)][-1] for c in CHEMS}
+    nodule = {c: np.nanmax(data[field("NodulChem", c)], axis=0) for c in CHEMS}
+    harvested = bool(np.any(removed["X_2"] > 0))
+    report["groups"] = {"peak_grain_g_m2": {c: v.tolist() for c, v in grain.items()},
+                        "peak_nodule_g_m2": {c: v.tolist() for c, v in nodule.items()},
+                        "removed_g_m2": {c: v.tolist() for c, v in removed.items()},
+                        "harvest_reached": harvested}
+    report["checks"]["immobile_never_in_grain"] = bool(np.all(grain["X_1"] == 0))
+    report["checks"]["mobile_never_in_nodules"] = bool(np.all(nodule["X_3"] == 0))
     if harvested:
-        report["checks"]["nlike_and_mobile_reach_grain"] = grain["X_2"] > 0 and grain["X_3"] > 0
+        report["checks"]["nlike_and_mobile_reach_grain"] = bool(np.any(grain["X_2"] > 0) and np.any(grain["X_3"] > 0))
         # Grain chemical falls only at harvest; summed over harvests it should match the removal.
-        dropped = {c: float(np.sum(np.maximum(0., -np.diff(data[field("GrainChem", c)])))) for c in CHEMS}
-        report["groups"]["grain_dropped_g_m2"] = dropped
-        report["checks"]["harvest_removes_grain_chemical"] = all(
-            abs(removed[c] - dropped[c]) <= 0.01 * dropped[c] for c in ("X_2", "X_3"))
+        dropped = {c: np.sum(np.maximum(0., -np.diff(data[field("GrainChem", c)], axis=0)), axis=0) for c in CHEMS}
+        report["groups"]["grain_dropped_g_m2"] = {c: v.tolist() for c, v in dropped.items()}
+        report["checks"]["harvest_removes_grain_chemical"] = bool(all(
+            np.all(np.abs(removed[c] - dropped[c]) <= 0.01 * dropped[c]) for c in ("X_2", "X_3")))
     return finish(work, report)
 
 

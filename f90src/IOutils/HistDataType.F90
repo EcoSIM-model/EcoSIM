@@ -695,6 +695,7 @@ module HistDataType
   real(r8),pointer   :: h2D_GrainChem_col(:,:)       !plant chemical in grain, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_StandDeadChem_col(:,:)   !plant chemical in standing dead, (column,chem), [g m-2]
   real(r8),pointer   :: h2D_NodulChem_col(:,:)       !plant chemical in root and canopy nodule structure, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_ChemLatGainCum_col(:,:)  !cumulative net dissolved plant chemical gained from neighbouring columns by water (<0 loss), (column,chem), [g m-2]
   contains
     procedure, public :: Init  => init_hist_data
     procedure, public :: hist_update

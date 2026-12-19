@@ -22,7 +22,7 @@ module RedistMod
   use FlagDataType
   use GridDataType
   use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_TER_col, SoilChemErosCum_col, &
-    SolidOMChem_vr, SolidOMChem_TER_col
+    SolidOMChem_vr, SolidOMChem_TER_col, ChemLatGain_col, ChemLatGainCum_col
   use ErosionBalMod
   use RedistDataMod
   use SoilLayerDynMod
@@ -133,6 +133,8 @@ module RedistMod
 !     OVERLAND FLOW
 
       call SoilErosion(NY,NX,DORGE_col)
+      ! plant chemical carried in from neighbouring columns by water this hour (<0 loss)
+      ChemLatGainCum_col(:,NY,NX)=ChemLatGainCum_col(:,NY,NX)+ChemLatGain_col(:,NY,NX)
 !
       call DiagSnowChemMass(I,J,NY,NX)
 !
