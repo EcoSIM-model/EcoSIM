@@ -644,6 +644,7 @@ implicit none
       plt_bgcr%RootStalkRsrvXfer_pvr(NE,:,NZ)=0._r8
       plt_bgcr%RootStrutUpXfer_rpvr(NE,:,:,NZ)=0._r8
       plt_bgcr%RootNonstUpXfer_rpvr(NE,:,:,NZ)=0._r8
+      plt_bgcr%RootNodulUpXfer_pvr(NE,:,NZ)=0._r8
       plt_biom%TotEndVegE_pft(NE,NZ) = plt_biom%RootElms_pft(NE,NZ)+plt_biom%ShootElms_pft(NE,NZ)+&
         plt_biom%SeasonalNonstElms_pft(NE,NZ)+plt_biom%StandDeadStrutElms_pft(NE,NZ)+ plt_biom%ShootNoduleElms_pft(NE,NZ)  + &
         plt_biom%RootNoduleElms_pft(NE,NZ) 

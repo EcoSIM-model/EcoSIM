@@ -29,6 +29,7 @@ module PlantChemDataType
   real(r8), target, allocatable :: RootChemUptk_vr(:,:,:,:)         !root uptake summed over plants, (chem,layer,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: RootChemNonst_rpvr(:,:,:,:,:,:)  !root/mycorrhizal nonstructural chemical, (chem,root type,layer,PFT,row,column), [g d-2]
   real(r8), target, allocatable :: RootChemStrut_rpvr(:,:,:,:,:,:)  !root/mycorrhizal structural chemical, (chem,root type,layer,PFT,row,column), [g d-2]
+  real(r8), target, allocatable :: RootChemNodul_pvr(:,:,:,:,:)     !root nodule structural chemical, (chem,layer,PFT,row,column), [g d-2]
   real(r8), target, allocatable :: ShootChem_pft(:,:,:,:)           !shoot nonstructural chemical, (chem,PFT,row,column), [g d-2]
   real(r8), target, allocatable :: ShootChemOrg_pft(:,:,:,:,:)      !shoot organ chemical, (chem,organ class,PFT,row,column), [g d-2]
   real(r8), target, allocatable :: ShootChemXylem_pft(:,:,:,:)      !root-to-shoot xylem transport, (chem,PFT,row,column), [g d-2 h-1]
@@ -62,6 +63,7 @@ contains
   allocate(RootChemUptk_vr(NumPlantChems,JZ,JY,JX));    RootChemUptk_vr=0._r8
   allocate(RootChemNonst_rpvr(NumPlantChems,jroots,JZ,JP,JY,JX)); RootChemNonst_rpvr=0._r8
   allocate(RootChemStrut_rpvr(NumPlantChems,jroots,JZ,JP,JY,JX)); RootChemStrut_rpvr=0._r8
+  allocate(RootChemNodul_pvr(NumPlantChems,JZ,JP,JY,JX)); RootChemNodul_pvr=0._r8
   allocate(ShootChem_pft(NumPlantChems,JP,JY,JX));      ShootChem_pft=0._r8
   allocate(ShootChemOrg_pft(NumPlantChems,NumShootChemOrgs,JP,JY,JX)); ShootChemOrg_pft=0._r8
   allocate(ShootChemXylem_pft(NumPlantChems,JP,JY,JX)); ShootChemXylem_pft=0._r8
@@ -92,6 +94,7 @@ contains
   if(allocated(RootChemUptk_vr))deallocate(RootChemUptk_vr)
   if(allocated(RootChemNonst_rpvr))deallocate(RootChemNonst_rpvr)
   if(allocated(RootChemStrut_rpvr))deallocate(RootChemStrut_rpvr)
+  if(allocated(RootChemNodul_pvr))deallocate(RootChemNodul_pvr)
   if(allocated(ShootChem_pft))deallocate(ShootChem_pft)
   if(allocated(ShootChemOrg_pft))deallocate(ShootChemOrg_pft)
   if(allocated(ShootChemXylem_pft))deallocate(ShootChemXylem_pft)

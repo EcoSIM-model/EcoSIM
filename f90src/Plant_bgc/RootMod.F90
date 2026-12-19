@@ -4753,6 +4753,7 @@ implicit none
     Root2ndXNum_rpvr               => plt_morph%Root2ndXNum_rpvr                 ,& !inoput :root layer number secondary axes, [d-2]
     RootStrutUpXfer_rpvr           => plt_bgcr%RootStrutUpXfer_rpvr              ,& !inoput :root structural element moved to the layer above this hour, (element,root type,source layer,PFT), [g d-2 h-1]
     RootNonstUpXfer_rpvr           => plt_bgcr%RootNonstUpXfer_rpvr              ,& !inoput :root nonstructural element moved to the layer above this hour, (element,root type,source layer,PFT), [g d-2 h-1]
+    RootNodulUpXfer_pvr            => plt_bgcr%RootNodulUpXfer_pvr               ,& !inoput :root nodule structural element moved to the layer above this hour, (element,source layer,PFT), [g d-2 h-1]
     NRoot1stTipLay_raxes           => plt_morph%NRoot1stTipLay_raxes              & !output :maximum soil layer number for root axes, [-]
   )
   !     TRANSFER PRIMARY ROOT C,N,P TO NEXT SOIL LAYER ABOVE THE
@@ -4881,7 +4882,7 @@ implicit none
         XFRE = AMAX1(AMIN1(RootNodulStrutElms_rpvr(NE,LL,NZ),XFRE),-RootNodulStrutElms_rpvr(NE,LL-1,NZ))*scalp
         RootNodulStrutElms_rpvr(NE,LL,NZ) = RootNodulStrutElms_rpvr(NE,LL,NZ)-XFRE
         RootNodulStrutElms_rpvr(NE,LL-1,NZ) = RootNodulStrutElms_rpvr(NE,LL-1,NZ)+XFRE
-        RootStrutUpXfer_rpvr(NE,ipltroot,LL,NZ) = RootStrutUpXfer_rpvr(NE,ipltroot,LL,NZ)+XFRE
+        RootNodulUpXfer_pvr(NE,LL,NZ)       = RootNodulUpXfer_pvr(NE,LL,NZ)+XFRE
 
         XFRE = FracRootSinkL*RootNodulNonstElms_rpvr(NE,LL,NZ)
         XFRE = AMAX1(AMIN1(RootNodulNonstElms_rpvr(NE,LL,NZ),XFRE),-RootNodulNonstElms_rpvr(NE,LL-1,NZ))*scalp

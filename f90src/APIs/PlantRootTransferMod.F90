@@ -39,7 +39,8 @@ module PlantRootTransferMod
   use SoilBGCDataType
   use PlantMgmtDataType
   use PlantAPICommonData
-  use PlantChemDataType, only: SoilChemDisol_vr, RootChemUptk_vr, RootChemNonst_rpvr, RootChemStrut_rpvr, ShootChem_pft, ShootChemXylem_pft
+  use PlantChemDataType, only: SoilChemDisol_vr, RootChemUptk_vr, RootChemNonst_rpvr, RootChemStrut_rpvr, RootChemNodul_pvr, &
+                               ShootChem_pft, ShootChemXylem_pft
   implicit none
   private
   public :: ReceivePlantRoots
@@ -179,6 +180,7 @@ contains
     DO L=1,NK_col(NY,NX)
       RootChemNonst_rpvr(:,:,L,NZ,NY,NX)=plt_rbgc%RootChemNonst_rpvr(:,:,L,NZ)
       RootChemStrut_rpvr(:,:,L,NZ,NY,NX)=plt_rbgc%RootChemStrut_rpvr(:,:,L,NZ)
+      RootChemNodul_pvr(:,L,NZ,NY,NX)=plt_rbgc%RootChemNodul_pvr(:,L,NZ)
     ENDDO
   end subroutine ReceivePlantRoots
 
@@ -272,6 +274,7 @@ contains
     DO L=1,NK_col(NY,NX)
       plt_rbgc%RootChemNonst_rpvr(:,:,L,NZ)=RootChemNonst_rpvr(:,:,L,NZ,NY,NX)
       plt_rbgc%RootChemStrut_rpvr(:,:,L,NZ)=RootChemStrut_rpvr(:,:,L,NZ,NY,NX)
+      plt_rbgc%RootChemNodul_pvr(:,L,NZ)=RootChemNodul_pvr(:,L,NZ,NY,NX)
     ENDDO
   end subroutine SendPlantRoots
 end module PlantRootTransferMod

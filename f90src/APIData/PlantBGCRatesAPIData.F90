@@ -18,6 +18,7 @@ module PlantBGCRatesAPIData
   real(r8), pointer :: RootShootExch_pvr(:,:,:)            => null()  !Root-shoot nonstrucal element exchange, [g d-2 h-1]
   real(r8), pointer :: RootStrutUpXfer_rpvr(:,:,:,:)       => null()  !root structural element moved to the layer above by root withdrawal this hour, (element,root type,source layer,PFT), [g d-2 h-1]
   real(r8), pointer :: RootNonstUpXfer_rpvr(:,:,:,:)       => null()  !root nonstructural element moved to the layer above by root withdrawal this hour, (element,root type,source layer,PFT), [g d-2 h-1]
+  real(r8), pointer :: RootNodulUpXfer_pvr(:,:,:)          => null()  !root nodule structural element moved to the layer above by root withdrawal this hour, (element,source layer,PFT), [g d-2 h-1]
   real(r8), pointer :: RootStalkRsrvXfer_pvr(:,:,:)        => null()  !root to stalk reserve nonstructural element transfer this hour, (element,layer,PFT), [g d-2 h-1]
   real(r8), pointer :: RootSeaStorExch_rpvr(:,:,:,:)       => null()  !seasonal storage to root/mycorrhizal nonstructural element transfer this hour (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
   real(r8), pointer :: Nutruptk_fClim_rpvr(:,:,:)          => null()  !Carbon limitation for root nutrient uptake,(0->1),stronger limitation, [-]
@@ -135,6 +136,7 @@ contains
   allocate(this%RootStalkRsrvXfer_pvr(NumPlantChemElms,JZ1,JP1)); this%RootStalkRsrvXfer_pvr=0._r8
   allocate(this%RootStrutUpXfer_rpvr(NumPlantChemElms,jroots,JZ1,JP1)); this%RootStrutUpXfer_rpvr=0._r8
   allocate(this%RootNonstUpXfer_rpvr(NumPlantChemElms,jroots,JZ1,JP1)); this%RootNonstUpXfer_rpvr=0._r8
+  allocate(this%RootNodulUpXfer_pvr(NumPlantChemElms,JZ1,JP1)); this%RootNodulUpXfer_pvr=0._r8
   allocate(this%Nutruptk_fClim_rpvr(jroots,JZ1,JP1));this%Nutruptk_fClim_rpvr=0._r8
   allocate(this%Nutruptk_fNlim_rpvr(jroots,JZ1,JP1));this%Nutruptk_fNlim_rpvr=0._r8
   allocate(this%Nutruptk_fPlim_rpvr(jroots,JZ1,JP1));this%Nutruptk_fPlim_rpvr=0._r8
@@ -185,6 +187,7 @@ contains
   if(associated(this%RootStalkRsrvXfer_pvr))deallocate(this%RootStalkRsrvXfer_pvr);nullify(this%RootStalkRsrvXfer_pvr)
   if(associated(this%RootStrutUpXfer_rpvr))deallocate(this%RootStrutUpXfer_rpvr);nullify(this%RootStrutUpXfer_rpvr)
   if(associated(this%RootNonstUpXfer_rpvr))deallocate(this%RootNonstUpXfer_rpvr);nullify(this%RootNonstUpXfer_rpvr)
+  if(associated(this%RootNodulUpXfer_pvr))deallocate(this%RootNodulUpXfer_pvr);nullify(this%RootNodulUpXfer_pvr)
   if(associated(this%Nutruptk_fClim_rpvr))deallocate(this%Nutruptk_fClim_rpvr);nullify(this%Nutruptk_fClim_rpvr)
   if(associated(this%Nutruptk_fNlim_rpvr))deallocate(this%Nutruptk_fNlim_rpvr);nullify(this%Nutruptk_fNlim_rpvr)
   if(associated(this%Nutruptk_fPlim_rpvr))deallocate(this%Nutruptk_fPlim_rpvr);nullify(this%Nutruptk_fPlim_rpvr)

@@ -17,10 +17,12 @@ once with none. The check passes when
   - all history fields other than plant chemical ones are bitwise identical in
     the two runs, so the chemicals do not feed back on the rest of the model;
   - every chemical is taken up, pools stay finite and non-negative, X_1 never
-    reaches grain, and, once the crop is harvested, X_2 and X_3 reach grain and
-    the harvest removes the grain chemical.
+    reaches grain, X_3 never enters root or canopy nodules, and, once a crop
+    is harvested, X_2 and X_3 reach grain and the harvests remove the grain
+    chemical.
 The default 365 days covers planting and harvest of the dryland maize; a run
-ending before planting fails the uptake check. Both runs take about two
+ending before planting fails the uptake check. --days 730 adds the soybean
+of the rotation, whose root nodules take up X_1 and X_2. Both runs take about two
 minutes together on an arm64 Mac. No reference baselines are used or updated.
 """
 
@@ -55,7 +57,7 @@ POOLS = ("SoilChemDisol", "SoilChemPrecip", "LitrChemInorg", "DOMChem", "SOMChem
          "LitrChem", "RootChem", "ShootChem", "StandDeadChem")
 LOSSES = ("DisolChemLossCum", "DOMChemLossCum", "ChemRemovCum")
 EROSION = "SoilChemErosCum"   # net gain by erosion, negative for a loss
-OTHER = ("RootChemUptk", "GrainChem")
+OTHER = ("RootChemUptk", "GrainChem", "NodulChem")
 
 
 def setting(text, key, value):
@@ -169,7 +171,7 @@ def main():
     daily = sorted(chem_run["folder"].glob("*.ecosim.h0.*.nc"))
     hourly = sorted(chem_run["folder"].glob("*.ecosim.h1.*.nc"))
     other = [base_run["folder"] / p.name for p in daily]
-    report["checks"]["history_files_found"] = bool(len(daily) == 1 and len(hourly) == 1 and other[0].exists())
+    report["checks"]["history_files_found"] = bool(len(daily) == 1 and hourly and other[0].exists())
     if not report["checks"]["history_files_found"]:
         return finish(work, report)
 
@@ -177,7 +179,9 @@ def main():
     report["nonchem_differences"] = differences[:20]
     report["checks"]["nonchem_history_identical_without_chemicals"] = not differences
 
-    data = read(hourly[0], names)
+    # The hourly tape starts a new file each year; the names sort in time order.
+    parts = [read(path, names) for path in hourly]
+    data = {n: np.concatenate([part[n] for part in parts]) for n in names}
     budget_ok, finite_ok, uptake_ok = True, True, True
     for c in CHEMS:
         stock = sum(data[field(n, c)] for n in POOLS)
@@ -201,12 +205,18 @@ def main():
     grain = {c: float(np.nanmax(data[field("GrainChem", c)])) for c in CHEMS}
     removed = {c: float(data[field("ChemRemovCum", c)][-1]) for c in CHEMS}
     harvested = removed["X_2"] > 0
-    report["groups"] = {"peak_grain_g_m2": grain, "removed_g_m2": removed, "harvest_reached": harvested}
+    nodule = {c: float(np.nanmax(data[field("NodulChem", c)])) for c in CHEMS}
+    report["groups"] = {"peak_grain_g_m2": grain, "peak_nodule_g_m2": nodule,
+                        "removed_g_m2": removed, "harvest_reached": harvested}
     report["checks"]["immobile_never_in_grain"] = grain["X_1"] == 0
+    report["checks"]["mobile_never_in_nodules"] = nodule["X_3"] == 0
     if harvested:
         report["checks"]["nlike_and_mobile_reach_grain"] = grain["X_2"] > 0 and grain["X_3"] > 0
+        # Grain chemical falls only at harvest; summed over harvests it should match the removal.
+        dropped = {c: float(np.sum(np.maximum(0., -np.diff(data[field("GrainChem", c)])))) for c in CHEMS}
+        report["groups"]["grain_dropped_g_m2"] = dropped
         report["checks"]["harvest_removes_grain_chemical"] = all(
-            abs(removed[c] - grain[c]) <= 0.01 * grain[c] for c in ("X_2", "X_3"))
+            abs(removed[c] - dropped[c]) <= 0.01 * dropped[c] for c in ("X_2", "X_3"))
     return finish(work, report)
 
 

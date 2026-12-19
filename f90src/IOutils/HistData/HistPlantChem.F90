@@ -3,7 +3,7 @@ submodule (HistDataType) HistPlantChem
   ! History output of plant chemicals other than C, N and P: per chemical,
   ! grid-cell totals of the soil dissolved and precipitated pools, the
   ! inorganic pool of the surface litter layer, root and live shoot pools,
-  ! grain and standing dead pools, the root uptake rate, the cumulative net gain by erosion, the pools held in
+  ! grain, standing dead and nodule pools, the root uptake rate, the cumulative net gain by erosion, the pools held in
   ! litter and soil organic matter, and the cumulative off-site removal and
   ! dissolved organic and inorganic loss by water. Fields are named after each
   ! chemical and exist only when plant chemicals are simulated.
@@ -12,9 +12,10 @@ submodule (HistDataType) HistPlantChem
   use GridDataType,       only: AREA_3D, NU_col
   use DebugToolMod,       only: PrintInfo
   use HistFileMod,        only: hist_addfld1d
-  use PlantChemConfigMod, only: NumPlantChems, PlantChemName, ichemorg_grain, ichemorg_stdead
+  use PlantChemConfigMod, only: NumPlantChems, PlantChemName, ichemorg_grain, ichemorg_stdead, ichemorg_nodule
   use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemUptk_vr, &
-                                RootChemNonst_rpvr, RootChemStrut_rpvr, ShootChem_pft, ShootChemOrg_pft, SoilChemErosCum_col, &
+                                RootChemNonst_rpvr, RootChemStrut_rpvr, RootChemNodul_pvr, ShootChem_pft, ShootChemOrg_pft, &
+                                SoilChemErosCum_col, &
                                 SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, DOMChemLossCum_col, &
                                 DisolChemLossCum_col
   implicit none
@@ -45,6 +46,7 @@ contains
     allocate(this%h2D_DisolChemLossCum_col(beg_col:end_col,NumPlantChems)); this%h2D_DisolChemLossCum_col=spval
     allocate(this%h2D_GrainChem_col(beg_col:end_col,NumPlantChems));      this%h2D_GrainChem_col=spval
     allocate(this%h2D_StandDeadChem_col(beg_col:end_col,NumPlantChems));  this%h2D_StandDeadChem_col=spval
+    allocate(this%h2D_NodulChem_col(beg_col:end_col,NumPlantChems));      this%h2D_NodulChem_col=spval
 
     DO ic=1,NumPlantChems
       cname=PlantChemName(ic)
@@ -109,6 +111,10 @@ contains
       data1d_ptr => this%h2D_StandDeadChem_col(beg_col:end_col,ic)
       call hist_addfld1d(fname='StandDeadChem_'//trim(cname)//'_col',units='g m-2',avgflag='A', &
         long_name=trim(cname)//' in standing dead',ptr_col=data1d_ptr)
+
+      data1d_ptr => this%h2D_NodulChem_col(beg_col:end_col,ic)
+      call hist_addfld1d(fname='NodulChem_'//trim(cname)//'_col',units='g m-2',avgflag='A', &
+        long_name=trim(cname)//' in root and canopy nodule structure (part of RootChem and ShootChem)',ptr_col=data1d_ptr)
     ENDDO
     call PrintInfo('end '//subname)
   end procedure register_hist_plant_chem
@@ -126,11 +132,13 @@ contains
       this%h2D_SoilChemDisol_col(ncol,ic)  = sum(SoilChemDisol_vr(ic,1:JZ,NY,NX))/area
       this%h2D_SoilChemPrecip_col(ncol,ic) = sum(SoilChemPrecip_vr(ic,1:JZ,NY,NX))/area
       this%h2D_RootChem_col(ncol,ic)       = (sum(RootChemNonst_rpvr(ic,:,1:JZ,1:JP,NY,NX)) &
-        +sum(RootChemStrut_rpvr(ic,:,1:JZ,1:JP,NY,NX)))/area
+        +sum(RootChemStrut_rpvr(ic,:,1:JZ,1:JP,NY,NX))+sum(RootChemNodul_pvr(ic,1:JZ,1:JP,NY,NX)))/area
       this%h2D_ShootChem_col(ncol,ic)      = (sum(ShootChem_pft(ic,1:JP,NY,NX)) &
         +sum(ShootChemOrg_pft(ic,:,1:JP,NY,NX))-sum(ShootChemOrg_pft(ic,ichemorg_stdead,1:JP,NY,NX)))/area
       this%h2D_GrainChem_col(ncol,ic)      = sum(ShootChemOrg_pft(ic,ichemorg_grain,1:JP,NY,NX))/area
       this%h2D_StandDeadChem_col(ncol,ic)  = sum(ShootChemOrg_pft(ic,ichemorg_stdead,1:JP,NY,NX))/area
+      this%h2D_NodulChem_col(ncol,ic)      = (sum(RootChemNodul_pvr(ic,1:JZ,1:JP,NY,NX)) &
+        +sum(ShootChemOrg_pft(ic,ichemorg_nodule,1:JP,NY,NX)))/area
       this%h2D_RootChemUptk_col(ncol,ic)   = sum(RootChemUptk_vr(ic,1:JZ,NY,NX))/area
       this%h2D_SoilChemErosCum_col(ncol,ic)= SoilChemErosCum_col(ic,NY,NX)/area
       this%h2D_LitrChem_col(ncol,ic)       = sum(SolidOMChem_vr(ic,:,:,0,NY,NX))/area

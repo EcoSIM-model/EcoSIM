@@ -57,7 +57,8 @@ module RestartMod
   use GridDataType
   use fileUtil
   use PlantChemConfigMod, only: NumPlantChems, PlantChemName, NumShootChemOrgs
-  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, RootChemStrut_rpvr, ShootChem_pft, ShootChemOrg_pft, &
+  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, RootChemNonst_rpvr, RootChemStrut_rpvr, RootChemNodul_pvr, &
+                                ShootChem_pft, ShootChemOrg_pft, &
                                 SoilChemErosCum_col, SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col, &
                                 DOMChemLossCum_col, DisolChemLossCum_col
   use SoilPlantChemMod,   only: InitSoilChemProfile
@@ -5377,6 +5378,41 @@ implicit none
   end associate
   end subroutine restart_root_layer_memory
 !------------------------------------------------------------------------------------------
+  subroutine restart_plant_layer_memory(ncid,flag,name,values,units)
+  ! Description:
+  ! Read or write one plant variable defined by soil layer, such as root
+  ! nodule chemical. A variable missing on read keeps its current values.
+  implicit none
+  type(file_desc_t), intent(inout) :: ncid      !restart file handle, [-]
+  character(len=*), intent(in) :: flag          !'read' or 'write', [-]
+  character(len=*), intent(in) :: name          !restart variable name, [-]
+  character(len=*), intent(in) :: units         !variable units, [-]
+  real(r8), intent(inout) :: values(:,:,:,:)    !values, (layer,PFT,row,column), [units]
+  character(len=*), parameter :: subname='restart_plant_layer_memory'
+  real(r8), target :: buffer(bounds%begp:bounds%endp,size(values,1))
+  real(r8), pointer :: data(:,:)
+  type(var_desc_t) :: vardesc
+  integer :: varid
+  logical :: present_value
+
+  call PrintInfo('beg '//subname)
+  associate(NHW => bounds%NHW, NHE => bounds%NHE, NVN => bounds%NVN, NVS => bounds%NVS)
+  present_value=.true.
+  if(flag=='read')call ncd_inqvid(ncid,name,varid,vardesc,readvar=present_value)
+  if(present_value)then
+    if(flag=='write')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,values,buffer)
+    data=>buffer
+    call restartvar(ncid,flag,varname=name,dim1name='pft',dim2name='levsoi', &
+      long_name='persistent plant layer memory: '//name,units=units,interpinic_flag='skip', &
+      data=data,missing_value=spval,fill_value=spval)
+    if(flag=='read')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,values,buffer)
+  else
+    write(iulog,*) 'Restart lacks ',name,'; retaining initialization; exact continuation is not guaranteed'
+  endif
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine restart_plant_layer_memory
+!------------------------------------------------------------------------------------------
   subroutine restartnc(ncid,flag)
   implicit none
   character(len=*) , intent(in) :: flag
@@ -5428,6 +5464,7 @@ implicit none
     ! Structural and organ pools; a checkpoint without them held all plant chemical in the
     ! nonstructural pools.
     call restart_root_layer_memory(ncid,flag,'RootChemStrut_rpvr'//trim(suffix),RootChemStrut_rpvr(ic,:,:,:,:,:),'g d-2')
+    call restart_plant_layer_memory(ncid,flag,'RootChemNodul_pvr'//trim(suffix),RootChemNodul_pvr(ic,:,:,:,:),'g d-2')
     DO io=1,NumShootChemOrgs
       write(orgsuffix,'(a,i0)')'_org',io
       call restart_pft_memory(ncid,flag,'ShootChemOrg_pft'//trim(orgsuffix)//trim(suffix),ShootChemOrg_pft(ic,io,:,:,:),'g d-2')

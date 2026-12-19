@@ -30,7 +30,8 @@ module PlantChemConfigMod
   integer, parameter, public :: ichemorg_huskear = 5      !husk and ear
   integer, parameter, public :: ichemorg_grain   = 6      !grain
   integer, parameter, public :: ichemorg_stdead  = 7      !standing dead
-  integer, parameter, public :: NumShootChemOrgs = 7      !number of shoot organ classes, [-]
+  integer, parameter, public :: ichemorg_nodule  = 8      !canopy nodule structure
+  integer, parameter, public :: NumShootChemOrgs = 8      !number of shoot organ classes, [-]
 
   integer, public :: NumPlantChems = 0                    !number of simulated plant chemicals, [-]
   character(len=16), public :: PlantChemName(MaxPlantChems)      !chemical name used in output, [-]
