@@ -198,7 +198,7 @@ contains
 ! simply leave it at its .false. initialiser. No existing case file needs rewriting, and a run
 ! against an old runfile is bit-for-bit unchanged. To enable it, add one line to the runfile:
 !     guard_floor_dying_stand = .true.
-  namelist /ecosim/hist_nhtfrq,hist_mfilt,hist_fincl1,hist_fincl2,hist_fincl3,hist_yrclose, lmicrobeMLdiag,&
+  namelist /ecosim/hist_nhtfrq,hist_mfilt,hist_ndens,hist_fincl1,hist_fincl2,hist_fincl3,hist_yrclose, lmicrobeMLdiag,&
     do_budgets,ref_date,start_date,do_timing,do_timing_detail,warming_exp,fixClime,FireEvents,oscal_test,&
     lcoarseroot,guard_floor_dying_stand
 
@@ -292,6 +292,12 @@ contains
   read(nml_buffer, nml=ecosim, iostat=nml_error, iomsg=ioerror_msg)
   if (nml_error /= 0) then
      write(iulog,'(a)')"ERROR reading ecosim namelist ",nml_error,ioerror_msg
+     call endrun('stopped in '//trim(mod_filename), __LINE__)
+  end if
+
+  ! hist_ndens: 1 writes a history tape in double precision, 2 (default) in single precision.
+  if (any(hist_ndens /= 1 .and. hist_ndens /= 2)) then
+     write(iulog,*)'ERROR: hist_ndens must be 1 (double) or 2 (single) for every tape: ',hist_ndens
      call endrun('stopped in '//trim(mod_filename), __LINE__)
   end if
 

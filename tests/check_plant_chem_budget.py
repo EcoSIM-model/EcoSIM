@@ -11,10 +11,9 @@ once with none. The check passes when
   - both runs complete with no ENDRUN, which also means the model's hourly
     column and plant chemical balance checks passed;
   - in an hourly history tape, every chemical's pools plus its cumulative
-    losses stay at their first-hour total within --rel-tol. History is written
-    in single precision, so this catches a pool or loss missing from the
-    history inventory, not a leak below about 1e-6 of the total; the model's
-    own hourly checks hold the budget to 1e-10;
+    losses stay at their first-hour total within --rel-tol. The tape is
+    written in double precision (hist_ndens=1), so this also bounds slow leaks
+    accumulating over the year;
   - all history fields other than plant chemical ones are bitwise identical in
     the two runs, so the chemicals do not feed back on the rest of the model;
   - every chemical is taken up, pools stay finite and non-negative, X_1 never
@@ -37,7 +36,6 @@ from netCDF4 import Dataset
 
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMELIST_LIMIT = 4096   # ecosim_namelist_buffer_size in f90src/Utils/fileUtil.F90, [bytes]
 CHEMS = ("X_1", "X_2", "X_3")
 PLANT_CHEM = """
 &plant_chem
@@ -104,9 +102,8 @@ def main():
     parser.add_argument("--namelist", type=Path, default=ROOT / "examples/run_dir/dryland/dryland.namelist")
     parser.add_argument("--workdir", type=Path, required=True)
     parser.add_argument("--days", type=int, default=365)
-    parser.add_argument("--rel-tol", type=float, default=1.e-6,
-                        help="history budget tolerance relative to the chemical's first-hour total; "
-                             "history is single precision")
+    parser.add_argument("--rel-tol", type=float, default=1.e-10,
+                        help="history budget tolerance relative to the chemical's first-hour total")
     args = parser.parse_args()
     executable = args.executable.resolve(strict=True)
     namelist = args.namelist.resolve(strict=True)
@@ -114,6 +111,8 @@ def main():
     source = namelist.read_text()
     if "&plant_chem" in source:
         parser.error("the case namelist already defines plant chemicals")
+    if re.search(r"(?m)^\s*hist_ndens\s*=", source):
+        parser.error("the case namelist already sets hist_ndens")
 
     def absolute_input(match):
         value = match[1].rstrip()  # Fortran trims trailing blanks in filenames.
@@ -125,35 +124,20 @@ def main():
     for key, value in {"stop_option": "'ndays'", "stop_n": str(args.days),
                        "rest_opt": "'never'", "rest_frq": "1"}.items():
         source = setting(source, key, value)
-    # The driver reads at most NAMELIST_LIMIT bytes of namelist. Drop the case's
-    # optional extra history fields and comment lines to leave room for the tape below.
-    kept, skipping = [], False
-    for line in source.splitlines(keepends=True):
-        code = line.split("!")[0].strip()
-        if re.match(r"hist_fincl1\s*=", code):
-            skipping = True
-        if skipping:
-            skipping = code.endswith(",")   # a trailing comma continues the list
-            continue
-        if code:
-            kept.append(line)
-    source = "".join(kept)
     hours = args.days * 24
 
-    # Hourly tape of every chemical field, beside the case's own tape.
+    # Hourly double-precision tape of every chemical field, beside the case's own tape.
     names = [field(n, c) for c in CHEMS for n in POOLS + LOSSES + (EROSION,) + OTHER]
     chem_text = setting(source, "hist_nhtfrq", "-24,1")
     chem_text = setting(chem_text, "hist_mfilt", f"3650,{hours}")
-    # Keep namelist lines short, as the example cases do.
+    chem_text = re.sub(r"(?m)^(\s*hist_mfilt\s*=[^\n]*\n)", lambda m: m[1] + "hist_ndens=2,1\n",
+                       chem_text, count=1)
     fincl2 = ",\n".join(",".join(f"'{n}'" for n in names[i:i + 3]) for i in range(0, len(names), 3))
     chem_text = re.sub(r"(?m)^(\s*hist_mfilt\s*=[^\n]*\n)",
                        lambda m: m[1] + "hist_fincl2=" + fincl2 + "\n", chem_text, count=1)
     chem_text = re.sub(r"(?m)^&bbgcforc", PLANT_CHEM.strip() + "\n\n&bbgcforc", chem_text, count=1)
     if "&plant_chem" not in chem_text:
         raise ValueError("Could not add the &plant_chem group")
-    if len(chem_text.encode()) > NAMELIST_LIMIT:
-        parser.error(f"staged namelist exceeds the driver's {NAMELIST_LIMIT}-byte buffer; "
-                     "shorten the case namelist or input paths")
     work.mkdir(parents=True, exist_ok=False)
 
     def run(name, text):
