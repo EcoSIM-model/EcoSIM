@@ -196,7 +196,8 @@ contains
     plt_ew%RootAxialKond2H2O_pvr(:,:,NZ)=RootAxialKond2H2O_pvr(:,:,NZ,NY,NX)
     plt_rbgc%RootAtmGasConductance_rpvr(:,:,:,NZ)=RootAtmGasConductance_rpvr(:,:,:,NZ,NY,NX)
 
-    DO L=1,NL_col(NY,NX)
+    ! Same layers as the copy back to the column, which can reach NK_col = NL_col+1.
+    DO L=1,NK_col(NY,NX)
       DO NE=1,NumPlantChemElms
         plt_biom%RootNodulStrutElms_rpvr(NE,L,NZ) =RootNodulStrutElms_rpvr(NE,L,NZ,NY,NX)
       ENDDO

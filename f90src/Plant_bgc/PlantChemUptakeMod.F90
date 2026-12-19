@@ -225,8 +225,7 @@ contains
   ! of each root type and layer, and in root nodule structure by layer,
   ! clipped at zero. Primary and medium axes belong to the root type
   ! ipltroot, whose nonstructural pool includes the nodule nonstructural pool.
-  ! Nodule pools count only for plants with root N2 fixation; the plant copies
-  ! of these pools are not initialized in every layer for other plants.
+  ! Nodule pools count only for plants with root N2 fixation.
   implicit none
   integer,  intent(in)  :: NZ               !plant species index, [-]
   real(r8), intent(out) :: StrutCarr(:,:,:) !root structural element mass, (element,root type,layer), [g d-2]

@@ -5113,6 +5113,9 @@ implicit none
       interpinic_flag='skip', data=datpr3, missing_value=spval, fill_value=spval)  
       call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,RootNodulStrutElms_rpvr,datrp_3d,NumActivePlants=restart_num_plants,&
         IsPlantActive_pft=restart_active_pft)
+      ! Checkpoints written before the nodule copy covered layer NK_col hold the fill value
+      ! there; no nodule mass is that large.
+      where(real(RootNodulStrutElms_rpvr,r8)>=0.1_r8*spval)RootNodulStrutElms_rpvr=0.
     else
       !print*,'RootNodulStrutElms_rpvr'
       if(flag=='write')call cppft(flag,NHW,NHE,NVN,NVS,NP0_col,RootNodulStrutElms_rpvr,datrp_3d,NumActivePlants=restart_num_plants,&
