@@ -351,6 +351,8 @@ contains
   real(r8) :: LSC(NumShootChemOrgs)  !litter and standing-dead C attributed to each organ class, (organ class), [g d-2 h-1]
   real(r8) :: FracLS(3)              !split of litter-bound export to litter, removal (none) and standing dead, [-]
   real(r8) :: FracRes(3)             !split of export not met by organ decrease to litter, removal and standing dead, [-]
+  real(r8) :: OrgFrac(3)             !split of one organ class's share of that export to litter, removal and standing dead, [-]
+  real(r8) :: NsSplit(3)             !split of the nonstructural pool's share of that export to litter, removal and standing dead, [-]
   real(r8) :: ResRemC                !removal C not met by organ decrease, [g d-2 h-1]
   real(r8) :: ResLSC                 !litter and standing-dead C not met by organ decrease, [g d-2 h-1]
   real(r8) :: Xrem                   !organ chemical removed off site, [g d-2 h-1]
@@ -666,16 +668,46 @@ contains
           ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)+Xlost-Xrem-Xexp+Retained
         ENDIF
       ENDDO
+      ! Immobile chemical does not follow seasonal storage, so it does not leave with the
+      ! nonstructural C a harvest removes; it goes to litter and standing dead instead.
+      ! Grazing, herbivory and fire take it with the tissue.
+      NsSplit=FracRes
+      IF(PlantChemGroup(ic)==ichem_immobile .AND. iHarvstType_pft(NZ)/=iharvtyp_grazing &
+        .AND. iHarvstType_pft(NZ)/=iharvtyp_herbivo .AND. iHarvstType_pft(NZ)/=iharvtyp_fire)THEN
+        NsSplit(2)=0._r8
+        IF(FracRes(1)+FracRes(3).GT.0._r8)THEN
+          NsSplit(1)=FracRes(1)/(FracRes(1)+FracRes(3))
+          NsSplit(3)=FracRes(3)/(FracRes(1)+FracRes(3))
+        ELSE
+          NsSplit(1)=FracLS(1)
+          NsSplit(3)=FracLS(3)
+        ENDIF
+      ENDIF
       IF(NsFrac.GT.0._r8)THEN
         Xexp=NsFrac*ShootChem_pft(ic,NZ)
         ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)-Xexp
-        call SplitShootExport(Xexp,FracRes,0._r8,Xdest,Retained)
+        call SplitShootExport(Xexp,NsSplit,0._r8,Xdest,Retained)
       ENDIF
       IF(AllFrac.GT.0._r8)THEN
-        Xexp=AllFrac*(ShootChem_pft(ic,NZ)+sum(ShootChemOrg_pft(ic,:,NZ)))
-        ShootChem_pft(ic,NZ)=(1._r8-AllFrac)*ShootChem_pft(ic,NZ)
-        ShootChemOrg_pft(ic,:,NZ)=(1._r8-AllFrac)*ShootChemOrg_pft(ic,:,NZ)
-        call SplitShootExport(Xexp,FracRes,0._r8,Xdest,Retained)
+        Xexp=AllFrac*ShootChem_pft(ic,NZ)
+        ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)-Xexp
+        call SplitShootExport(Xexp,NsSplit,0._r8,Xdest,Retained)
+        ! organ chemical leaves the site only as far as the harvest takes that organ class;
+        ! the rest goes to litter and standing dead
+        DO io=1,NumShootChemOrgs
+          Xexp=AllFrac*ShootChemOrg_pft(ic,io,NZ)
+          IF(Xexp.LE.0._r8)cycle
+          ShootChemOrg_pft(ic,io,NZ)=ShootChemOrg_pft(ic,io,NZ)-Xexp
+          OrgFrac(2)=FracRes(2)*Wt(io)
+          IF(FracRes(1)+FracRes(3).GT.0._r8)THEN
+            OrgFrac(1)=(1._r8-OrgFrac(2))*FracRes(1)/(FracRes(1)+FracRes(3))
+            OrgFrac(3)=(1._r8-OrgFrac(2))*FracRes(3)/(FracRes(1)+FracRes(3))
+          ELSE
+            OrgFrac(1)=(1._r8-OrgFrac(2))*FracLS(1)
+            OrgFrac(3)=(1._r8-OrgFrac(2))*FracLS(3)
+          ENDIF
+          call SplitShootExport(Xexp,OrgFrac,0._r8,Xdest,Retained)
+        ENDDO
       ENDIF
       ! Chemical left in shoot tissue whose C is gone.
       DO io=1,NumShootChemOrgs
