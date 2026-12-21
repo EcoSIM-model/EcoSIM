@@ -3267,7 +3267,7 @@ module PlantBranchMod
       +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI4Physiol)
     CPG=LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmp,NB,NZ) &
       +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI4Physiol)
-    CNPG=AMIN1(CNG,CPG)
+    CNPG=harmonicmean((/CNG,CPG/))
   ELSE
     CNG  = 1._r8
     CPG  = 1._r8
@@ -3492,7 +3492,7 @@ module PlantBranchMod
       +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI4Physiol)
     CPG=LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmp,NB,NZ) &
       +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI4Physiol) 
-    CNPG=AMIN1(CNG,CPG)
+    CNPG=harmonicmean((/CNG,CPG/))
   ELSE
     CNPG=1.0_r8
   ENDIF

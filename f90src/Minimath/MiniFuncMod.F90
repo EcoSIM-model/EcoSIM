@@ -12,6 +12,21 @@ implicit none
   
   contains
 !------------------------------------------------------------------------------------------
+  pure function harmonicmean(arr)result(ans)
+  
+  real(r8), dimension(:),intent(in) :: arr
+
+  real(r8) :: ans
+  integer :: ns,nj
+  real(r8), parameter :: tiny_val=1.e-12_r8
+  ns=size(arr)
+  ans=1._r8/(tiny_val+arr(1))
+  do nj=2,ns
+    ans=ans+1._r8/(arr(nj)+tiny_val)
+  enddo  
+  ans=ns/ans
+  end function harmonicmean
+!------------------------------------------------------------------------------------------
 
   pure function FilmThickness(PSISM, is_top_layer)result(ans)
   ! Description:

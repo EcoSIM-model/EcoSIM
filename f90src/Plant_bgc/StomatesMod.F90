@@ -5,6 +5,7 @@
   use DebugToolMod,  only: PrintInfo
   use EcosimConst
   use minimathmod
+  use MiniFuncMod, only: harmonicmean
   use PlantAPICommonData
   use PlantSiteAPIData, only : plt_site
   use PlantPhotosynthesisAPIData, only : plt_photo
@@ -309,7 +310,7 @@
     CO2lmtRubiscoCarboxyRate_node => plt_photo%CO2lmtRubiscoCarboxyRate_node  ,& !input  :carboxylation rate, [umol m-2 s-1]
     RubiscoCarboxyEff_node        => plt_photo%RubiscoCarboxyEff_node         ,& !input  :carboxylation efficiency, [umol umol-1]
     LigthSatCarboxyRate_node      => plt_photo%LigthSatCarboxyRate_node       ,& !input  :maximum light carboxylation rate under saturating CO2, [umol m-2 s-1]
-    LeafEffArea_zsec           => plt_photo%LeafEffArea_zsec            ,& !input  :leaf irradiated surface area, [m2 d-2]
+    LeafEffArea_zsec              => plt_photo%LeafEffArea_zsec               ,& !input  :leaf irradiated surface area, [m2 d-2]
     RubiscoActivity_brch          => plt_photo%RubiscoActivity_brch            & !input  :branch down-regulation of CO2 fixation, [-]
   )
 !
@@ -863,7 +864,7 @@
       +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CNKI_rubisco)
     CPS=LeafPetoNonstElmConc_brch(ielmp,NB,NZ)/(LeafPetoNonstElmConc_brch(ielmp,NB,NZ)&
       +LeafPetoNonstElmConc_brch(ielmc,NB,NZ)*CPKI_rubisco)
-    RubiscoActivity_brch(NB,NZ)=AMIN1(CNS,CPS)
+    RubiscoActivity_brch(NB,NZ)=harmonicmean((/CNS,CPS/))
   ELSE
     RubiscoActivity_brch(NB,NZ)=1.0_r8
   ENDIF

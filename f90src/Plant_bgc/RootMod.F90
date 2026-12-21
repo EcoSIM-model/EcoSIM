@@ -1143,14 +1143,15 @@ implicit none
   end associate
   end subroutine ReserveMediumRootMaintenance
 !----------------------------------------------------------------------------------------------------
-  subroutine GrowMediumRootAxes(yearIJ,N,L,NR,NZ,VMXCSpec,RootSinkC_vr,RootMSink_pvr,fUSE4MR_pvr,&
+  subroutine GrowMediumRootAxes(yearIJ,N,L,NR,NZ,VMXCSpec,Nutstress4GrossResp,RootSinkC_vr,RootMSink_pvr,fUSE4MR_pvr,&
     TFN6_vr,fRootGrowPSISense,DMRespEff,RespElongWatSens,CNRTW,CPRTW,fdLextM,MediumRootMaintCAlloc_OUltd,MediumRootMaintCAlloc_Oltd,litrflxt)
-  !
-  !Grow intermediate root axes on structual root NR
+  ! Description:
+  ! Grow medium roots after funding maintenance from reserved and mobilizable carbon.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
   integer, intent(in) :: N,L,NR,NZ
-  real(r8), intent(in) :: VMXCSpec
+  real(r8), intent(in) :: VMXCSpec ! potential C mobilization rate, without nutrient gating [h-1]
+  real(r8), intent(in) :: Nutstress4GrossResp ! N/P multiplier applied only after maintenance [-]
   REAL(R8), INTENT(IN) :: RootSinkC_vr(pltpar%jroots,JZ1)  
   real(r8), intent(in) :: RootMSink_pvr(JZ1,pltpar%MaxNumRootAxes)   !C sink for medium size roots
   real(r8), intent(in) :: fRootGrowPSISense  
@@ -1257,8 +1258,8 @@ implicit none
   RNonstCO2_Oltd  = MaintNonst_Oltd+GrowthNonst_OUltd*RAutoRootO2Limter_rpvr(N,L,NZ)
   RPotCO2GrothMR_OUltd         = RNonstCO2_OUltd-RmaintMR_CO2
   RPotCO2GrothMR_Oltd          = RNonstCO2_Oltd-RmaintMR_CO2
-  RGrowCO2_OUltd               = AZMAX1(RPotCO2GrothMR_OUltd)*RespElongWatSens
-  RGrowCO2_Oltd                = AZMAX1(RPotCO2GrothMR_Oltd)*RespElongWatSens
+  RGrowCO2_OUltd               = AZMAX1(RPotCO2GrothMR_OUltd)*RespElongWatSens*Nutstress4GrossResp
+  RGrowCO2_Oltd                = AZMAX1(RPotCO2GrothMR_Oltd)*RespElongWatSens*Nutstress4GrossResp
   RootMaintDef_CO2_pvr(N,L,NZ) = RootMaintDef_CO2_pvr(N,L,NZ)+AMIN1(RPotCO2GrothMR_Oltd,0._r8)
   !
   !     SECONDARY ROOT GROWTH RESPIRATION MAY BE LIMITED BY
@@ -1500,9 +1501,8 @@ implicit none
   subroutine GrowRootMycoAxes(yearIJ,N,L,Lnext,NZ,FoundRootAxesTip,Root1stTipUpdateFlag,TFN6_vr,&
     RootSinkC_vr,Root1stSink_pvr,Root2ndSink_pvr,Root1stSinkTip,RootMSink_pvr,fUSE4MR_pvr,CNRTW,CPRTW,fRootGrowPSISense,&
     litrflx,RCO2flx)
-  !
-  !Description
-  !Grow root axes in laye L  
+  ! Description:
+  ! Coordinate root-axis maintenance and growth with nutrient feedback on growth only.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
   INTEGER , INTENT(IN) :: N         !root type id
@@ -1529,7 +1529,7 @@ implicit none
   real(r8) :: DMRespEff                          !respiraiton efficiency for new root growth
   real(r8) :: RespElongWatSens                   !respiration function of root water potential
   real(r8) :: CNG,CPG
-  real(r8) :: Nutstress4GrossResp                           !nutrient stress on root mobilization of nonstrucal C.
+  real(r8) :: Nutstress4GrossResp                           !N/P multiplier on post-maintenance root growth [-]
   integer  :: NR
   logical  :: FoundPrimaryRootsLayer
   real(r8) :: litrflxt(NumPlantChemElms),litrflx2(NumPlantChemElms)
@@ -1605,7 +1605,7 @@ implicit none
   IF(RootNonstructElmConc_pvr(ielmc,N,L,NZ).GT.ZERO)THEN
     CNG  = RootNonstructElmConc_pvr(ielmn,N,L,NZ)/(RootNonstructElmConc_pvr(ielmn,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CNKI4Physiol)
     CPG  = RootNonstructElmConc_pvr(ielmp,N,L,NZ)/(RootNonstructElmConc_pvr(ielmp,N,L,NZ)+RootNonstructElmConc_pvr(ielmc,N,L,NZ)*CPKI4Physiol)
-    Nutstress4GrossResp = AMIN1(CNG,CPG)
+    Nutstress4GrossResp = harmonicmean((/CNG,CPG/))
   ELSE
     CNG =0._r8
     CPG =0._r8
@@ -1620,8 +1620,10 @@ implicit none
   else
     fdLext1st=1._r8    
   endif  
-  !VMXC=rate constant for nonstructural C oxidation in respiration C     
-  VMXCSpec=VMXC*fTGrowRootP_vr(L,NZ)*fRootGrowPSISense*Nutstress4GrossResp*GrainFillDowreg_brch(MainBranchNum_pft(NZ),NZ)
+  ! Maintenance uses potential mobilization; nutrient feedback limits only
+  ! positive growth after maintenance, as in Grow2ndRootAxes.
+  ! VMXC=rate constant for nonstructural C oxidation in respiration C     
+  VMXCSpec=VMXC*fTGrowRootP_vr(L,NZ)*fRootGrowPSISense*GrainFillDowreg_brch(MainBranchNum_pft(NZ),NZ)
   
   !Reserve medium-root maintenance before other roots consume the shared pool.
   !The demand denominator includes fine and active primary roots in this layer.
@@ -1664,12 +1666,12 @@ implicit none
       call SumRootBiome(yearIJ,NZ,mass_inital)      
       IF(FoundPrimaryRootsLayer)THEN 
         if(lcoarseroot .and. is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)))THEN
-          call GrowWoodyStructuralRootAxes(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Root1stSink_pvr,Root2ndSink_pvr,&
+          call GrowWoodyStructuralRootAxes(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Nutstress4GrossResp,Root1stSink_pvr,Root2ndSink_pvr,&
             Root1stSinkTip,RootSinkC_vr,fRootGrowPSISense,TFN6_vr,fdLext1st,RespElongWatSens,DMRespEff,CNRTW,CPRTW,&
             Root1stTipUpdateFlag,FoundRootAxesTip,litrflxt)
         else
           ! plant PRIMARY ROOT EXTENSION of fibrous roots
-          call GrowFibrous1stRootAxes(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Root1stSink_pvr,&
+          call GrowFibrous1stRootAxes(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Nutstress4GrossResp,Root1stSink_pvr,&
             Root2ndSink_pvr,Root1stSinkTip,RootSinkC_vr,fRootGrowPSISense,TFN6_vr,fdLext1st,RespElongWatSens,&
             DMRespEff,CNRTW,CPRTW,Root1stTipUpdateFlag,FoundRootAxesTip,litrflxt,RCO2flxt)
         endif   
@@ -1691,7 +1693,7 @@ implicit none
       if(lcoarseroot .and. is_plant_woody_vascular(iPlantRootProfile_pft(NZ),iPlant2ndGrothPattern_pft(NZ)) .and. &
         Root1stLenPP_rpvr(L,NR,NZ).GT.0._r8 .and. N.eq.ipltroot)then    
         !
-        call GrowMediumRootAxes(yearIJ,N,L,NR,NZ,VMXCSpec,RootSinkC_vr,RootMSink_pvr,fUSE4MR_pvr,&
+        call GrowMediumRootAxes(yearIJ,N,L,NR,NZ,VMXCSpec,Nutstress4GrossResp,RootSinkC_vr,RootMSink_pvr,fUSE4MR_pvr,&
           TFN6_vr,fRootGrowPSISense,DMRespEff,RespElongWatSens,CNRTW,CPRTW,fdLext1st, &
           MediumMediumRootMaintCAlloc_OUltd(NR),MediumMediumRootMaintCAlloc_Oltd(NR),litrflx2)
         MediumMediumRootMaintCAlloc_Oltd(NR)=0._r8
@@ -1805,11 +1807,11 @@ implicit none
   end subroutine GetPlantRoot1stDepz
 
 !----------------------------------------------------------------------------------------------------
-  subroutine Grow1stRootElongZoneLayL(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Root1stSinkTip,RootSinkC_vr,&
+  subroutine Grow1stRootElongZoneLayL(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Nutstress4GrossResp,Root1stSinkTip,RootSinkC_vr,&
     fRootGrowPSISense,TFN6_vr,fdLext1st_mech,RespElongWatSens,DMRespEff,CNRTW,CPRTW,&
     litrflxt,RCO2flxt,Root1stExtenzPP)
-  !
-  !Do elongation of the primary roots in layer L for root axies NR  
+  ! Description:
+  ! Elongate fibrous primary roots after maintenance, then apply nutrient growth feedback.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ  
   integer,  intent(in) :: N,NR,NZ
@@ -1822,7 +1824,8 @@ implicit none
   real(r8), intent(in) :: Root1stSinkTip(pltpar%MaxNumRootAxes)
   real(r8), intent(in) :: CNRTW,CPRTW  
   real(r8), intent(in) :: DMRespEff                       !respiraiton efficiency for new dry root mass creation from nonstructural C
-  real(r8), intent(in) :: VMXCSpec
+  real(r8), intent(in) :: VMXCSpec ! potential C mobilization rate, without nutrient gating [h-1]
+  real(r8), intent(in) :: Nutstress4GrossResp ! N/P multiplier applied only after maintenance [-]
   real(r8), intent(inout) :: litrflxt(NumPlantChemElms)
   real(r8), intent(inout) :: RCO2flxt       !accumulator of CO2 flux
   real(r8), intent(out) :: Root1stExtenzPP
@@ -1986,8 +1989,8 @@ implicit none
   RNonstCO2_Oltd               = RNonstCO2_OUltd*RAutoRootO2Limter_rpvr(N,L,NZ)
   RCO2PotGroth_OUltd           = RNonstCO2_OUltd-Rmaint1st_CO2
   RCO2PotGroth_Oltd            = RNonstCO2_Oltd-Rmaint1st_CO2
-  RGrowCO2_OUltd               = AZMAX1(RCO2PotGroth_OUltd)*RespElongWatSens
-  RGrowCO2_Oltd                = AZMAX1(RCO2PotGroth_Oltd)*RespElongWatSens
+  RGrowCO2_OUltd               = AZMAX1(RCO2PotGroth_OUltd)*RespElongWatSens*Nutstress4GrossResp
+  RGrowCO2_Oltd                = AZMAX1(RCO2PotGroth_Oltd)*RespElongWatSens*Nutstress4GrossResp
   RootMaintDef_CO2_pvr(N,L,NZ) = RootMaintDef_CO2_pvr(N,L,NZ)+AMIN1(RCO2PotGroth_Oltd,0._r8)
   !
   !     PRIMARY ROOT GROWTH RESPIRATION MAY BE LIMITED BY
@@ -2238,9 +2241,11 @@ implicit none
   end associate
   end subroutine Grow1stRootElongZoneLayL
 !----------------------------------------------------------------------------------------------------
-  subroutine GrowWoodyStructuralRootAxes(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Root1stSink_pvr,Root2ndSink_pvr,&
+  subroutine GrowWoodyStructuralRootAxes(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Nutstress4GrossResp,Root1stSink_pvr,Root2ndSink_pvr,&
     Root1stSinkTip,RootSinkC_vr,fRootGrowPSISense,TFN6_vr,fdLext1st,RespElongWatSens,DMRespEff,CNRTW,CPRTW,&
     Root1stTipUpdateFlag,FoundRootAxesTip,litrflxt)
+  ! Description:
+  ! Coordinate maintenance-first woody primary-root elongation and thickening.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
   integer, intent(in) :: N,NR
@@ -2254,7 +2259,8 @@ implicit none
   real(r8), intent(in) :: Root2ndSink_pvr(pltpar%jroots,JZ1,pltpar%MaxNumRootAxes)  
   real(r8), intent(in) :: CNRTW,CPRTW  
   real(r8), intent(in) :: DMRespEff              !respiraiton efficiency for fresh root growth
-  real(r8), intent(in) :: VMXCSpec
+  real(r8), intent(in) :: VMXCSpec ! potential C mobilization rate, without nutrient gating [h-1]
+  real(r8), intent(in) :: Nutstress4GrossResp ! N/P multiplier applied only after maintenance [-]
   REAL(R8), INTENT(IN) :: RootSinkC_vr(pltpar%jroots,JZ1)  
   logical,  intent(inout) :: Root1stTipUpdateFlag(pltpar%MaxNumRootAxes)  
   logical,  intent(inout) :: FoundRootAxesTip(pltpar%jroots,pltpar%MaxNumRootAxes)    
@@ -2291,7 +2297,7 @@ implicit none
       Root1stTipUpdateFlag(NR) = .true.
       LDoneTip                 = .true.
       OldRootDepth=Root1stDepz_raxes(NR,NZ)
-      call StructuralRootElongation(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Root1stSinkTip,RootSinkC_vr,&
+      call StructuralRootElongation(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Nutstress4GrossResp,Root1stSinkTip,RootSinkC_vr,&
         fRootGrowPSISense,TFN6_vr,fdLext1st,RespElongWatSens,DMRespEff,CNRTW,CPRTW,&
         litrflxt,RCO2flxt)
       if(Root1stDepz_raxes(NR,NZ).LT.OldRootDepth)then
@@ -2304,7 +2310,7 @@ implicit none
       !  
     if(L.LE.NRoot1stTipLay_raxes(NR,NZ) .and. &
        flag2ndGrowth_pvr(L,NR,NZ) .and. Root1stLenPP_rpvr(L,NR,NZ).GT.0._r8)then
-      call StructuralRootThickening(yearIJ,N,NR,L,NZ,VMXCSpec,RootSinkC_vr,Root1stSink_pvr, &
+      call StructuralRootThickening(yearIJ,N,NR,L,NZ,VMXCSpec,Nutstress4GrossResp,RootSinkC_vr,Root1stSink_pvr, &
         fRootGrowPSISense,TFN6_vr,litrflxt,RCO2flxt,LDoneTip)
     endif
     
@@ -2315,11 +2321,10 @@ implicit none
   end associate
   end subroutine GrowWoodyStructuralRootAxes
 !----------------------------------------------------------------------------------------------------
-  subroutine StructuralRootThickening(yearIJ,N,NR,L,NZ,VMXCSpec,RootSinkC_vr,Root1stSink_pvr, &
+  subroutine StructuralRootThickening(yearIJ,N,NR,L,NZ,VMXCSpec,Nutstress4GrossResp,RootSinkC_vr,Root1stSink_pvr, &
     fRootGrowPSISense,TFN6_vr,litrflxt,RCO2flxt,LDoneTip)
-  !
-  !Description:
-  !Do secondary growth of roots
+  ! Description:
+  ! Thicken structural roots using nutrient-limited carbon remaining after maintenance.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
   integer, intent(in) :: N,NR,L,NZ
@@ -2327,7 +2332,8 @@ implicit none
   real(r8), intent(in) :: Root1stSink_pvr(JZ1,pltpar%MaxNumRootAxes)
   real(r8), intent(in) :: TFN6_vr(JZ1)  
   real(r8), intent(in) :: fRootGrowPSISense
-  real(r8), intent(in) :: VMXCSpec
+  real(r8), intent(in) :: VMXCSpec ! potential C mobilization rate, without nutrient gating [h-1]
+  real(r8), intent(in) :: Nutstress4GrossResp ! N/P multiplier applied only after maintenance [-]
   real(r8), intent(inout) :: litrflxt(NumPlantChemElms)
   real(r8), intent(inout) :: RCO2flxt
   logical, intent(in) :: LDoneTip
@@ -2471,12 +2477,14 @@ implicit none
 
 !  write(433,*)RootMycoNonstElms_rpvr(ielmc,N,L,NZ),RCO2T1st_Oltd,'xxxx',DMRespEff
 
+  ! Nutrient feedback acts on positive growth only; retain the ungated
+  ! maintenance remainder for deficit/remobilization diagnostics.
   !diagnose growth respiraiton
   RCO2PotGroth_OUltd           = RNonstCO2_OUltd-Rmaint1st_CO2        !excessive CO2-resp O2-unlimited
   RCO2PotGroth_Oltd            = RNonstCO2_Oltd-Rmaint1st_CO2         !excessive CO2-resp O2-limited
   
-  RGrowCO2_OUltd               = AZMAX1(RCO2PotGroth_OUltd)                              !whole population respiration for active zone growth+lignification
-  RGrowCO2_Oltd                = AZMAX1(RCO2PotGroth_Oltd)                               !total respiration for active zone growth+lignification
+  RGrowCO2_OUltd               = AZMAX1(RCO2PotGroth_OUltd)*Nutstress4GrossResp                              !whole population respiration for active zone growth+lignification
+  RGrowCO2_Oltd                = AZMAX1(RCO2PotGroth_Oltd)*Nutstress4GrossResp                               !total respiration for active zone growth+lignification
   !apply nutrient limitation
   RGrowCO2_Oltd                = AMIN1(RGrowCO2_Oltd,FNP*RAutoRootO2Limter_rpvr(N,L,NZ)) 
   RootMaintDef_CO2_pvr(N,L,NZ) = RootMaintDef_CO2_pvr(N,L,NZ)+AMIN1(RCO2PotGroth_Oltd,0._r8)
@@ -2739,10 +2747,10 @@ implicit none
   end subroutine WithDrawMediumRoots
 !----------------------------------------------------------------------------------------------------
 
-  subroutine StructuralRootElongation(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Root1stSinkTip,RootSinkC_vr,&
+  subroutine StructuralRootElongation(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Nutstress4GrossResp,Root1stSinkTip,RootSinkC_vr,&
     fRootGrowPSISense,TFN6_vr,fdLext1st_mech,RespElongWatSens,DMRespEff,CNRTW,CPRTW,litrflxt,RCO2flxt)
-  !
-  !Do elongation of the primary roots  
+  ! Description:
+  ! Elongate structural roots using nutrient-limited carbon remaining after maintenance.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ  
   integer,  intent(in) :: N,NR,NZ
@@ -2755,7 +2763,8 @@ implicit none
   real(r8), intent(in) :: Root1stSinkTip(pltpar%MaxNumRootAxes)
   real(r8), intent(in) :: CNRTW,CPRTW  
   real(r8), intent(in) :: DMRespEff                       !respiraiton efficiency for new dry root mass creation from nonstructural C
-  real(r8), intent(in) :: VMXCSpec
+  real(r8), intent(in) :: VMXCSpec ! potential C mobilization rate, without nutrient gating [h-1]
+  real(r8), intent(in) :: Nutstress4GrossResp ! N/P multiplier applied only after maintenance [-]
   real(r8), intent(inout) :: litrflxt(NumPlantChemElms)
   real(r8), intent(inout) :: RCO2flxt       !accumulator of CO2 flux
   real(r8) :: Root1stExtenzPP
@@ -2922,8 +2931,8 @@ implicit none
   RNonstCO2_Oltd               = RNonstCO2_OUltd*RAutoRootO2Limter_rpvr(N,L,NZ)
   RCO2PotGroth_OUltd           = RNonstCO2_OUltd-Rmaint1st_CO2
   RCO2PotGroth_Oltd            = RNonstCO2_Oltd-Rmaint1st_CO2
-  RGrowCO2_OUltd               = AZMAX1(RCO2PotGroth_OUltd)*RespElongWatSens
-  RGrowCO2_Oltd                = AZMAX1(RCO2PotGroth_Oltd)*RespElongWatSens
+  RGrowCO2_OUltd               = AZMAX1(RCO2PotGroth_OUltd)*RespElongWatSens*Nutstress4GrossResp
+  RGrowCO2_Oltd                = AZMAX1(RCO2PotGroth_Oltd)*RespElongWatSens*Nutstress4GrossResp
   RootMaintDef_CO2_pvr(N,L,NZ) = RootMaintDef_CO2_pvr(N,L,NZ)+AMIN1(RCO2PotGroth_Oltd,0._r8)
   !
   !     PRIMARY ROOT GROWTH RESPIRATION MAY BE LIMITED BY
@@ -3174,12 +3183,11 @@ implicit none
   end associate
   end subroutine StructuralRootElongation
 !----------------------------------------------------------------------------------------------------
-  subroutine GrowFibrous1stRootAxes(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Root1stSink_pvr,Root2ndSink_pvr,&
+  subroutine GrowFibrous1stRootAxes(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Nutstress4GrossResp,Root1stSink_pvr,Root2ndSink_pvr,&
     Root1stSinkTip,RootSinkC_vr,fRootGrowPSISense,TFN6_vr,fdLext1st,RespElongWatSens,&
     DMRespEff,CNRTW,CPRTW,Root1stTipUpdateFlag,FoundRootAxesTip,litrflxt,RCO2flxt)
-  !
-  !Description:
-  !grow primary root axes
+  ! Description:
+  ! Coordinate maintenance-first fibrous primary-root elongation.
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
   integer,  intent(in) :: N,NR,NZ
@@ -3193,7 +3201,8 @@ implicit none
   real(r8), intent(in) :: Root2ndSink_pvr(pltpar%jroots,JZ1,pltpar%MaxNumRootAxes)  
   real(r8), intent(in) :: CNRTW,CPRTW  
   real(r8), intent(in) :: DMRespEff              !respiraiton efficiency for fresh root growth
-  real(r8), intent(in) :: VMXCSpec
+  real(r8), intent(in) :: VMXCSpec ! potential C mobilization rate, without nutrient gating [h-1]
+  real(r8), intent(in) :: Nutstress4GrossResp ! N/P multiplier applied only after maintenance [-]
   logical,  intent(inout) :: Root1stTipUpdateFlag(pltpar%MaxNumRootAxes)
   logical,  intent(inout) :: FoundRootAxesTip(pltpar%jroots,pltpar%MaxNumRootAxes)  
   real(r8), intent(out) :: litrflxt(NumPlantChemElms)
@@ -3278,7 +3287,7 @@ implicit none
       !reached last root layer
       Root1stTipUpdateFlag(NR) = .true.
       LDoneTip                 = .true.
-      call Grow1stRootElongZoneLayL(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Root1stSinkTip,RootSinkC_vr,&
+      call Grow1stRootElongZoneLayL(yearIJ,N,NR,L,Lnext,NZ,VMXCSpec,Nutstress4GrossResp,Root1stSinkTip,RootSinkC_vr,&
         fRootGrowPSISense,TFN6_vr,fdLext1st,RespElongWatSens,DMRespEff,CNRTW,CPRTW,litrflxt,RCO2flxt,Root1stExtenzPP)
       RootRetreated=Root1stExtenzPP.LT.0._r8
 
