@@ -28,6 +28,10 @@ module PlantMod
   use PlantCanAPI
   use ExtractsMod
   use PlantBalMod
+  use PlantChemConfigMod, only: MaxPlantChems, NumPlantChems
+  use SoilPlantChemMod,   only: EquilibrateSoilPlantChem, ApplySoilPlantChemUptake, &
+                                ApplyPlantChemLitterfall, PlantChemInventory, CheckPlantChemBalance
+  use PlantChemUptakeMod, only: SnapPlantChemCarriers, PlantChemTissueDynamics
 implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
@@ -46,24 +50,33 @@ implicit none
   type(yearIJ_type), intent(in) :: yearIJ
   integer, intent(in) :: NHW,NHE,NVN,NVS
   integer :: NY,NX
+  real(r8) :: ChemInvBeg(MaxPlantChems)  !soil plus plant chemical inventory before uptake, (chem), [g d-2]
   character(len=*), parameter :: subname='PlantModel'
 
   call PrintInfo('beg '//subname)
   do NX=NHW,NHE
     do NY=NVN,NVS
+      ! Partition soil chemicals by solubility before plants see the dissolved pools.
+      call PlantChemInventory(NY,NX,ChemInvBeg)
+      call EquilibrateSoilPlantChem(NY,NX)
       call OpenPlantBGCColumn(yearIJ,NY,NX)
       call RefreshPlantColumnForBGC(yearIJ,NY,NX)
       plt_site%PlantElemntStoreLandscape(:)=PlantElemntStoreLandscape(:)
       call RootChemicalUptake(yearIJ,WaterLive_pft(:,NY,NX),WaterDryMatter_pft(:,NY,NX), &
         WaterPath_pvr(:,:,:,NY,NX),WaterRadius_pvr(:,:,:,NY,NX),WaterRootShare_pvr(:,:,:,NY,NX), &
         WaterRootDepth_pvr(:,:,NY,NX),WaterRootLength_pvr(:,:,:,NY,NX))
+      if(NumPlantChems>0)call SnapPlantChemCarriers(NP0_col(NY,NX))
       call GrowPlants(yearIJ)
       call extracts(yearIJ,WaterLive_pft(:,NY,NX),WaterPassive_pft(:,NY,NX),HydraulicsApplied=.true.)
       call ReSeedPlants(yearIJ,NP_col(NY,NX))
       call ExitPlantBalance(yearIJ,NP0_col(NY,NX))
+      if(NumPlantChems>0)call PlantChemTissueDynamics(NP0_col(NY,NX))
       call PlantAPIRecv(yearIJ%I,yearIJ%J,NY,NX)
       PlantElemntStoreLandscape(:)=plt_site%PlantElemntStoreLandscape(:)
       call ClosePlantBGCColumn(NY,NX)
+      call ApplySoilPlantChemUptake(NY,NX)
+      call ApplyPlantChemLitterfall(NY,NX)
+      call CheckPlantChemBalance(NY,NX,ChemInvBeg)
     enddo
   enddo
   call PrintInfo('end '//subname)

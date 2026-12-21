@@ -2,6 +2,7 @@ module ErosionBalMod
   use data_kind_mod,    only: r8 => DAT_KIND_R8
   use EcoSIMConfig,     only: nlbiomcp=>NumLiveMicrbCompts,NumMicbAFunGrupsPerCmplx,NumMicbHFunGrupsPerCmplx
   use EcoSiMParDataMod, only: micpar
+  use minimathmod,      only: AZMAX1
   use SoilPropertyDataType
   use RootDataType
   use DebugToolMod
@@ -11,6 +12,8 @@ module ErosionBalMod
   USE SOMDataType
   use SedimentDataType
   use GridDataType
+  use PlantChemDataType, only: SoilChemPrecip_TER_col, SolidOMChem_TER_col, SolidOMChem_vr, DOMChem_vr, DOMChem_TER_col, &
+    SoilChemPrecip_vr
   USE AqueChemDatatype
   use FlagDataType
   use FertilizerDataType
@@ -39,6 +42,8 @@ implicit none
   real(r8) :: FOSC,FOSA,FOSN,FOSP
   integer  :: NTF,NTP,NTX
   real(r8) :: FPX,FSNX
+  real(r8) :: DOCSink,DOCAll          !sinking sorbed litter DOC and all DOC of the layer, [gC d-2]
+  real(r8) :: ChemSink(size(DOMChem_vr,1)) !dissolved organic plant chemical sinking, (chem), [g d-2]
 ! begin_execution
 ! SINK ALL SOLID C,N,P IN POND
 !
@@ -122,6 +127,9 @@ implicit none
         trcp_saltpml_vr(NTP,L,NY,NX)  = trcp_saltpml_vr(NTP,L,NY,NX)-FPX
         trcp_saltpml_vr(NTP,LL,NY,NX) = trcp_saltpml_vr(NTP,LL,NY,NX)+FPX
       ENDDO
+      ! Precipitated plant chemical settles with the precipitates.
+      SoilChemPrecip_vr(:,LL,NY,NX) = SoilChemPrecip_vr(:,LL,NY,NX)+FSINK*SoilChemPrecip_vr(:,L,NY,NX)
+      SoilChemPrecip_vr(:,L,NY,NX)  = (1._r8-FSINK)*SoilChemPrecip_vr(:,L,NY,NX)
 
 !     MICROBIAL C,N,P
 !
@@ -164,6 +172,20 @@ implicit none
         enddo
       ENDDO
 
+      ! Dissolved organic plant chemical sinks with the share of the layer's DOC that sinks,
+      ! taken before the sorbed DOC below moves.
+      DOCSink=0._r8
+      DOCAll=0._r8
+      DO K=1,micpar%jcplx
+        DOCAll=DOCAll+AZMAX1(DOM_MicP_vr(idom_doc,K,L,NY,NX))+AZMAX1(DOM_MacP_vr(idom_doc,K,L,NY,NX)) &
+          +AZMAX1(SorbedOM_vr(idom_doc,K,L,NY,NX))
+        IF(K.LE.micpar%NumOfLitrCmplxs)DOCSink=DOCSink+FSINK*AZMAX1(SorbedOM_vr(idom_doc,K,L,NY,NX))
+      ENDDO
+      IF(DOCAll.GT.0._r8)THEN
+        ChemSink                = AMIN1(1._r8,DOCSink/DOCAll)*AZMAX1(DOMChem_vr(:,L,NY,NX))
+        DOMChem_vr(:,LL,NY,NX)  = DOMChem_vr(:,LL,NY,NX)+ChemSink
+        DOMChem_vr(:,L,NY,NX)   = DOMChem_vr(:,L,NY,NX)-ChemSink
+      ENDIF
 !
 !     MICROBIAL RESIDUE C,N,P
 !
@@ -196,6 +218,9 @@ implicit none
             SolidOM_vr(NE,M,K,L,NY,NX)  = SolidOM_vr(NE,M,K,L,NY,NX)-FOSC
           ENDDO
         ENDDO D1930
+        ! Plant chemical bound in the sinking solid organic matter.
+        SolidOMChem_vr(:,:,K,LL,NY,NX) = SolidOMChem_vr(:,:,K,LL,NY,NX)+FSINK*SolidOMChem_vr(:,:,K,L,NY,NX)
+        SolidOMChem_vr(:,:,K,L,NY,NX)  = (1._r8-FSINK)*SolidOMChem_vr(:,:,K,L,NY,NX)
       ENDDO D1900
     ENDIF
   ENDDO D9885
@@ -226,6 +251,9 @@ implicit none
 
     trcx_TER_col(idx_beg:idx_end,NY,NX)   = 0.0_r8
     trcp_TER_col(idsp_beg:idsp_end,NY,NX) = 0.0_r8
+    SoilChemPrecip_TER_col(:,NY,NX)       = 0.0_r8
+    SolidOMChem_TER_col(:,:,:,NY,NX)      = 0.0_r8
+    DOMChem_TER_col(:,NY,NX)              = 0.0_r8
 
     TOMEERhetr_col(1:NumPlantChemElms,1:NumLiveHeterBioms,1:jcplx,NY,NX) = 0.0_r8
     TOMEERauto_col(1:NumPlantChemElms,1:NumLiveAutoBioms,NY,NX)          = 0.0_r8

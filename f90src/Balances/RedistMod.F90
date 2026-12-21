@@ -21,8 +21,9 @@ module RedistMod
   use EcosimConst
   use FlagDataType
   use GridDataType
+  use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_TER_col, SoilChemErosCum_col, &
+    SolidOMChem_vr, SolidOMChem_TER_col, ChemLatGain_col, ChemLatGainCum_col, DOMChem_vr, DOMChem_TER_col
   use ErosionBalMod
-!  use RunoffBalMod
   use RedistDataMod
   use SoilLayerDynMod
   use SOMDataType
@@ -119,10 +120,6 @@ module RedistMod
 !
       call SinkSediments(NY,NX)
 !
-!     RUNOFF AND SUBSURFACE BOUNDARY FLUXES, will be removed in the future as they are now integrated
-!     into the transport code
-!      call XGridBoundSolutesRunoff(I,J,NY,NX,NHW,NHE,NVN,NVS)
-!
 !     CHANGE EXTERNAL WATER TABLE DEPTH THROUGH DISTURBANCE
 !
       call ModifyExWTBLByDisturbance(I,J,NY,NX)
@@ -136,6 +133,8 @@ module RedistMod
 !     OVERLAND FLOW
 
       call SoilErosion(NY,NX,DORGE_col)
+      ! plant chemical carried in from neighbouring columns by water this hour (<0 loss)
+      ChemLatGainCum_col(:,NY,NX)=ChemLatGainCum_col(:,NY,NX)+ChemLatGain_col(:,NY,NX)
 !
       call DiagSnowChemMass(I,J,NY,NX)
 !
@@ -652,6 +651,15 @@ module RedistMod
     DO idsp=idsp_beg,idsp_end
       trcp_saltpml_vr(idsp,NU_col(NY,NX),NY,NX)=trcp_saltpml_vr(idsp,NU_col(NY,NX),NY,NX)+trcp_TER_col(idsp,NY,NX)
     ENDDO
+    ! Sediment-bound plant chemicals follow the precipitates.
+    SoilChemPrecip_vr(:,NU_col(NY,NX),NY,NX)=SoilChemPrecip_vr(:,NU_col(NY,NX),NY,NX)+SoilChemPrecip_TER_col(:,NY,NX)
+    SoilChemErosCum_col(:,NY,NX)=SoilChemErosCum_col(:,NY,NX)+SoilChemPrecip_TER_col(:,NY,NX)
+    ! Plant chemical in eroded solid organic matter
+    SolidOMChem_vr(:,:,:,NU_col(NY,NX),NY,NX)=SolidOMChem_vr(:,:,:,NU_col(NY,NX),NY,NX)+SolidOMChem_TER_col(:,:,:,NY,NX)
+    SoilChemErosCum_col(:,NY,NX)=SoilChemErosCum_col(:,NY,NX)+sum(sum(SolidOMChem_TER_col(:,:,:,NY,NX),dim=3),dim=2)
+    ! Plant chemical in eroded sorbed DOC
+    DOMChem_vr(:,NU_col(NY,NX),NY,NX)=DOMChem_vr(:,NU_col(NY,NX),NY,NX)+DOMChem_TER_col(:,NY,NX)
+    SoilChemErosCum_col(:,NY,NX)=SoilChemErosCum_col(:,NY,NX)+DOMChem_TER_col(:,NY,NX)
 !
 !   ORGANIC CONSTITUENTS
 !

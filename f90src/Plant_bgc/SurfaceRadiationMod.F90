@@ -497,7 +497,10 @@ module SurfaceRadiationMod
     FracPARads2LiveCanopy_pft    => plt_rad%FracPARads2LiveCanopy_pft     ,& !output :fraction of incoming PAR absorbed by live canopy, [-]
     RadSWGrnd_col                => plt_rad%RadSWGrnd_col                 ,& !output :radiation intercepted by ground surface, [MJ m-2 h-1]
     RadPARGrnd_col               => plt_rad%RadPARGrnd_col                ,& !output :PAR radiation reaching the ground, [umol m-2 s-1]
-    ClumpFactorNow_pft           => plt_morph%ClumpFactorNow_pft           & !output :clumping factor for self-shading in canopy layer at current LAI, [-]
+    ClumpFactorNow_pft           => plt_morph%ClumpFactorNow_pft          ,& !output :clumping factor for self-shading in canopy layer at current LAI, [-]
+    LeafAreaSunlit_pft           => plt_photo%LeafAreaSunlit_pft          ,& !output :leaf irradiated surface area, (PFT), [m2 d-2]
+    PARSunlit_pft                => plt_photo%PARSunlit_pft               ,& !output :PAR absorbed by sunlit leaf, (PFT), [umol m-2 s-1]
+    PARSunsha_pft                => plt_photo%PARSunsha_pft                & !output :PAR absorbed by sun-shaded leaf, (PFT), [umol m-2 s-1]
   )
 
   !
@@ -531,6 +534,11 @@ module SurfaceRadiationMod
     RadPARCanopyAbsorption_pft(NZ)    = 0.0_r8
     RadSWCanopyLAbsroption_pft(:,NZ)  = 0.0_r8
     RadPARCanopyLAbsorption_pft(:,NZ) = 0.0_r8
+    ! Sunlit diagnostics are summed only in daylight under a canopy; clear them
+    ! hourly so night and canopy-free hours report zero, not the last daylight hour.
+    LeafAreaSunlit_pft(NZ)            = 0.0_r8
+    PARSunlit_pft(NZ)                 = 0.0_r8
+    PARSunsha_pft(NZ)                 = 0.0_r8
   ENDDO D1025
   call DebugPrint('SineSunInclinationAngle_col',SineSunInclinationAngle_col)
   !

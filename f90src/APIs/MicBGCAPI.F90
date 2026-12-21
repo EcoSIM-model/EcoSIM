@@ -30,6 +30,7 @@ module MicBGCAPI
   USE SoilPropertyDataType
   use SoilPhysDataType
   use SOMDataType
+  use PlantChemDataType, only: SolidOMChem_vr, DOMChem_vr, SoilChemDisol_vr
   use ChemTranspDataType
   use MicrobialDataType
   use IrrigationDataType
@@ -306,6 +307,7 @@ implicit none
       micstt%SOMHumProtein(NE)  = SolidOM_vr(NE,micpar%iprotein,micpar%k_humus,NU_col(NY,NX),NY,NX)
       micstt%SOMHumCarbohyd(NE) = SolidOM_vr(NE,micpar%icarbhyro,micpar%k_humus,NU_col(NY,NX),NY,NX)
     ENDDO
+    micstt%SOMPomProteinChem(:) = SolidOMChem_vr(:,micpar%iprotein,micpar%k_POM,NU_col(NY,NX),NY,NX)
     micfor%RNH4EcoDmndLitrPrev       = RNH4EcoDmndSoilPrev_vr(NU_col(NY,NX),NY,NX)
     micfor%RNO3EcoDmndLitrPrev       = RNO3EcoDmndSoilPrev_vr(NU_col(NY,NX),NY,NX)
     micfor%RH2PO4EcoDmndLitrPrev     = RH2PO4EcoDmndSoilPrev_vr(NU_col(NY,NX),NY,NX)
@@ -438,6 +440,9 @@ implicit none
   micstt%SorbedOM(idom_beg:idom_end,1:KL)               = SorbedOM_vr(idom_beg:idom_end,1:KL,L,NY,NX)
   micstt%SolidOMAct(1:jsken,1:KL)                       = SolidOMAct_vr(1:jsken,1:KL,L,NY,NX)
   micstt%SolidOM(1:NumPlantChemElms,1:jsken,1:KL)       = SolidOM_vr(1:NumPlantChemElms,1:jsken,1:KL,L,NY,NX)
+  micstt%SolidOMChem(:,1:jsken,1:KL)                    = SolidOMChem_vr(:,1:jsken,1:KL,L,NY,NX)
+  micstt%DOMChem(:)                                     = DOMChem_vr(:,L,NY,NX)
+  micstt%DOCMacP                                        = sum(AZMAX1(DOM_MacP_vr(idom_doc,1:KL,L,NY,NX)))
   micstt%OMBioResdu(1:NumPlantChemElms,1:ndbiomcp,1:KL) = OMBioResdu_vr(1:NumPlantChemElms,1:ndbiomcp,1:KL,L,NY,NX)
   micstt%CNOSC(1:jsken,1:KL)                            = CNOSC_vr(1:jsken,1:KL,L,NY,NX)
   micstt%CPOSC(1:jsken,1:KL)                            = CPOSC_vr(1:jsken,1:KL,L,NY,NX)
@@ -618,6 +623,11 @@ implicit none
   RH1PO4DmndBandHeter_vr(1:NumHetetr1MicCmplx,1:KL,L,NY,NX)    = micflx%RH1PO4DmndBandHeter(1:NumHetetr1MicCmplx,1:KL)
   
   SolidOM_vr(1:NumPlantChemElms,1:jsken,1:KL,L,NY,NX) = micstt%SolidOM(1:NumPlantChemElms,1:jsken,1:KL)
+  SolidOMChem_vr(:,1:jsken,1:KL,L,NY,NX)              = micstt%SolidOMChem(:,1:jsken,1:KL)
+  DOMChem_vr(:,L,NY,NX)                               = micstt%DOMChem(:)
+  ! Plant chemical released from organic matter joins the solution of the
+  ! same layer (litter water for the surface litter layer).
+  SoilChemDisol_vr(:,L,NY,NX) = SoilChemDisol_vr(:,L,NY,NX)+micflx%RChemMineral(:)
 
   SolidOMAct_vr(1:jsken,1:KL,L,NY,NX)                 = micstt%SolidOMAct(1:jsken,1:KL)
   TSolidOMActC_vr(L,NY,NX)                            = micstt%TSolidOMActC
@@ -647,6 +657,7 @@ implicit none
       SolidOM_vr(NE,micpar%iprotein,micpar%k_humus,NU_col(NY,NX),NY,NX)  = micstt%SOMHumProtein(NE)
       SolidOM_vr(NE,micpar%icarbhyro,micpar%k_humus,NU_col(NY,NX),NY,NX) = micstt%SOMHumCarbohyd(NE)
     ENDDO
+    SolidOMChem_vr(:,micpar%iprotein,micpar%k_POM,NU_col(NY,NX),NY,NX) = micstt%SOMPomProteinChem(:)
   endif
 
   RNH4UptkSoilAutor_vr(1:NumMicrobAutoTrophCmplx,L,NY,NX)   = micflx%RNH4UptkSoilAutor(1:NumMicrobAutoTrophCmplx)

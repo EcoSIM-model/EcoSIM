@@ -2947,6 +2947,7 @@ module PlantBranchMod
   real(r8) :: TotalRootNonstElms(1:NumPlantChemElms)  
   real(r8) :: ElmXferStore2Shoot(1:NumPlantChemElms)  
   real(r8) :: dTimeIncLeafout,CNonst2Root
+  real(r8) :: RootNonstPrev                  !root nonstructural element before a storage transfer, [g d-2]
   integer :: L,NE
   logical ::  PlantChk,checkDeciduos
   character(len=*), parameter :: subname='DevelopMainBranch'
@@ -2967,6 +2968,7 @@ module PlantBranchMod
     MaxSoilLays4Root_pft      => plt_morph%MaxSoilLays4Root_pft       ,& !input  :maximum soil layer number for all root axes,[-]
     DayLenthCurrent           => plt_site%DayLenthCurrent             ,& !input  :current daylength of the grid, [h]
     Xfer2RootsC_pft           => plt_bgcr%Xfer2RootsC_pft             ,& !inoput :carbon transfer from other nonstructural source to roots, [gC d-2 h-1]
+    RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr        ,& !inoput :seasonal storage to root nonstructural element transfer (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
     SSXferElms_pft            => plt_bgcr%SSXferElms_pft              ,& !inoput :export flux from the seasonal storage, [g h-1 d-2]
     SSXfer2ShootElms_pft      => plt_bgcr%SSXfer2ShootElms_pft        ,& !inoput :flux export from seasonal storage to shoot, [g h-1 d-2]    
     Hours2LeafOut_brch        => plt_pheno%Hours2LeafOut_brch         ,& !inoput :counter for mobilizing nonstructural C during spring leafout/dehardening, [h]
@@ -3028,12 +3030,19 @@ module PlantBranchMod
       IF(TotPopuPlantRootC.GT.ZERO4Groth_pft(NZ) .AND. TotalRootNonstElms(ielmc).GT.ZERO4Groth_pft(NZ))THEN
         D50: DO L=NU,MaxSoilLays4Root_pft(NZ)
           FXFC                                        = AZMAX1(PopuRootMycoC_pvr(ipltroot,L,NZ))/TotPopuPlantRootC
+          RootNonstPrev                               = RootMycoNonstElms_rpvr(ielmc,ipltroot,L,NZ)
           RootMycoNonstElms_rpvr(ielmc,ipltroot,L,NZ) = RootMycoNonstElms_rpvr(ielmc,ipltroot,L,NZ)+FXFC*CNonst2Root
+          RootSeaStorExch_rpvr(ielmc,ipltroot,L,NZ)   = RootSeaStorExch_rpvr(ielmc,ipltroot,L,NZ) &
+            +(RootMycoNonstElms_rpvr(ielmc,ipltroot,L,NZ)-RootNonstPrev)
           Xfer2RootsC_pft(NZ) = Xfer2RootsC_pft(NZ) + FXFC*CNonst2Root
         ENDDO D50
       ELSE
+          RootNonstPrev=RootMycoNonstElms_rpvr(ielmc,ipltroot,NGTopRootLayer_pft(NZ),NZ)
           RootMycoNonstElms_rpvr(ielmc,ipltroot,NGTopRootLayer_pft(NZ),NZ)= &
             RootMycoNonstElms_rpvr(ielmc,ipltroot,NGTopRootLayer_pft(NZ),NZ)+CNonst2Root
+          RootSeaStorExch_rpvr(ielmc,ipltroot,NGTopRootLayer_pft(NZ),NZ)= &
+            RootSeaStorExch_rpvr(ielmc,ipltroot,NGTopRootLayer_pft(NZ),NZ) &
+            +(RootMycoNonstElms_rpvr(ielmc,ipltroot,NGTopRootLayer_pft(NZ),NZ)-RootNonstPrev)
           Xfer2RootsC_pft(NZ) = Xfer2RootsC_pft(NZ) + CNonst2Root
       ENDIF
     ENDIF
@@ -3159,14 +3168,19 @@ module PlantBranchMod
     D51: DO L=NU,MaxSoilLays4Root_pft(NZ)
       FXFN=AZMAX1(RootMycoNonstElms_rpvr(ielmc,ipltroot,L,NZ))/TotalRootNonstElms(ielmc)
       DO NE=2,NumPlantChemElms
+        RootNonstPrev=RootMycoNonstElms_rpvr(NE,ipltroot,L,NZ)
         RootMycoNonstElms_rpvr(NE,ipltroot,L,NZ)=RootMycoNonstElms_rpvr(NE,ipltroot,L,NZ) &
           +FXFN*NonstElm2RootMyco(NE)
+        RootSeaStorExch_rpvr(NE,ipltroot,L,NZ)=RootSeaStorExch_rpvr(NE,ipltroot,L,NZ) &
+          +(RootMycoNonstElms_rpvr(NE,ipltroot,L,NZ)-RootNonstPrev)
       ENDDO  
     ENDDO D51
   ELSE
     DO NE=2,NumPlantChemElms
       RootMycoNonstElms_rpvr(NE,ipltroot,NGTopRootLayer_pft(NZ),NZ)=&
         RootMycoNonstElms_rpvr(NE,ipltroot,NGTopRootLayer_pft(NZ),NZ)+NonstElm2RootMyco(NE)   
+      RootSeaStorExch_rpvr(NE,ipltroot,NGTopRootLayer_pft(NZ),NZ)=&
+        RootSeaStorExch_rpvr(NE,ipltroot,NGTopRootLayer_pft(NZ),NZ)+NonstElm2RootMyco(NE)
     ENDDO            
   ENDIF
   !write(1114,*)I*1000+J/24.,1,2,0.0,plt_biom%RootMycoNonstElms_rpvr(ielmc,1,2,NZ),'af'//subname 

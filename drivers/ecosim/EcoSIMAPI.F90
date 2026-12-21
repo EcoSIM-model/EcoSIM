@@ -14,6 +14,8 @@ module EcoSIMAPI
   use RedistMod,         only: redist
   use GeochemAPI,        only: soluteModel
   use PlantMod,          only: PlantModel, UpdateDailyGPP
+  use PlantChemConfigMod, only: NumPlantChems
+  use SoilPlantChemMod,  only: BeginColumnChemBalance, CheckColumnChemBalance
   use PlantHydraulicMod, only: PlantHydraulicModel
   use TranspNoSaltMod,   only: TranspNoSalt
   use TranspSaltMod,     only: TranspSalt
@@ -50,6 +52,7 @@ contains
   character(len=*), parameter :: subname='Run_EcoSIM_one_step'
 
   call PrintInfo('beg '//subname)
+  if(NumPlantChems>0)call BeginColumnChemBalance(NHW,NHE,NVN,NVS)
   if(do_timing)call start_timer(t1)
   
   !do surface energy and water processes
@@ -132,6 +135,7 @@ contains
   call DiagSoilGasPressure(yearIJ%I,yearIJ%J,NHW,NHE,NVN,NVS)    
 
   call EndCheckBalances(yearIJ,NHW,NHE,NVN,NVS)
+  if(NumPlantChems>0)call CheckColumnChemBalance(yearIJ%I,yearIJ%J,NHW,NHE,NVN,NVS)
 
   if(do_timing)call end_timer('Diagnostics',t1)
   call PrintInfo('end '//subname)
@@ -149,6 +153,7 @@ contains
   use EcoSIMHistMod  , only : DATAC
   use readsmod       , only : clim_var  
   use MicrobeConfigMod,only : ReadMicrobeNamelist
+  use PlantChemConfigMod,only : ReadPlantChemNamelist,NumPlantChems
   use SoilHydraulicSchemeMod, only: InitializeSoilHydraulicScheme
   use SoilPropertyDataType, only: DefaultDMeff,DMeff_initial,DMeff_col
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -193,7 +198,7 @@ contains
 ! simply leave it at its .false. initialiser. No existing case file needs rewriting, and a run
 ! against an old runfile is bit-for-bit unchanged. To enable it, add one line to the runfile:
 !     guard_floor_dying_stand = .true.
-  namelist /ecosim/hist_nhtfrq,hist_mfilt,hist_fincl1,hist_fincl2,hist_fincl3,hist_yrclose, lmicrobeMLdiag,&
+  namelist /ecosim/hist_nhtfrq,hist_mfilt,hist_ndens,hist_fincl1,hist_fincl2,hist_fincl3,hist_yrclose, lmicrobeMLdiag,&
     do_budgets,ref_date,start_date,do_timing,do_timing_detail,warming_exp,fixClime,FireEvents,oscal_test,&
     lcoarseroot,guard_floor_dying_stand
 
@@ -290,6 +295,12 @@ contains
      call endrun('stopped in '//trim(mod_filename), __LINE__)
   end if
 
+  ! hist_ndens: 1 writes a history tape in double precision, 2 (default) in single precision.
+  if (any(hist_ndens /= 1 .and. hist_ndens /= 2)) then
+     write(iulog,*)'ERROR: hist_ndens must be 1 (double) or 2 (single) for every tape: ',hist_ndens
+     call endrun('stopped in '//trim(mod_filename), __LINE__)
+  end if
+
   read(nml_buffer, nml=bbgcforc, iostat=nml_error, iomsg=ioerror_msg)
   if (nml_error /= 0) then
      write(iulog,'(a)')"ERROR reading bbgcforc namelist "
@@ -362,6 +373,12 @@ contains
   if(allocated(DMeff_col))DMeff_col=soil_evap_dmeff
   call InitializeSoilHydraulicScheme()
   call ReadMicrobeNamelist(nml_buffer)
+  call ReadPlantChemNamelist(nml_buffer)
+  ! Plant chemical uptake runs in the plant BGC phase, which prescribed
+  ! phenology and plant-free runs do not execute.
+  if(NumPlantChems>0 .and. (ldo_sp_mode .or. .not.plant_model .or. .not.soichem_model))then
+    call endrun('plant_chem requires plant_model and soichem_model, and is unavailable with ldo_sp_mode')
+  endif
 
 end subroutine readnamelist
 ! ----------------------------------------------------------------------

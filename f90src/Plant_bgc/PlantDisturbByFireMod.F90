@@ -73,7 +73,7 @@ contains
   end subroutine StageRootRemovalByFire
 
 !----------------------------------------------------------------------------------------------------
-  subroutine RemoveRootByFire(yearIJ,NZ,HarvestedBiomass,FFIRE)
+  subroutine RemoveRootByFire(yearIJ,NZ,L,HarvestedBiomass,FFIRE)
   !
   !upon combustion:
   !plant C is turned into CO2, or CH4
@@ -82,6 +82,7 @@ contains
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
   integer, intent(in) :: NZ
+  integer, intent(in) :: L      !soil layer of the burned roots, [-]
   real(r8), INTENT(IN) :: HarvestedBiomass(NumPlantChemElms)
   real(r8), intent(in) :: FFIRE(NumPlantChemElms)
 
@@ -99,6 +100,7 @@ contains
     CO2ByFire_CumYr_pft  => plt_distb%CO2ByFire_CumYr_pft,       & !inoput :plant CO2 emission from fire, [g d-2 ]
     PlantElmDistLoss_pft => plt_distb%PlantElmDistLoss_pft      ,& !inoput :plant loss to disturbance,    [g d-2 h-1]       
     RootLost2Fire_pft    => plt_distb%RootLost2Fire_pft         ,& !inoput :plant root biomass lost by fire, [g d-2 h-1]
+    RootLost2Fire_pvr    => plt_distb%RootLost2Fire_pvr         ,& !inoput :plant root biomass lost by fire in each layer, (element,layer,PFT), [g d-2 h-1]
     FireLossE_pft        => plt_distb%FireLossE_pft      ,       & !inoput :plant element lost by fire, [g d-2 h-1]
     Eco_NBP_CumYr_col    => plt_bgcr%Eco_NBP_CumYr_col           & !inoput :total NBP, >0 into ecosystem,  [g d-2]
   )
@@ -122,6 +124,7 @@ contains
   FireLossE_pft(:,NZ)        = FireLossE_pft(:,NZ)+dFireE(:)
   PlantElmDistLoss_pft(:,NZ) = PlantElmDistLoss_pft(:,NZ)+dFireE(:)
   RootLost2Fire_pft(:,NZ)    = RootLost2Fire_pft(:,NZ) +dFireE(:)
+  RootLost2Fire_pvr(:,L,NZ)  = RootLost2Fire_pvr(:,L,NZ)+dFireE(:)
   !
   !should CO2 be removed here?
   Eco_NBP_CumYr_col       = Eco_NBP_CumYr_col-dCH4
@@ -457,7 +460,7 @@ contains
       LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)+XFFIRE(NE)*HarvestedBiomass(NE)
     ENDDO
 
-    call RemoveRootByFire(yearIJ,NZ,HarvestedBiomass,FFIRE)
+    call RemoveRootByFire(yearIJ,NZ,L,HarvestedBiomass,FFIRE)
     !
     D3960: DO NR=1,NumStructuralRootAxes_pft(NZ)
       if(N.eq.ipltroot)THEN
@@ -468,14 +471,14 @@ contains
             *FracRootElmAllocm(NE,k_woody_comp)
           LitrfallElms_pvr(NE,M,k_woody_comp,L,NZ)=LitrfallElms_pvr(NE,M,k_woody_comp,L,NZ)+XFFIRE(NE)*HarvestedBiomass(NE)      
         ENDDO
-        call RemoveRootByFire(yearIJ,NZ,HarvestedBiomass,FFIRE)        
+        call RemoveRootByFire(yearIJ,NZ,L,HarvestedBiomass,FFIRE)        
 
         !woody roots
         DO NE=1,NumPlantChemElms
           HarvestedBiomass(NE)=XHVST1*PlantElmAllocMat4Litr(NE,iroot,M,NZ)*AZMAX1(Root1stLigStructElms_rpvr(NE,L,NR,NZ))
           LitrfallElms_pvr(NE,M,k_woody_comp,L,NZ)=LitrfallElms_pvr(NE,M,k_woody_comp,L,NZ)+XFFIRE(NE)*HarvestedBiomass(NE)
         ENDDO
-        call RemoveRootByFire(yearIJ,NZ,HarvestedBiomass,FFIRE)      
+        call RemoveRootByFire(yearIJ,NZ,L,HarvestedBiomass,FFIRE)      
 
         DO NE=1,NumPlantChemElms
           HarvestedBiomass(NE)=XHVST1*PlantElmAllocMat4Litr(NE,iroot,M,NZ)*(AZMAX1(Root1stActStructElms_rpvr(NE,L,NR,NZ)) &
@@ -484,7 +487,7 @@ contains
           LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)+XFFIRE(NE)*HarvestedBiomass(NE)
 
         ENDDO
-        call RemoveRootByFire(yearIJ,NZ,HarvestedBiomass,FFIRE)            
+        call RemoveRootByFire(yearIJ,NZ,L,HarvestedBiomass,FFIRE)            
       ENDIF
 
       DO NE=1,NumPlantChemElms
@@ -493,7 +496,7 @@ contains
         LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)=LitrfallElms_pvr(NE,M,k_fine_comp,L,NZ)+XFFIRE(NE)*HarvestedBiomass(NE)     
       ENDDO
 
-      call RemoveRootByFire(yearIJ,NZ,HarvestedBiomass,FFIRE)
+      call RemoveRootByFire(yearIJ,NZ,L,HarvestedBiomass,FFIRE)
       !fine roots
       DO NE=1,NumPlantChemElms
         HarvestedBiomass(NE)=XHVST1*PlantElmAllocMat4Litr(NE,iroot,M,NZ)*AZMAX1(RootMyco2ndStrutElms_rpvr(NE,N,L,NR,NZ)) &
@@ -501,7 +504,7 @@ contains
         LitrfallElms_pvr(NE,M,k_woody_comp,L,NZ)=LitrfallElms_pvr(NE,M,k_woody_comp,L,NZ)+XFFIRE(NE)*HarvestedBiomass(NE)
       ENDDO
 
-      CALL RemoveRootByFire(yearIJ,NZ,HarvestedBiomass,FFIRE)
+      CALL RemoveRootByFire(yearIJ,NZ,L,HarvestedBiomass,FFIRE)
 
     enddo D3960
   ENDDO D3385

@@ -1,6 +1,7 @@
 module TranspNoSaltSlowMod
   ! Compute slow gas/solute transport and exchange among soil, litter and atmosphere.
   use SoilFaceMappingMod, only: SoilFaceSlot,SoilFaceIncomingRange,GetSoilFaceGeometry
+  use TranspPlantChemMod, only: AccumDOMChemTranspFlx, AccumDOMChemSinkDOC
   use data_kind_mod,    only: r8 => DAT_KIND_R8
   use abortutils,       only: destroy, endrun, iulog
   use TracerPropMod,    only: MolecularWeight
@@ -114,6 +115,7 @@ implicit none
   integer, intent(in) :: I,J,M,NHE,NHW,NVS,NVN,iterm
   integer :: NY,NX,idg,K,L,idom,ids
   real(r8) :: flux
+  real(r8) :: DOCBefore   !micropore DOC before the microbial uptake deficit is removed, [gC d-2]
 
   DO NX=NHW,NHE
     DO  NY=NVN,NVS
@@ -137,7 +139,10 @@ implicit none
 
       DO K=1,micpar%NumOfLitrCmplxs
         DO idom=idom_beg,idom_end        
+          DOCBefore=DOM_MicP2_vr(idom,K,0,NY,NX)
           call SubstrateDribbling(RBGCSink_DOM_micpM_vr(idom,K,0,NY,NX),DOM_MicP_drib_vr(idom,K,0,NY,NX),DOM_MicP2_vr(idom,K,0,NY,NX))
+          ! Microbial DOC uptake paid here also mineralizes plant chemical held in DOM.
+          IF(idom.EQ.idom_doc)call AccumDOMChemSinkDOC(0,NY,NX,DOCBefore-DOM_MicP2_vr(idom,K,0,NY,NX))
           DOM_NetProd_slow_flxM_col(idom,K,NY,NX)=DOM_NetProd_slow_flxM_col(idom,K,NY,NX)-RBGCSink_DOM_micpM_vr(idom,K,0,NY,NX)
 
         ENDDO
@@ -159,7 +164,9 @@ implicit none
 
         DO K=1,jcplx
           DO idom=idom_beg,idom_end        
+            DOCBefore=DOM_MicP2_vr(idom,K,L,NY,NX)
             call SubstrateDribbling(RBGCSink_DOM_micpM_vr(idom,K,L,NY,NX),DOM_MicP_drib_vr(idom,K,L,NY,NX),DOM_MicP2_vr(idom,K,L,NY,NX))
+            IF(idom.EQ.idom_doc)call AccumDOMChemSinkDOC(L,NY,NX,DOCBefore-DOM_MicP2_vr(idom,K,L,NY,NX))
             DOM_NetProd_slow_flxM_col(idom,K,NY,NX)=DOM_NetProd_slow_flxM_col(idom,K,NY,NX)-RBGCSink_DOM_micpM_vr(idom,K,L,NY,NX)
     
           ENDDO
@@ -711,6 +718,8 @@ implicit none
     ppscal_dom(idom)=dpcsal_dom(idom)*pscal1_dom(idom)
     pscal_max=AMAX1(pscal1_dom(idom),pscal_max)
   enddo
+  ! Hourly DOC face fluxes carry plant chemical held in DOM.
+  call AccumDOMChemTranspFlx(ppscal_dom(idom_doc))
 
   if(pscal_max<1.0001_r8)then  
     call SlowUpdateStateVarsM(I,J,M,NHW,NHE,NVN,NVS,ppscal,ppscal_dom)  

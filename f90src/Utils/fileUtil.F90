@@ -22,7 +22,7 @@ module fileUtil
   integer, public, parameter :: ecosim_string_length_long=256
   integer, public, parameter :: var_flux_type =1
   integer, public, parameter :: var_state_type=2
-  integer, public, parameter :: ecosim_namelist_buffer_size = 4096
+  integer, public, parameter :: ecosim_namelist_buffer_size = 65536 !largest namelist file that can be read, [bytes]
   logical, public, save :: continue_run = .false.
   integer, public, parameter :: datestrlen=14
   integer(DAT_KIND_IN) :: s_loglev = 0
@@ -133,6 +133,7 @@ module fileUtil
   character(len=*), parameter                            :: subname = 'namelist_to_buffer'
   character(len=ecosim_string_length_long)                 :: ioerror_msg
   integer :: nml_unit, nml_error,jj
+  integer :: file_size  !size of the namelist file, [bytes]
 
   nml_unit = 16
 
@@ -140,6 +141,15 @@ module fileUtil
   open(unit=nml_unit, file=trim(namelist_filename), action='read', access='stream', &
        form='unformatted', iostat=nml_error)
   if (nml_error == 0) then
+     ! A file longer than the buffer would be cut off, and the namelist read would fail on
+     ! the truncated text, so stop here with the actual sizes.
+     inquire(unit=nml_unit, size=file_size)
+     if (file_size > ecosim_namelist_buffer_size) then
+        write(iulog,*)subname//': namelist file ',trim(namelist_filename),' has ',file_size, &
+             ' bytes; the buffer holds ',ecosim_namelist_buffer_size, &
+             ' bytes (ecosim_namelist_buffer_size in fileUtil.F90)'
+        call endrun('namelist file too large in '//trim(mod_filename),__LINE__)
+     end if
      read(unit=nml_unit, iostat=nml_error, iomsg=ioerror_msg) namelist_buffer
 
      ! we should always reach the EOF to capture the entire file...

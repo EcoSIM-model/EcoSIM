@@ -32,6 +32,7 @@ set(ECOSIM_DATATYPE_SOURCES
   SedimentDataType.F90
   BalanceCheckDataType.F90
   MLDataDiagType.F90
+  PlantChemDataType.F90
 )
 
 #include_directories(${CMAKE_BINARY_DIR}/f90src/Utils/)

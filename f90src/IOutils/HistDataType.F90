@@ -679,6 +679,23 @@ module HistDataType
   real(r8),pointer   :: h2D_Root2ndAxesNumL_pvr(:,:)
   real(r8),pointer   :: h2D_Root2ndMeanLen_pvr(:,:) !mean secondary plant-root axis length by PFT/layer [m]
   REAL(R8),pointer   :: h2D_RootKond2H2O_pvr(:,:)
+  real(r8),pointer   :: h2D_SoilChemDisol_col(:,:)   !dissolved plant chemical in soil, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_SoilChemPrecip_col(:,:)  !precipitated plant chemical in soil, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_RootChem_col(:,:)        !root nonstructural plant chemical, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_ShootChem_col(:,:)       !live shoot plant chemical (nonstructural and organs), (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_RootChemUptk_col(:,:)    !root uptake of plant chemical, (column,chem), [g m-2 h-1]
+  real(r8),pointer   :: h2D_SoilChemErosCum_col(:,:) !cumulative net plant chemical gained by erosion (<0 loss), (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_LitrChem_col(:,:)        !plant chemical in surface litter solid organic matter, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_SOMChem_col(:,:)         !plant chemical in soil solid organic matter, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_DOMChem_col(:,:)         !plant chemical in dissolved and sorbed organic matter, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_ChemRemovCum_col(:,:)    !cumulative plant chemical removed off site by harvest, grazing, fire, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_DOMChemLossCum_col(:,:)  !cumulative dissolved organic plant chemical carried out of the domain by water, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_LitrChemInorg_col(:,:)   !dissolved plus precipitated plant chemical in the surface litter layer, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_DisolChemLossCum_col(:,:) !cumulative dissolved inorganic plant chemical carried out of the domain by water, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_GrainChem_col(:,:)       !plant chemical in grain, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_StandDeadChem_col(:,:)   !plant chemical in standing dead, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_NodulChem_col(:,:)       !plant chemical in root and canopy nodule structure, (column,chem), [g m-2]
+  real(r8),pointer   :: h2D_ChemLatGainCum_col(:,:)  !cumulative net dissolved plant chemical gained from neighbouring columns by water (<0 loss), (column,chem), [g m-2]
   contains
     procedure, public :: Init  => init_hist_data
     procedure, public :: hist_update
@@ -748,6 +765,16 @@ module HistDataType
       class(histdata_type) :: this
       integer, intent(in) :: I,J,NY,NX,ncol
     end subroutine update_hist_plants
+
+    module subroutine register_hist_plant_chem(this,bounds)
+      class(histdata_type) :: this
+      type(bounds_type), intent(in) :: bounds
+    end subroutine register_hist_plant_chem
+
+    module subroutine update_hist_plant_chem(this,NY,NX,ncol)
+      class(histdata_type) :: this
+      integer, intent(in) :: NY,NX,ncol
+    end subroutine update_hist_plant_chem
   end interface
 
 contains
@@ -765,6 +792,8 @@ contains
     call register_hist_plants(this,bounds)
     call register_hist_soil_bgc(this,bounds)
     call register_hist_soil_phys_root(this,bounds)
+    ! Registered last so that existing field indices are unchanged.
+    call register_hist_plant_chem(this,bounds)
   end subroutine init_hist_data
 
 end module HistDataType

@@ -29,6 +29,7 @@ module StarteMod
   use InitSoluteMod
   use SoluteParMod
   use ChemTracerParsMod
+  use SoilPlantChemMod,   only: InitSoilPlantChem
   implicit none
 
   private
@@ -216,6 +217,7 @@ module StarteMod
       ENDDO
 
       call InitialState(NY,NX)
+      IF(is_cold_run().AND.is_first_year)call InitSoilPlantChem(NY,NX)
 
     ENDDO
   ENDDO

@@ -29,6 +29,7 @@ module SoilDisturbMod
   use SoilBGCDataType
   use AqueChemDatatype
   use GridDataType
+  use PlantChemDataType, only : SolidOMChem_vr, DOMChem_vr, ChemRemovCum_col
   implicit none
 
   private
@@ -312,6 +313,10 @@ module SoilDisturbMod
           ENDIF
         ENDDO D2900
         !
+        !     REMOVE PLANT CHEMICAL HELD IN THE REMOVED ORGANIC MATTER
+        !
+        call RemoveOMChem(L,NY,NX,DCORPC)
+        !
         !     ADD UNBURNED N,P TO ORG N, ORG P
         !
         D2905: DO K=1,jcplx
@@ -430,6 +435,35 @@ module SoilDisturbMod
   end associate
   call PrintInfo('end '//subname)
   end subroutine SOMRemovalByDisturbance
+!------------------------------------------------------------------------------------------
+
+  subroutine RemoveOMChem(L,NY,NX,DCORPC)
+  ! Description:
+  ! Remove the fraction DCORPC of the plant chemical held in solid and
+  ! dissolved organic matter of layer L, matching the organic matter removed
+  ! by fire or residue removal, and add it to the cumulative off-site removal.
+  ! In the surface litter layer only litter complexes are affected.
+  implicit none
+  integer, intent(in)  :: L        !soil layer, 0 = surface litter, [-]
+  integer, intent(in)  :: NY,NX    !grid row and column indices, [-]
+  real(r8), intent(in) :: DCORPC   !fraction of organic matter removed, [-]
+
+  character(len=*), parameter :: subname='RemoveOMChem'
+  real(r8) :: ChemRemoved(size(DOMChem_vr,1))   !plant chemical removed, (chem), [g d-2]
+  integer :: K
+
+  call PrintInfo('beg '//subname)
+  ChemRemoved             = DCORPC*DOMChem_vr(:,L,NY,NX)
+  DOMChem_vr(:,L,NY,NX)   = DOMChem_vr(:,L,NY,NX)-ChemRemoved
+  DO K=1,micpar%jcplx
+    IF(L.NE.0 .OR. micpar%is_litter(K))THEN
+      ChemRemoved                   = ChemRemoved+DCORPC*sum(SolidOMChem_vr(:,:,K,L,NY,NX),dim=2)
+      SolidOMChem_vr(:,:,K,L,NY,NX) = (1._r8-DCORPC)*SolidOMChem_vr(:,:,K,L,NY,NX)
+    ENDIF
+  ENDDO
+  ChemRemovCum_col(:,NY,NX) = ChemRemovCum_col(:,NY,NX)+ChemRemoved
+  call PrintInfo('end '//subname)
+  end subroutine RemoveOMChem
 
 !------------------------------------------------------------------------------------------
   pure function RemovedOrganicHeatCapacity(RemovedC,RemainingC,OrganicCapacity)result(RemovedCapacity)
