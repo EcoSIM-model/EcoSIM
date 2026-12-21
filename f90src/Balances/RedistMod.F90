@@ -22,7 +22,7 @@ module RedistMod
   use FlagDataType
   use GridDataType
   use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_TER_col, SoilChemErosCum_col, &
-    SolidOMChem_vr, SolidOMChem_TER_col, ChemLatGain_col, ChemLatGainCum_col
+    SolidOMChem_vr, SolidOMChem_TER_col, ChemLatGain_col, ChemLatGainCum_col, DOMChem_vr, DOMChem_TER_col
   use ErosionBalMod
   use RedistDataMod
   use SoilLayerDynMod
@@ -657,6 +657,9 @@ module RedistMod
     ! Plant chemical in eroded solid organic matter
     SolidOMChem_vr(:,:,:,NU_col(NY,NX),NY,NX)=SolidOMChem_vr(:,:,:,NU_col(NY,NX),NY,NX)+SolidOMChem_TER_col(:,:,:,NY,NX)
     SoilChemErosCum_col(:,NY,NX)=SoilChemErosCum_col(:,NY,NX)+sum(sum(SolidOMChem_TER_col(:,:,:,NY,NX),dim=3),dim=2)
+    ! Plant chemical in eroded sorbed DOC
+    DOMChem_vr(:,NU_col(NY,NX),NY,NX)=DOMChem_vr(:,NU_col(NY,NX),NY,NX)+DOMChem_TER_col(:,NY,NX)
+    SoilChemErosCum_col(:,NY,NX)=SoilChemErosCum_col(:,NY,NX)+DOMChem_TER_col(:,NY,NX)
 !
 !   ORGANIC CONSTITUENTS
 !

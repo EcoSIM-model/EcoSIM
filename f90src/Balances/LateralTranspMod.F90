@@ -10,7 +10,8 @@ module LateralTranspMod
   use ClimForcDataType, only: PBOT_col
   use DebugToolMod
   use GridDataType
-  use PlantChemDataType, only: SoilChemPrecip_Eros_2D, SoilChemPrecip_TER_col, SolidOMChem_Eros_2D, SolidOMChem_TER_col
+  use PlantChemDataType, only: SoilChemPrecip_Eros_2D, SoilChemPrecip_TER_col, SolidOMChem_Eros_2D, SolidOMChem_TER_col, &
+    DOMChem_Eros_2D, DOMChem_TER_col
   use RedistDataMod
   use TracerIDMod
   use SoilBGCDataType
@@ -191,6 +192,7 @@ implicit none
         ENDDO
         SoilChemPrecip_TER_col(:,N2,N1)=SoilChemPrecip_TER_col(:,N2,N1)+SoilChemPrecip_Eros_2D(:,N,NN,N2,N1)
         SolidOMChem_TER_col(:,:,:,N2,N1)=SolidOMChem_TER_col(:,:,:,N2,N1)+SolidOMChem_Eros_2D(:,:,:,N,NN,N2,N1)
+        DOMChem_TER_col(:,N2,N1)=DOMChem_TER_col(:,N2,N1)+DOMChem_Eros_2D(:,N,NN,N2,N1)
 
         DO  K=1,jcplx
           DO NO=1,NumMicbHFunGrupsPerCmplx
@@ -259,6 +261,7 @@ implicit none
           ENDDO
           SoilChemPrecip_TER_col(:,N2,N1)=SoilChemPrecip_TER_col(:,N2,N1)-SoilChemPrecip_Eros_2D(:,N,NN,N5,N4)
           SolidOMChem_TER_col(:,:,:,N2,N1)=SolidOMChem_TER_col(:,:,:,N2,N1)-SolidOMChem_Eros_2D(:,:,:,N,NN,N5,N4)
+          DOMChem_TER_col(:,N2,N1)=DOMChem_TER_col(:,N2,N1)-DOMChem_Eros_2D(:,N,NN,N5,N4)
 
           DO  K=1,jcplx
             DO  NO=1,NumMicbHFunGrupsPerCmplx
@@ -329,6 +332,7 @@ implicit none
           ENDDO
           SoilChemPrecip_TER_col(:,N2,N1)=SoilChemPrecip_TER_col(:,N2,N1)-SoilChemPrecip_Eros_2D(:,N,NN,N5B,N4B)
           SolidOMChem_TER_col(:,:,:,N2,N1)=SolidOMChem_TER_col(:,:,:,N2,N1)-SolidOMChem_Eros_2D(:,:,:,N,NN,N5B,N4B)
+          DOMChem_TER_col(:,N2,N1)=DOMChem_TER_col(:,N2,N1)-DOMChem_Eros_2D(:,N,NN,N5B,N4B)
 
           D8380: DO K=1,jcplx
             DO  NO=1,NumMicbHFunGrupsPerCmplx

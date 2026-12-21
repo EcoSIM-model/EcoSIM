@@ -39,6 +39,8 @@ module PlantChemDataType
   real(r8), target, allocatable :: SolidOMChem_vr(:,:,:,:,:,:)      !chemical bound in solid organic matter, (chem,component,complex,layer 0:JZ,row,column), [g d-2]
   real(r8), target, allocatable :: DOMChem_vr(:,:,:,:)              !chemical in dissolved and sorbed organic matter, (chem,layer 0:JZ,row,column), [g d-2]
   real(r8), target, allocatable :: SolidOMChem_Eros_2D(:,:,:,:,:,:,:) !chemical in eroded solid organic matter, (chem,component,complex,direction,face,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: DOMChem_Eros_2D(:,:,:,:,:)      !chemical in sorbed DOC carried by eroded sediment, (chem,direction,face,row,column), [g d-2 h-1]
+  real(r8), target, allocatable :: DOMChem_TER_col(:,:,:)          !net chemical in sorbed DOC gained by erosion in the surface layer (<0 loss), (chem,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: SolidOMChem_TER_col(:,:,:,:,:)   !net chemical in solid organic matter gained by erosion in the surface layer (<0 loss), (chem,component,complex,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: LitrfallChem_vr(:,:,:,:,:,:)     !plant chemical in litterfall summed over plants, (chem,component,complex,layer 0:JZ,row,column), [g d-2 h-1]
   real(r8), target, allocatable :: ChemRemov_col(:,:,:)             !chemical removed off site during the current plant step, (chem,row,column), [g d-2 h-1]
@@ -75,6 +77,8 @@ contains
   allocate(DOMChem_vr(NumPlantChems,0:JZ,JY,JX));        DOMChem_vr=0._r8
   allocate(SolidOMChem_Eros_2D(NumPlantChems,jsken,jcplx,2,2,JV,JH)); SolidOMChem_Eros_2D=0._r8
   allocate(SolidOMChem_TER_col(NumPlantChems,jsken,jcplx,JY,JX)); SolidOMChem_TER_col=0._r8
+  allocate(DOMChem_Eros_2D(NumPlantChems,2,2,JV,JH));    DOMChem_Eros_2D=0._r8
+  allocate(DOMChem_TER_col(NumPlantChems,JY,JX));        DOMChem_TER_col=0._r8
   allocate(LitrfallChem_vr(NumPlantChems,jsken,jcplx,0:JZ,JY,JX)); LitrfallChem_vr=0._r8
   allocate(ChemRemov_col(NumPlantChems,JY,JX));          ChemRemov_col=0._r8
   allocate(ChemRemovCum_col(NumPlantChems,JY,JX));       ChemRemovCum_col=0._r8
@@ -107,6 +111,8 @@ contains
   if(allocated(DOMChem_vr))deallocate(DOMChem_vr)
   if(allocated(SolidOMChem_Eros_2D))deallocate(SolidOMChem_Eros_2D)
   if(allocated(SolidOMChem_TER_col))deallocate(SolidOMChem_TER_col)
+  if(allocated(DOMChem_Eros_2D))deallocate(DOMChem_Eros_2D)
+  if(allocated(DOMChem_TER_col))deallocate(DOMChem_TER_col)
   if(allocated(LitrfallChem_vr))deallocate(LitrfallChem_vr)
   if(allocated(ChemRemov_col))deallocate(ChemRemov_col)
   if(allocated(ChemRemovCum_col))deallocate(ChemRemovCum_col)

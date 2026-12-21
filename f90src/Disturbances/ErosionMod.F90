@@ -24,7 +24,8 @@ module ErosionMod
   use SoilPropertyDataType
   USE SedimentDataType
   use GridDataType
-  use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_Eros_2D, SolidOMChem_vr, SolidOMChem_Eros_2D
+  use PlantChemDataType, only: SoilChemPrecip_vr, SoilChemPrecip_Eros_2D, SolidOMChem_vr, SolidOMChem_Eros_2D, &
+    DOMChem_vr, DOMChem_Eros_2D
   implicit none
 
   private
@@ -583,6 +584,7 @@ module ErosionMod
               ENDDO
               SoilChemPrecip_Eros_2D(:,N,iBehind,N5,N4)=FSEDER*SoilChemPrecip_vr(:,NU_col(N2,N1),N2,N1)
               SolidOMChem_Eros_2D(:,:,:,N,iBehind,N5,N4)=FSEDER*SolidOMChem_vr(:,:,:,NU_col(N2,N1),N2,N1)
+              DOMChem_Eros_2D(:,N,iBehind,N5,N4)=FSEDER*SorbedDOMChem(N2,N1)
 !
 !     ORGANIC MATTER
 !
@@ -666,6 +668,7 @@ module ErosionMod
                 ENDDO
                 SoilChemPrecip_Eros_2D(:,N,iFront,N5B,N4B)=FSEDER*SoilChemPrecip_vr(:,NU_col(N2,N1),N2,N1)
                 SolidOMChem_Eros_2D(:,:,:,N,iFront,N5B,N4B)=FSEDER*SolidOMChem_vr(:,:,:,NU_col(N2,N1),N2,N1)
+                DOMChem_Eros_2D(:,N,iFront,N5B,N4B)=FSEDER*SorbedDOMChem(N2,N1)
 !
 !     ORGANIC MATTER
 !
@@ -737,6 +740,7 @@ module ErosionMod
                 trcp_Eros_mol_2D(idsp_beg:idsp_end,N,iFront,N5B,N4B)=0._r8
                 SoilChemPrecip_Eros_2D(:,N,iFront,N5B,N4B)=0._r8
                 SolidOMChem_Eros_2D(:,:,:,N,iFront,N5B,N4B)=0._r8
+                DOMChem_Eros_2D(:,N,iFront,N5B,N4B)=0._r8
 !
 !     ORGANIC MATTER
 !
@@ -897,6 +901,7 @@ module ErosionMod
               trcp_Eros_mol_2D(idsp_beg:idsp_end,N,NN,M5,M4)=0._r8
               SoilChemPrecip_Eros_2D(:,N,NN,M5,M4)=0._r8
               SolidOMChem_Eros_2D(:,:,:,N,NN,M5,M4)=0._r8
+              DOMChem_Eros_2D(:,N,NN,M5,M4)=0._r8
 !
 !     ORGANIC MATTER
 !
@@ -979,6 +984,7 @@ module ErosionMod
               ENDDO
               SoilChemPrecip_Eros_2D(:,N,NN,M5,M4)=FSEDER*SoilChemPrecip_vr(:,NU_col(N2,N1),N2,N1)
               SolidOMChem_Eros_2D(:,:,:,N,NN,M5,M4)=FSEDER*SolidOMChem_vr(:,:,:,NU_col(N2,N1),N2,N1)
+              DOMChem_Eros_2D(:,N,NN,M5,M4)=FSEDER*SorbedDOMChem(N2,N1)
 !
 !     ORGANIC MATTER
 !
@@ -1033,6 +1039,36 @@ module ErosionMod
   call PrintInfo('end '//subname)
   end subroutine XBoundErosionFlux
 
+!------------------------------------------------------------------------------------------
+  function SorbedDOMChem(NY,NX) result(Chem)
+  ! Description:
+  ! Plant chemical held by the sorbed DOC of the surface layer of column
+  ! (NY,NX): the layer's dissolved organic plant chemical (one pool for
+  ! micropore, macropore and sorbed DOC of all complexes) times the sorbed
+  ! share of that DOC. Eroded sediment carries this chemical in the same
+  ! fraction as it carries sorbed organic matter.
+  implicit none
+  integer, intent(in) :: NY,NX                  !row and column of the source grid, [-]
+  real(r8) :: Chem(size(DOMChem_vr,1))          !chemical in sorbed DOC of the surface layer, (chem), [g d-2]
+
+  character(len=*), parameter :: subname='SorbedDOMChem'
+  real(r8) :: DOCSorb                           !sorbed DOC of the surface layer, [g d-2]
+  real(r8) :: DOCAll                            !micropore, macropore and sorbed DOC of the surface layer, [g d-2]
+  integer  :: K,L
+
+  call PrintInfo('beg '//subname)
+  L=NU_col(NY,NX)
+  DOCSorb=0._r8
+  DOCAll=0._r8
+  DO K=1,jcplx
+    DOCSorb=DOCSorb+AZMAX1(SorbedOM_vr(idom_doc,K,L,NY,NX))
+    DOCAll=DOCAll+AZMAX1(DOM_MicP_vr(idom_doc,K,L,NY,NX))+AZMAX1(DOM_MacP_vr(idom_doc,K,L,NY,NX))
+  ENDDO
+  DOCAll=DOCAll+DOCSorb
+  Chem=0._r8
+  IF(DOCAll.GT.0._r8)Chem=DOCSorb/DOCAll*AZMAX1(DOMChem_vr(:,L,NY,NX))
+  call PrintInfo('end '//subname)
+  end function SorbedDOMChem
 !------------------------------------------------------------------------------------------
   subroutine DestructErosion()
   use abortutils, only : destroy
