@@ -175,6 +175,19 @@ target_include_directories(PlantChemUptakeTest.x PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/Modelpars/
   ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
   ${CMAKE_BINARY_DIR}/f90src/Mesh/)
+add_ecosim_executable(PlantChemRootFireTest.x PlantChemRootFireTest.F90)
+add_test(NAME plant_chem_root_fire COMMAND PlantChemRootFireTest.x)
+set_tests_properties(plant_chem_root_fire PROPERTIES PASS_REGULAR_EXPRESSION "PlantChemRootFireTest passed")
+target_include_directories(PlantChemRootFireTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/
+  ${CMAKE_BINARY_DIR}/f90src/APIData/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_mods/
+  ${CMAKE_BINARY_DIR}/f90src/Plant_bgc/
+  ${CMAKE_BINARY_DIR}/f90src/DebugTools/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/
+  ${CMAKE_BINARY_DIR}/f90src/Modelpars/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/)
 add_ecosim_executable(PlantPhaseWorkTest.x PlantPhaseWorkTest.F90)
 add_test(NAME plant_hydraulic_bgc_handoff COMMAND PlantPhaseWorkTest.x)
 target_include_directories(PlantPhaseWorkTest.x PRIVATE

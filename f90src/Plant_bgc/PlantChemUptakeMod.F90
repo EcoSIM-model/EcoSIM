@@ -330,7 +330,9 @@ contains
   ! nonstructural pool for the N-like group. Chemical left in a tissue whose
   ! C is gone moves to the nonstructural pool, or to litter if none remains.
   ! Shoot litter chemical falls where the shoot litter falls; root litter
-  ! chemical falls in the layer of the root that lost it.
+  ! chemical falls in the layer of the root that lost it. Off-site removal
+  ! of burned roots is charged to the roots of each layer, not the shoot,
+  ! and the root chemical exported with it leaves the site.
   implicit none
   integer, intent(in) :: NP   !number of plant species in the column, [-]
 
@@ -384,6 +386,9 @@ contains
   real(r8) :: Xdep                   !immobile chemical deposited in leaves with transpiration, [g d-2 h-1]
   real(r8) :: Retained               !N-like chemical kept from litter-bound export, [g d-2 h-1]
   real(r8) :: XlitL                  !root chemical to litter in one layer, [g d-2 h-1]
+  real(r8) :: XoutL                  !root chemical exported with the litter and fire C of one layer, [g d-2 h-1]
+  real(r8) :: FireC                  !root C burned in one layer, [g d-2 h-1]
+  real(r8) :: FireFrac               !burned share of one layer's root C export, [-]
   real(r8) :: ShareC                 !C decrease of one root tissue or its export share, [g d-2 h-1]
   real(r8) :: Down(size(plt_rbgc%RootChemStrut_rpvr,3))   !shoot-to-root phloem carrier flux, (layer), [g d-2 h-1]
   real(r8) :: StorIn(size(plt_rbgc%RootChemStrut_rpvr,2),size(plt_rbgc%RootChemStrut_rpvr,3)) !seasonal storage to root carrier flux, (root type,layer), [g d-2 h-1]
@@ -396,6 +401,8 @@ contains
     Myco_pft                  => plt_morph%Myco_pft                   , & !input  :number of root/mycorrhizal types, (PFT), [-]
     LitrfallElms_pvr          => plt_bgcr%LitrfallElms_pvr            , & !input  :plant litterfall element, (element,component,complex,layer 0:JZ,PFT), [g d-2 h-1]
     PlantElmDistLoss_pft      => plt_distb%PlantElmDistLoss_pft       , & !input  :plant element removed off site by disturbance, (element,PFT), [g d-2 h-1]
+    RootLost2Fire_pft         => plt_distb%RootLost2Fire_pft          , & !input  :root element burned, part of the disturbance removal, (element,PFT), [g d-2 h-1]
+    RootLost2Fire_pvr         => plt_distb%RootLost2Fire_pvr          , & !input  :root element burned in each layer, (element,layer,PFT), [g d-2 h-1]
     RootShootExch_pvr         => plt_bgcr%RootShootExch_pvr           , & !input  :shoot-to-root nonstructural exchange, (element,layer,PFT), [g d-2 h-1]
     ShootChemXylem_pft        => plt_rbgc%ShootChemXylem_pft          , & !input  :root-to-shoot xylem transport this hour, (chem,PFT), [g d-2 h-1]
     RootSeaStorExch_rpvr      => plt_bgcr%RootSeaStorExch_rpvr        , & !input  :seasonal storage to root nonstructural element transfer this hour (>0 into roots), (element,root type,layer,PFT), [g d-2 h-1]
@@ -473,7 +480,8 @@ contains
       LayerLitrC(L)=sum(max(0._r8,LitrfallElms_pvr(ielmc,:,:,L,NZ)))
     ENDDO
     SoilLitrC = sum(LayerLitrC(1:NLit))
-    RemovC    = max(0._r8,PlantElmDistLoss_pft(ielmc,NZ))
+    ! burned roots are removed from the roots of each layer below
+    RemovC    = max(0._r8,PlantElmDistLoss_pft(ielmc,NZ)-RootLost2Fire_pft(ielmc,NZ))
 
     ! Shoot organ C decreases.
     DO io=1,NumShootChemOrgs
@@ -735,10 +743,15 @@ contains
         ENDDO
       ENDIF
 
-      ! Root tissues losing C, layer by layer; the layer's root litter carries the export.
+      ! Root tissues losing C, layer by layer; the layer's root litter and burned root C
+      ! carry the export, the burned share leaving the site.
       DO L=NU,NK
         ExportC=0._r8
         IF(L.LE.NLit)ExportC=LayerLitrC(L)
+        FireC   =max(0._r8,RootLost2Fire_pvr(ielmc,L,NZ))
+        ExportC =ExportC+FireC
+        FireFrac=0._r8
+        IF(ExportC.GT.0._r8)FireFrac=FireC/ExportC
         DecrC  =0._r8
         NsDecrC=0._r8
         DO N=1,Myco_pft(NZ)
@@ -754,13 +767,14 @@ contains
         AllFrac=0._r8
         IF(ResidC.GT.0._r8)AllFrac=ResidC/(sum(aRS(ielmc,:,L))+sum(aRN(ielmc,:,L))+aRD(ielmc,L)+ResidC)
         XlitL=0._r8
+        XoutL=0._r8
         ! nodule structural decrease; the immobile group keeps the share not exported in
         ! the nodules, the N-like group returns it to the main root nonstructural pool
         ShareC=max(0._r8,ChemRootNodulCarrBeg_pvr(ielmc,L,NZ)-aRD(ielmc,L))
         IF(ShareC.GT.0._r8)THEN
           Xlost=RootChemNodul_pvr(ic,L,NZ)*min(1._r8,ShareC/ChemRootNodulCarrBeg_pvr(ielmc,L,NZ))
           Xexp =ExpFrac*Xlost
-          XlitL=XlitL+Xexp
+          XoutL=XoutL+Xexp
           RootChemNodul_pvr(ic,L,NZ)=RootChemNodul_pvr(ic,L,NZ)-Xlost
           IF(PlantChemGroup(ic)==ichem_immobile)THEN
             RootChemNodul_pvr(ic,L,NZ)=RootChemNodul_pvr(ic,L,NZ)+Xlost-Xexp
@@ -769,7 +783,7 @@ contains
           ENDIF
         ENDIF
         IF(AllFrac.GT.0._r8)THEN
-          XlitL=XlitL+AllFrac*RootChemNodul_pvr(ic,L,NZ)
+          XoutL=XoutL+AllFrac*RootChemNodul_pvr(ic,L,NZ)
           RootChemNodul_pvr(ic,L,NZ)=(1._r8-AllFrac)*RootChemNodul_pvr(ic,L,NZ)
         ENDIF
         ! chemical left in nodules whose C is gone
@@ -787,7 +801,7 @@ contains
           IF(ShareC.GT.0._r8)THEN
             Xlost=RootChemStrut_rpvr(ic,N,L,NZ)*min(1._r8,ShareC/ChemRootStrutCarrBeg_rpvr(ielmc,N,L,NZ))
             Xexp =ExpFrac*Xlost
-            XlitL=XlitL+Xexp
+            XoutL=XoutL+Xexp
             RootChemStrut_rpvr(ic,N,L,NZ)=RootChemStrut_rpvr(ic,N,L,NZ)-Xlost
             IF(PlantChemGroup(ic)==ichem_immobile)THEN
               RootChemStrut_rpvr(ic,N,L,NZ)=RootChemStrut_rpvr(ic,N,L,NZ)+Xlost-Xexp
@@ -800,12 +814,12 @@ contains
           IF(NsExpC.GT.0._r8 .AND. ShareC.GT.0._r8)THEN
             ShareC=NsExpC*ShareC/NsDecrC
             Xexp=RootChemNonst_rpvr(ic,N,L,NZ)*ShareC/(aRN(ielmc,N,L)+ShareC)
-            XlitL=XlitL+Xexp
+            XoutL=XoutL+Xexp
             RootChemNonst_rpvr(ic,N,L,NZ)=RootChemNonst_rpvr(ic,N,L,NZ)-Xexp
           ENDIF
           ! remainder from all root tissue of the layer
           IF(AllFrac.GT.0._r8)THEN
-            XlitL=XlitL+AllFrac*(RootChemStrut_rpvr(ic,N,L,NZ)+RootChemNonst_rpvr(ic,N,L,NZ))
+            XoutL=XoutL+AllFrac*(RootChemStrut_rpvr(ic,N,L,NZ)+RootChemNonst_rpvr(ic,N,L,NZ))
             RootChemStrut_rpvr(ic,N,L,NZ)=(1._r8-AllFrac)*RootChemStrut_rpvr(ic,N,L,NZ)
             RootChemNonst_rpvr(ic,N,L,NZ)=(1._r8-AllFrac)*RootChemNonst_rpvr(ic,N,L,NZ)
           ENDIF
@@ -823,6 +837,8 @@ contains
             RootChemNonst_rpvr(ic,N,L,NZ)=0._r8
           ENDIF
         ENDDO
+        ChemRemov(ic)=ChemRemov(ic)+FireFrac*XoutL
+        XlitL=XlitL+(1._r8-FireFrac)*XoutL
         IF(L.LE.NLit)THEN
           call AddChemLitter(ic,L,NZ,LayerLitrC(L),XlitL)
         ELSE

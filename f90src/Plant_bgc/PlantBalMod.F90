@@ -440,6 +440,7 @@ implicit none
     SSXfer2ShootElms_pft   => plt_bgcr%SSXfer2ShootElms_pft   ,& !inoput :flux export from seasonal storage to shoot, [g h-1 d-2]            
     PlantElmDistLoss_pft   => plt_distb%PlantElmDistLoss_pft  ,& !ouput  :plant element loss due to disturbance, [g d-2 h-1]
     RootLost2Fire_pft      => plt_distb%RootLost2Fire_pft     ,& !inoput :plant root biomass lost by fire, [g d-2 h-1]    
+    RootLost2Fire_pvr      => plt_distb%RootLost2Fire_pvr     ,& !output :plant root biomass lost by fire in each layer, (element,layer,PFT), [g d-2 h-1]
     LitrfallElms_pvr       => plt_bgcr%LitrfallElms_pvr       ,& !output :plant LitrFall element, [g d-2 h-1]
     LitrFallElms_brch      => plt_bgcr%LitrFallElms_brch      ,& !inoput :litterfall from the branch, [g d-2 h-1]        
     GPP_brch               => plt_rbgc%GPP_brch               ,& !output :GPP over branch, [gC d-2 h-1]    
@@ -529,6 +530,7 @@ implicit none
     CanopyResp_brch(:,NZ)                                       = 0._r8
     PlantElmDistLoss_pft(1:NumPlantChemElms,NZ)                 = 0._r8
     RootLost2Fire_pft(1:NumPlantChemElms,NZ)                    = 0._R8
+    RootLost2Fire_pvr(1:NumPlantChemElms,:,NZ)                  = 0._r8
     Soil2RootMycoExudE_pft(1:NumPlantChemElms,NZ)               = 0._r8
     NodulInfectElms_pft(1:NumPlantChemElms,NZ)                  = 0._r8
     CO2FixCL_pft(NZ)                                            = 0._r8

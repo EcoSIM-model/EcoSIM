@@ -217,7 +217,7 @@ Rate = FMYC for N-like and mobile; plant_chem_myco_exch for immobile
 
 <h3>7a · Shoot</h3>
 <ul>
-<li>The C leaving the shoot is litterfall, off-site removal (<code>PlantElmDistLoss_pft</code>) or standing-dead gain. It is attributed first to organs whose C fell, then to the nonstructural pool, and any remainder to all remaining shoot C.</li>
+<li>The C leaving the shoot is litterfall, off-site removal (<code>PlantElmDistLoss_pft</code> less the burned root C <code>RootLost2Fire_pft</code>) or standing-dead gain. It is attributed first to organs whose C fell, then to the nonstructural pool, and any remainder to all remaining shoot C.</li>
 <li><b>Removal is attributed by harvest type</b>, through the weight <code>Wt(io)</code> of each organ class:
 <ul>
 <li>a grain harvest takes grain only;</li>
@@ -242,10 +242,10 @@ Litterfall and standing-dead gain come from the rest of the decrease.</li>
 
 <h3>7b · Roots</h3>
 <ul>
-<li>Each layer's root litter C sets that layer's export. It is attributed first to nodule and root structural decreases, then to nonstructural decreases, then to all remaining root tissue in the layer.</li>
+<li>Each layer's root litter C plus its burned root C (<code>RootLost2Fire_pvr</code>) sets that layer's export. It is attributed first to nodule and root structural decreases, then to nonstructural decreases, then to all remaining root tissue in the layer.</li>
 <li>The part of lost structural X that is not exported stays in the tissue for immobile X. For N-like and mobile X it returns to the nonstructural pool of the same root type and layer; nodule X returns to the main root nonstructural pool.</li>
 <li>X left in tissue whose C is gone moves to the nonstructural pool, or to litter if that is empty too.</li>
-<li>Root litter X falls in the layer of the root that lost it.</li>
+<li>Root litter X falls in the layer of the root that lost it. The burned share of the exported X leaves the site and adds to off-site removal. Before this rule, burned root C was charged to the shoot, so a fire drained shoot X while the burned roots kept theirs.</li>
 </ul>
 
 <h3>7c · Into the litter pools</h3>
