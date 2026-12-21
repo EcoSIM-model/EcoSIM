@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plant Chemical Uptake, Assimilation and Transport in EcoSIM</title>
+<style>
+:root{--ink:#20302b;--muted:#607068;--head:#164c3a;--link:#12644f;--bg:#fafbf8;--panel:#eaf1eb;--warn:#fbeee6;--warn-ink:#7a3410;--line:#cfdcd2}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#dfe7e2;--muted:#9aaaa2;--head:#8fd3b5;--link:#7cc9a8;--bg:#141a17;--panel:#1e2a24;--warn:#2e2119;--warn-ink:#f0b48c;--line:#2f3d36}}
+:root[data-theme="dark"]{--ink:#dfe7e2;--muted:#9aaaa2;--head:#8fd3b5;--link:#7cc9a8;--bg:#141a17;--panel:#1e2a24;--warn:#2e2119;--warn-ink:#f0b48c;--line:#2f3d36}
+body{max-width:960px;margin:48px auto;padding:0 16px;font:17px/1.65 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+h1,h2,h3{line-height:1.25;color:var(--head)}h2{margin-top:2.2em}h3{margin-top:1.5em}
+a{color:var(--link)}code{overflow-wrap:anywhere;font-size:.9em}
+.eq,.note{padding:14px 18px;background:var(--panel);border-radius:8px;overflow-wrap:anywhere;margin:1em 0}
+.eq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;line-height:1.8}
+.warn{background:var(--warn);color:var(--warn-ink)}
+.meta{color:var(--muted);font-size:.9em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.93em;margin:1em 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--head)}
+ol.flow li{margin:.35em 0}
+nav ol{columns:2;font-size:.95em}
+.tag{display:inline-block;padding:0 6px;border-radius:4px;background:var(--panel);font-size:.85em;color:var(--muted)}
+@media print{body{margin:0;max-width:none;background:white}nav ol{columns:1}}
+</style>
+</head>
+<body>
+<h1>Plant chemical uptake, assimilation and transport in EcoSIM</h1>
+<p class="meta">Design and implementation note · 20 December 2026 · Source: EcoSIM branch <code>feat/plant-chemical-uptake</code> at <code>c86563db</code> (28 commits ahead of <code>main</code>, starting at <code>d50008ba</code>). Links are relative to this folder. Companion note: <a href="plant_chem_outflow_rule.html">the outflow rule</a>.</p>
+
+<div class="note"><strong>Summary.</strong> EcoSIM can now carry up to 10 chemicals X other than C, N and P from the soil into plants, through plant tissues, and back to the soil, conserving each chemical's mass exactly. Uptake is passive: X enters roots with the water roots take up, at the soil-solution concentration scaled by a transpiration stream concentration factor (TSCF). Inside the plant, X has no carrier of its own. It follows the hourly net change of a host element: N for the N-like group, C for the other two. Each chemical belongs to one of three behaviour groups:
+<ul>
+<li><b>Immobile (I, group 1)</b>: goes up in the xylem, is fixed in xylem-fed tissue (leaf, sheath, stalk, nodules) and returns to the soil with litter. It has no phloem transport.</li>
+<li><b>N-like (S, group 2)</b>: follows organic N everywhere N goes, including phloem, storage, reserve, nodules and grain. At senescence it is remobilized with its own coefficient.</li>
+<li><b>Mobile (M, group 3)</b>: stays nonstructural and moves with phloem C and the transpiration stream. It enters grain only through a set factor.</li>
+</ul>
+In the soil, litter X is bound in solid organic matter and follows decomposition. Hydrolysis releases mobile X straight to solution, while immobile and N-like X go to dissolved organic X, which is mineralized as microbes take up DOC. Inorganic X sits in a dissolved and a precipitated pool split by solubility. Dissolved organic X moves with DOC and dissolved inorganic X with micropore water. Microbes never take up X. Two balance checks, after the plant step and over each column's whole hour, stop the run on any loss of mass.</div>
+
+<nav><strong>Contents</strong>
+<ol>
+<li><a href="#groups">The three groups at a glance</a></li>
+<li><a href="#config">Configuration</a></li>
+<li><a href="#pools">State: where X is held</a></li>
+<li><a href="#hour">The hourly sequence</a></li>
+<li><a href="#uptake">Root uptake and xylem transport</a></li>
+<li><a href="#tissue">Assimilation and movement in the plant</a></li>
+<li><a href="#loss">Senescence, litter and removal</a></li>
+<li><a href="#soilom">Soil organic X</a></li>
+<li><a href="#inorg">Soil inorganic X</a></li>
+<li><a href="#transport">Transport and soil disturbance</a></li>
+<li><a href="#balance">Conservation checks and output</a></li>
+<li><a href="#tests">Testing</a></li>
+<li><a href="#decisions">Decisions and open choices</a></li>
+<li><a href="#limits">Known limits</a></li>
+<li><a href="#code">Source map</a></li>
+</ol></nav>
+
+<h2 id="groups">1 · The three groups at a glance</h2>
+<div class="scroll"><table>
+<thead><tr><th>Process</th><th>Immobile (I)</th><th>N-like (S)</th><th>Mobile (M)</th></tr></thead>
+<tbody>
+<tr><td>Carrier element in the plant</td><td>C</td><td>N</td><td>C</td></tr>
+<tr><td>Root uptake</td><td colspan="3">passive: water uptake × solution concentration × TSCF</td></tr>
+<tr><td>Xylem, root sap → shoot nonstructural</td><td colspan="3">yes, with the root water flow</td></tr>
+<tr><td>Root structural growth</td><td>yes</td><td>yes</td><td>no</td></tr>
+<tr><td>Root and canopy nodule structure</td><td>yes</td><td>yes</td><td>no</td></tr>
+<tr><td>Shoot organs gaining carrier</td><td>leaf, sheath, stalk</td><td>all classes: leaf, sheath, stalk, stalk reserve, husk+ear, grain</td><td>grain only, scaled by <code>plant_chem_grain_frac</code></td></tr>
+<tr><td>Leaf deposit of xylem X not taken by growth</td><td>yes, while live leaf C remains</td><td>no</td><td>no</td></tr>
+<tr><td>Phloem: shoot ↔ root nonstructural</td><td>no</td><td>yes</td><td>yes</td></tr>
+<tr><td>Seasonal storage ↔ root nonstructural</td><td>no</td><td>yes</td><td>yes</td></tr>
+<tr><td>Root → stalk reserve (annuals after seed set)</td><td>no</td><td>yes, into the reserve organ</td><td>yes, into the shoot nonstructural pool</td></tr>
+<tr><td>Root ↔ mycorrhiza nonstructural exchange</td><td>own rate <code>plant_chem_myco_exch</code></td><td>model rate FMYC</td><td>model rate FMYC</td></tr>
+<tr><td>Root withdrawn to the layer above</td><td colspan="3">X moves with the tissue</td></tr>
+<tr><td>Tissue losing C</td><td>exported share to litter; the rest stays in the organ</td><td>exported share to litter, minus <code>plant_chem_remob</code>, which returns to the nonstructural pool</td><td>exported share to litter; the rest returns to the nonstructural pool</td></tr>
+<tr><td>Harvest of shoot nonstructural X</td><td>goes to litter and standing dead (except grazing, herbivory, fire)</td><td>leaves with the removed nonstructural C</td><td>leaves with the removed nonstructural C</td></tr>
+<tr><td>Hydrolysis of litter or soil organic matter</td><td>to dissolved organic X</td><td>to dissolved organic X</td><td>straight to inorganic solution</td></tr>
+<tr><td>Mineralization of dissolved organic X</td><td>with heterotrophic DOC uptake</td><td>with heterotrophic DOC uptake</td><td>(none held)</td></tr>
+</tbody></table></div>
+
+<h2 id="config">2 · Configuration</h2>
+<p>An optional <code>&amp;plant_chem</code> namelist group sets everything (<a href="../f90src/Modelconfig/PlantChemConfigMod.F90">PlantChemConfigMod.F90</a>). If the group is absent, <code>NumPlantChems = 0</code> and no chemical state is allocated or written, so the model behaves exactly as before.</p>
+<div class="scroll"><table>
+<thead><tr><th>Entry</th><th>Meaning</th><th>Units, range</th><th>Default</th></tr></thead>
+<tbody>
+<tr><td><code>plant_chem_num</code></td><td>number of chemicals</td><td>0–10</td><td>0</td></tr>
+<tr><td><code>plant_chem_name</code></td><td>name used in history fields</td><td>≤16 characters</td><td><code>X_i</code></td></tr>
+<tr><td><code>plant_chem_group</code></td><td>behaviour group</td><td>1 immobile, 2 N-like, 3 mobile</td><td>3</td></tr>
+<tr><td><code>plant_chem_tscf</code></td><td>transpiration stream concentration factor</td><td>0–1</td><td>1</td></tr>
+<tr><td><code>plant_chem_remob</code></td><td>fraction kept by the plant when its tissue falls as litter</td><td>0–1; group 2 only</td><td>0</td></tr>
+<tr><td><code>plant_chem_myco_exch</code></td><td>fraction of the root–mycorrhiza concentration difference removed per hour</td><td>h⁻¹, 0–1; group 1 only</td><td>0</td></tr>
+<tr><td><code>plant_chem_grain_frac</code></td><td>grain X:C ratio relative to the shoot nonstructural X:C ratio</td><td>0–1; group 3 only</td><td>0</td></tr>
+<tr><td><code>plant_chem_solubility</code></td><td>saturation concentration in soil water</td><td>g m⁻³ water, &gt;0</td><td>1000</td></tr>
+<tr><td><code>plant_chem_soil_init</code></td><td>initial dissolved plus precipitated content</td><td>g m⁻³ soil, ≥0</td><td>0</td></tr>
+</tbody></table></div>
+<p>A parameter set for a group it doesn't apply to is an error, not silently ignored. The test chemicals used throughout development are:</p>
+<div class="eq">&amp;plant_chem<br>
+plant_chem_num=3<br>
+plant_chem_name='X_1','X_2','X_3'<br>
+plant_chem_group=1,2,3<br>
+plant_chem_tscf=0.3,0.7,1.0<br>
+plant_chem_solubility=1.0,50.0,1000.0<br>
+plant_chem_soil_init=10.0,10.0,10.0<br>
+plant_chem_remob=0.0,0.5,0.0<br>
+plant_chem_myco_exch=0.05,0.0,0.0<br>
+plant_chem_grain_frac=0.0,0.0,1.0<br>
+/</div>
+<p>The namelist reader's buffer was enlarged to 64 KiB so that namelists with this group fit; a longer file stops the run with a message (<a href="../f90src/Utils/fileUtil.F90">fileUtil.F90</a>).</p>
+
+<h2 id="pools">3 · State: where X is held</h2>
+<p>All masses are per grid-cell area, in g d⁻² (history fields divide by the column area to give g m⁻²). Declared in <a href="../f90src/Ecosim_datatype/PlantChemDataType.F90">PlantChemDataType.F90</a>; all are kept in the restart file.</p>
+<div class="scroll"><table>
+<thead><tr><th>Pool</th><th>Variable</th><th>Dimensions</th></tr></thead>
+<tbody>
+<tr><td>Dissolved inorganic X (micropore water; layer 0 = surface litter water)</td><td><code>SoilChemDisol_vr</code></td><td>chem, layer 0:JZ</td></tr>
+<tr><td>Precipitated inorganic X</td><td><code>SoilChemPrecip_vr</code></td><td>chem, layer 0:JZ</td></tr>
+<tr><td>X bound in solid organic matter, parallel to the solid C/N/P</td><td><code>SolidOMChem_vr</code></td><td>chem, component, complex, layer 0:JZ</td></tr>
+<tr><td>X in dissolved and sorbed organic matter (one pool per layer)</td><td><code>DOMChem_vr</code></td><td>chem, layer 0:JZ</td></tr>
+<tr><td>Root nonstructural X (root and each mycorrhizal type; the main root pool includes the root nodule nonstructural pool)</td><td><code>RootChemNonst_rpvr</code></td><td>chem, root type, layer, plant</td></tr>
+<tr><td>Root structural X (primary, medium and secondary axes summed)</td><td><code>RootChemStrut_rpvr</code></td><td>chem, root type, layer, plant</td></tr>
+<tr><td>Root nodule structural X</td><td><code>RootChemNodul_pvr</code></td><td>chem, layer, plant</td></tr>
+<tr><td>Shoot nonstructural X (branch and canopy-nodule nonstructural pools and seasonal storage share one pool)</td><td><code>ShootChem_pft</code></td><td>chem, plant</td></tr>
+<tr><td>Shoot organ X: 1 leaf, 2 petiole+sheath, 3 stalk, 4 stalk reserve, 5 husk+ear, 6 grain, 7 standing dead, 8 canopy nodule structure</td><td><code>ShootChemOrg_pft</code></td><td>chem, organ class, plant</td></tr>
+<tr><td>Running totals: off-site removal, dissolved organic and inorganic loss across the domain boundary, net erosion gain, net lateral gain from neighbour columns</td><td><code>ChemRemovCum_col</code>, <code>DOMChemLossCum_col</code>, <code>DisolChemLossCum_col</code>, <code>SoilChemErosCum_col</code>, <code>ChemLatGainCum_col</code></td><td>chem, column</td></tr>
+</tbody></table></div>
+<p>Organ pools are per plant and organ class, summed over branches. Their carrier is the matching branch-summed element mass, so X needs no branch dimension.</p>
+
+<h2 id="hour">4 · The hourly sequence</h2>
+<ol class="flow">
+<li><b>Start of hour</b> (<a href="../drivers/ecosim/EcoSIMAPI.F90">EcoSIMAPI.F90</a>): <code>BeginColumnChemBalance</code> records each column's X inventory and running losses.</li>
+<li><b>Water step</b>: the plant hydraulics compute root water uptake. Inside it, <code>PlantChemUptake</code> (<a href="../f90src/Plant_bgc/UptakesMod.F90">UptakesMod.F90</a>) computes X uptake and xylem flow from the accepted water uptake.</li>
+<li><b>Plant step</b> (<a href="../f90src/APIs/PlantMod.F90">PlantMod.F90</a>:56–80, per column):
+<ol>
+<li><code>PlantChemInventory</code> records X before the step, and <code>EquilibrateSoilPlantChem</code> splits each layer's inorganic X between dissolved and precipitated.</li>
+<li><code>SnapPlantChemCarriers</code> stores the carrier mass of every tissue before growth and resets the transfer records growth will fill.</li>
+<li><code>GrowPlants</code> and disturbance run the model's own C/N/P dynamics. They record only the transfers X must follow: shoot–root phloem exchange, seasonal storage ↔ roots, roots → stalk reserve, and roots withdrawn to the layer above.</li>
+<li><code>PlantChemTissueDynamics</code> moves X among tissues and out of the plant (sections 6–7).</li>
+<li><code>ApplySoilPlantChemUptake</code> removes uptake from the soil, <code>ApplyPlantChemLitterfall</code> adds litter X to solid organic matter, and <code>CheckPlantChemBalance</code> stops the run if X changed by anything but off-site removal.</li>
+</ol></li>
+<li><b>Microbial step</b>: hydrolysis, humification and mineralization of organic X (section 8).</li>
+<li><b>Solute transport</b> (<a href="../f90src/Transport/Nonsalt/TranspNoSaltMod.F90">TranspNoSaltMod.F90</a>): <code>BeginPlantChemTransp</code> before the iterations, <code>ApplyPlantChemTransp</code> after them (section 10).</li>
+<li><b>Erosion and redistribution</b> (<a href="../f90src/Balances/RedistMod.F90">RedistMod.F90</a>): sediment carries X, and the erosion and lateral-gain running totals accumulate.</li>
+<li><b>End of hour</b>: <code>CheckColumnChemBalance</code> checks each column's whole hour (section 11).</li>
+</ol>
+
+<h2 id="uptake">5 · Root uptake and xylem transport</h2>
+<p>For each chemical, layer L, plant and root or mycorrhizal type N (<a href="../f90src/Plant_bgc/PlantChemUptakeMod.F90">PlantChemUptakeMod.F90</a>:49–130):</p>
+<div class="eq">
+c = SoilChemDisol(L) / VLWatMicP(L) &nbsp;&nbsp;[g m⁻³ water]<br>
+W = max(0, −RPlantRootH2OUptk(N,L))  &nbsp;&nbsp;[m³ d⁻² h⁻¹, accepted root water uptake]<br>
+Uptake(N,L) = W · c · TSCF<br>
+if Σ Uptake over plants and types &gt; SoilChemDisol(L): all scaled by SoilChemDisol(L) / Σ Uptake<br>
+RootChemNonst(N,L) += Uptake(N,L)<br>
+Xylem(N,L) = RootChemNonst(N,L) · W / (RootVH2O(N,L) + W)  → shoot nonstructural pool
+</div>
+<ul>
+<li>Uptake uses only water the root actually took up that hour. Roots releasing water take up no X, and no X is exuded.</li>
+<li>When demand exceeds the dissolved mass in a layer, plants share that mass in proportion to their demand. No layer can be overdrawn.</li>
+<li>The xylem form Q/(V+Q) carries root sap upward with the water flow. It can never move more X than the root pool holds.</li>
+<li>Only plants eligible for root exchange that hour take part (<code>LiveExchange_pft</code>).</li>
+</ul>
+
+<h2 id="tissue">6 · Assimilation and movement in the plant</h2>
+<p><code>PlantChemTissueDynamics</code> (<a href="../f90src/Plant_bgc/PlantChemUptakeMod.F90">PlantChemUptakeMod.F90</a>:277–836) compares each tissue's carrier mass after growth (A) with its mass before growth (B). X moves only along transfers the C/N/P model makes, and always at the donor's X:carrier ratio. This "follow the host element" design adds no rates of its own, apart from the mycorrhizal exchange rate for immobile X.</p>
+
+<h3>6a · Order of operations, per plant and chemical</h3>
+<ol class="flow">
+<li><b>Root withdrawal.</b> Working from the deepest layer up, root structural, nonstructural and nodule tissue moved to the layer above carries the same fraction of its X. The before-growth baselines shift with it, so the move counts as neither a loss in one layer nor growth in the other.</li>
+<li><b>Root nonstructural partition.</b> Each root pool (type N, layer L) shares its X among four sinks:
+<ul>
+<li>structural growth (not for mobile X)</li>
+<li>nodule structural growth (main root only; not for mobile X)</li>
+<li>phloem to the shoot and root → seasonal storage (not for immobile X)</li>
+<li>root → stalk reserve (main root only; not for immobile X). N-like X goes to the reserve organ, mobile X to the shoot nonstructural pool.</li>
+</ul></li>
+<li><b>Shoot nonstructural partition.</b> The shoot pool shares its X among organ growth (by group, table in section 1), phloem to each root layer, and seasonal storage → roots. The last two apply to N-like and mobile X only. For N-like X, the part of the stalk reserve gain supplied by the roots is not drawn from the shoot again.</li>
+<li><b>Transpiration deposit (immobile only).</b> Of the immobile X the xylem delivered this hour, the part growing organs did not take is moved to the leaves while live leaf C remains. Older shoot nonstructural X stays as growth supply.</li>
+<li><b>Root–mycorrhiza exchange</b> (section 6c).</li>
+<li><b>Shoot loss</b>, then <b>root loss layer by layer</b> (section 7).</li>
+</ol>
+
+<h3>6b · The partition rule</h3>
+<p>For one source pool with X<sub>src</sub>, carrier B before and A after, and sinks S<sub>k</sub> (carrier moved to sink k):</p>
+<div class="eq">
+Den = max(A + Σ S<sub>k</sub>, B)<br>
+X to sink k = X<sub>src</sub> · S<sub>k</sub> / Den<br>
+X kept = X<sub>src</sub> · (Den − Σ S<sub>k</sub>) / Den
+</div>
+<p>In ordinary growth hours A + ΣS &gt; B, and this is the well-mixed share. When the pool also lost carrier by a route X does not follow (respiration, death, harvest), the sinks draw at the start-of-hour ratio, so a pool emptied by a loss does not send its X down a tiny remaining transfer. The full derivation, examples and known bias are in <a href="plant_chem_outflow_rule.html">the outflow rule</a>. The rule was kept after review.</p>
+
+<h3>6c · Root–mycorrhiza exchange</h3>
+<p>In each rooted layer, X moves between the root and each mycorrhizal nonstructural pool down the difference in X per unit carrier, as the model does for N and P (<code>RootMycoChemExch</code>, lines 838 on):</p>
+<div class="eq">
+x̄ = (X<sub>root</sub> + X<sub>myco</sub>) / (Carr<sub>root</sub> + Carr<sub>myco</sub>)<br>
+Flux = Rate · (X<sub>root</sub> − x̄ · Carr<sub>root</sub>)<br>
+Rate = FMYC for N-like and mobile; plant_chem_myco_exch for immobile
+</div>
+<p>The flux never passes the equal-concentration point, so neither pool can go negative.</p>
+
+<h3>6d · Nodules</h3>
+<ul>
+<li><b>Root nodule structure</b> (per layer) grows from the main root nonstructural pool of that layer, which includes the nodule nonstructural pool.</li>
+<li><b>Canopy nodule structure</b> is shoot organ class 8 and grows from the shoot nonstructural pool.</li>
+<li>Immobile and N-like X enter both kinds; mobile X never does.</li>
+<li>Nodule carriers count only for plants with root N₂ fixation (<code>is_root_N2fix</code>).</li>
+</ul>
+
+<h3>6e · Grain</h3>
+<ul>
+<li><b>N-like X</b> enters grain with grain N gain, like any other organ.</li>
+<li><b>Mobile X</b> enters grain with grain C gain × <code>plant_chem_grain_frac</code>. Grain therefore tends toward that fraction of the shoot nonstructural X:C ratio. The default 0 keeps mobile X out of grain.</li>
+<li><b>Immobile X</b> never enters grain, ear, husk or reserve. These are phloem-fed organs, and immobile X has no phloem path.</li>
+</ul>
+
+<h2 id="loss">7 · Senescence, litter and removal</h2>
+<p>A tissue whose carrier C fell this hour loses the same fraction of its X. The loss step then works out where that X goes.</p>
+
+<h3>7a · Shoot</h3>
+<ul>
+<li>The C leaving the shoot is litterfall, off-site removal (<code>PlantElmDistLoss_pft</code>) or standing-dead gain. It is attributed first to organs whose C fell, then to the nonstructural pool, and any remainder to all remaining shoot C.</li>
+<li><b>Removal is attributed by harvest type</b>, through the weight <code>Wt(io)</code> of each organ class:
+<ul>
+<li>a grain harvest takes grain only;</li>
+<li>whole-shoot harvest and pruning take the harvested fraction of each organ class;</li>
+<li>grazing, herbivory and fire take every class alike.</li>
+</ul>
+Litterfall and standing-dead gain come from the rest of the decrease.</li>
+<li><b>The part of the lost X not exported</b> depends on the group:
+<ul>
+<li>immobile X stays in the organ, except in the stalk reserve, which returns it to the nonstructural pool;</li>
+<li>N-like and mobile X return to the nonstructural pool;</li>
+<li>N-like X also keeps <code>plant_chem_remob</code> of its litter and standing-dead share, while live shoot remains.</li>
+</ul></li>
+<li><b>When the shoot dies</b> (all its C gone), the remaining X is exported:
+<ul>
+<li>organ X leaves the site only in proportion to its organ class's harvest weight, and the rest goes to litter and standing dead;</li>
+<li>nonstructural X follows the split of the remaining C export.</li>
+</ul></li>
+<li><b>Immobile X in the shoot nonstructural pool never leaves the site</b>, except under grazing, herbivory and fire. Its off-site share of a nonstructural export goes to litter and standing dead. The pool shares one C carrier with seasonal storage, and immobile X in it is assumed to be canopy-bound xylem delivery, not storage. Before this rule, a soybean harvest removed about 2% of shoot X_1 together with seasonal storage C sent off site when the plant died (fixed in <code>878fe47d</code>).</li>
+<li>Shoot litter X falls where the shoot litter C falls: the surface litter layer, or the soil litter layers when there is no surface litter.</li>
+</ul>
+
+<h3>7b · Roots</h3>
+<ul>
+<li>Each layer's root litter C sets that layer's export. It is attributed first to nodule and root structural decreases, then to nonstructural decreases, then to all remaining root tissue in the layer.</li>
+<li>The part of lost structural X that is not exported stays in the tissue for immobile X. For N-like and mobile X it returns to the nonstructural pool of the same root type and layer; nodule X returns to the main root nonstructural pool.</li>
+<li>X left in tissue whose C is gone moves to the nonstructural pool, or to litter if that is empty too.</li>
+<li>Root litter X falls in the layer of the root that lost it.</li>
+</ul>
+
+<h3>7c · Into the litter pools</h3>
+<p>Litter X is split among litter components and complexes in proportion to the plant's litterfall C in each (<code>AddChemLitter</code>). It then joins <code>SolidOMChem_vr</code>. Off-site removal adds to <code>ChemRemovCum_col</code>.</p>
+
+<h2 id="soilom">8 · Soil organic X</h2>
+<p>Litter X is bound in solid organic matter. It follows the solid C through every process that moves solid C: transfers between complexes, litter mixing, tillage, relayering, sediment sinking, erosion, and fire or residue removal. Fire and residue removal add to <code>ChemRemovCum_col</code>.</p>
+<h3>8a · Hydrolysis and humification</h3>
+<p><code>RouteHydrolyzedChem</code> (<a href="../f90src/Microbial_bgc/Box_Micmodel/MicBGCFGMod.F90">MicBGCFGMod.F90</a>:1527–1601), per component M and complex K, using the pools before any transfer of the step:</p>
+<div class="eq">
+HydFrac = RHydlysSolidOM(C,M,K) / SolidOM(C,M,K)<br>
+HumFrac = RHumifySolidOM(C,M,K) / RHydlysSolidOM(C,M,K)<br>
+X hydrolyzed = HydFrac · SolidOMChem(M,K)<br>
+X humified = HumFrac · X hydrolyzed → POM protein component (of the soil below, for the surface litter layer)<br>
+rest → inorganic solution (mobile) &nbsp;|&nbsp; DOMChem (immobile, N-like)
+</div>
+<p>"Hydrolysis" means the conversion of solid organic matter to dissolved organic matter.</p>
+<h3>8b · Mineralization</h3>
+<p>Dissolved organic X is treated as spread evenly over the layer's DOC: micropore, macropore and sorbed, all complexes. When heterotrophs take up DOC, the same fraction of dissolved organic X is released to inorganic solution in the same layer (<code>MineralizeDOMChem</code>, lines 1603–1644):</p>
+<div class="eq">MinFrac = DOC taken up / (DOC taken up + DOC left) &nbsp;&nbsp;X released = MinFrac · DOMChem</div>
+<p>Microbes do not take up X, and X never enters microbial biomass. Uptake deficits paid during transport release their X the same way, after the transport move.</p>
+
+<h2 id="inorg">9 · Soil inorganic X</h2>
+<p>Each soil layer and the surface litter water (layer 0) hold a dissolved pool in micropore water and a precipitated pool. Before the plant step, each layer is split by solubility, which conserves the layer total (<a href="../f90src/Geochem/Layers_chem/SoilPlantChemMod.F90">SoilPlantChemMod.F90</a>:100–133):</p>
+<div class="eq">Dissolved = min(Dissolved + Precipitated, solubility · micropore water) &nbsp;&nbsp;Precipitated = the rest</div>
+<p>Cold start puts <code>plant_chem_soil_init</code> × soil volume in each layer NU..NL and splits it the same way. A restart file that lacks a chemical's soil pools takes the same initial profile. There are no other geochemical reactions yet. Coupling to geochemistry is the planned next phase.</p>
+
+<h2 id="transport">10 · Transport and soil disturbance</h2>
+<h3>10a · With water</h3>
+<p><a href="../f90src/Transport/Nonsalt/TranspPlantChemMod.F90">TranspPlantChemMod.F90</a> moves two pools after each hour's transport iterations, each in proportion to a carrier:</p>
+<div class="scroll"><table>
+<thead><tr><th>Pool</th><th>Carrier</th><th>Faces</th></tr></thead>
+<tbody>
+<tr><td>Dissolved organic X</td><td>DOC (dissolved and sorbed), summed accepted fluxes of every iteration</td><td>soil faces (micropore and macropore, vertical and lateral), litter-to-soil infiltration, surface runoff from the litter layer, domain boundaries</td></tr>
+<tr><td>Dissolved inorganic X</td><td>micropore water (and litter water in layer 0)</td><td>the same faces with micropore water fluxes. Litter-to-soil infiltration carries litter-water X into the top soil layer, including infiltration into macropores. Macropore flow and micropore–macropore exchange carry none.</td></tr>
+</tbody></table></div>
+<ul>
+<li>Each face carries X from its donor at the donor's start-of-move X:carrier ratio. A donor never loses more X than it held: if its gross outflow exceeds its starting carrier, all its X leaves, split among its outflow faces.</li>
+<li>Transport is advection only; there is no diffusion. Rain, snowmelt and water entering across the boundary carry no X. Precipitated X does not move with water.</li>
+<li>X crossing the domain boundary adds to <code>DOMChemLossCum_col</code> or <code>DisolChemLossCum_col</code>.</li>
+<li>X moving between columns is counted in <code>ChemLatGain_col</code>, and its running total in <code>ChemLatGainCum_col</code>. Across all columns the gains sum to zero.</li>
+</ul>
+<h3>10b · Disturbance and layer changes</h3>
+<ul>
+<li><b>Tillage</b> (<a href="../f90src/Balances/TillageMixMod.F90">TillageMixMod.F90</a>): mixes inorganic and organic X through the tilled depth, like the other solutes, precipitates and organic matter.</li>
+<li><b>Layer changes</b> (<a href="../f90src/Balances/SoilLayerDynMod.F90">SoilLayerDynMod.F90</a>): when layers move, dissolved X follows soil water and precipitated and organic X follow the soil solid. For pond layers, both pools move with the layer.</li>
+<li><b>Erosion</b> (<a href="../f90src/Disturbances/ErosionMod.F90">ErosionMod.F90</a>): sediment from the surface layer carries precipitated and solid-organic X. The column's net gain or loss goes into <code>SoilChemErosCum_col</code>. No test case has moved sediment, so this path is untested in practice.</li>
+</ul>
+
+<h2 id="balance">11 · Conservation checks and output</h2>
+<h3>11a · Two checks that stop the run</h3>
+<div class="eq">
+Plant step: &nbsp;|Inv<sub>end</sub> + Removal − Inv<sub>beg</sub>| ≤ 10⁻¹⁰ · |Inv<sub>beg</sub>|<br>
+Each column, each hour: Inv<sub>end</sub> − Inv<sub>beg</sub> − LatGain + Δ(Removal + DOMLoss + DisolLoss − ErosionGain) = 0 &nbsp;(relative tolerance 10⁻¹⁰)
+</div>
+<p>The inventory sums every pool in section 3 over all layers 0:JZ and all plant slots. A failure writes the terms to the log and calls <code>endrun</code>.</p>
+<h3>11b · History fields</h3>
+<p>Each field is per chemical, named <code>&lt;Field&gt;_&lt;chem&gt;_col</code>, in g m⁻² of column area (<a href="../f90src/IOutils/HistData/HistPlantChem.F90">HistPlantChem.F90</a>):</p>
+<ul>
+<li><b>Pools:</b> <code>SoilChemDisol</code>, <code>SoilChemPrecip</code>, <code>LitrChemInorg</code>, <code>DOMChem</code>, <code>SOMChem</code>, <code>LitrChem</code>, <code>RootChem</code> (includes nodules), <code>ShootChem</code> (includes canopy nodules), <code>StandDeadChem</code>. Together they hold every gram of X in a column.</li>
+<li><b>Running totals:</b> <code>ChemRemovCum</code>, <code>DOMChemLossCum</code>, <code>DisolChemLossCum</code>, <code>SoilChemErosCum</code>, <code>ChemLatGainCum</code>.</li>
+<li><b>Other diagnostics:</b> <code>RootChemUptk</code> (rate), <code>GrainChem</code>, <code>NodulChem</code>.</li>
+</ul>
+<p>For any column, pools + losses − erosion gain − lateral gain stays at its first-hour value.</p>
+<h3>11c · Restart</h3>
+<p>Every state variable and running total in section 3 is written to and read from the checkpoint (<a href="../f90src/IOutils/RestartMod.F90">RestartMod.F90</a>), so stopped-and-resumed runs reproduce uninterrupted ones bit for bit. A restart file written without chemicals starts the soil pools from <code>plant_chem_soil_init</code> and the plant pools at zero.</p>
+
+<h2 id="tests">12 · Testing</h2>
+<ul>
+<li><b>Budget test</b> (<a href="../tests/check_plant_chem_budget.py">tests/check_plant_chem_budget.py</a>): runs a case with X_1, X_2 and X_3 and again without chemicals. It passes when:
+<ul>
+<li>both runs finish without an endrun;</li>
+<li>every column closes its budget every hour within 10⁻¹⁰, using a double-precision hourly tape;</li>
+<li>all other history is bitwise identical with and without chemicals, so X has no feedback on the rest of the model;</li>
+<li>every chemical is taken up, and pools stay finite and non-negative;</li>
+<li>X_1 never reaches grain and X_3 never enters nodules;</li>
+<li>after a harvest, X_2 and X_3 reach grain and the harvests remove the grain X.</li>
+</ul></li>
+<li><b>Results at <code>c86563db</code></b> (largest relative drift over the run):
+<ul>
+<li>dryland maize–soybean, 365 and 730 days: ≤ 6×10⁻¹⁴</li>
+<li>biocrust, lichen and moss with canopy and root nodules, 365 days: ≤ 4×10⁻¹⁵</li>
+<li>Pond, two columns with lateral exchange, 365 days: ≤ 3×10⁻¹⁴</li>
+</ul>
+X_1 removal at grain harvest is exactly 0.</li>
+<li><b>Restart with chemicals:</b> continuations from saved dryland (maize, soybean), biocrust and Pond checkpoints match uninterrupted runs with 0 differences.</li>
+<li><b>Example suite (chemicals off):</b>
+<ul>
+<li>smoke test, all 19 case directories: history bitwise identical to the build before each change;</li>
+<li>restart test: 22 of 22 cases;</li>
+<li><code>ctest</code>: 37 of 37.</li>
+</ul></li>
+</ul>
+<p>These tests show the bookkeeping is right, not that uptake and partitioning are realistic. No comparison with measured uptake ratios or tissue concentrations has been made.</p>
+
+<h2 id="decisions">13 · Decisions and open choices</h2>
+<h3>Decided by the modeller</h3>
+<ul>
+<li>Uptake is passive, set by water uptake and TSCF; root exudation of X is off.</li>
+<li>The three groups and their plant pathways are as described above. N-like X follows organic N but is remobilized with its own coefficient.</li>
+<li>Litter X is bound in solid organic matter and follows it into humus. At hydrolysis, mobile X goes straight to solution, while immobile and N-like X go to dissolved organic X and are mineralized with DOC uptake.</li>
+<li>Microbes do not take up inorganic X.</li>
+<li>Inorganic X is a dissolved and a precipitated pool split by solubility, to be coupled to geochemistry later. Both organic and inorganic dissolved X move with water.</li>
+<li>Plant loss is proportional to the carrier lost, organ pools are kept per plant and organ class, and X follows the hourly net changes.</li>
+<li>Immobile X exchanges between roots and mycorrhizae at its own rate.</li>
+<li>Immobile X is deposited in leaves with transpiration.</li>
+<li>X follows seasonal storage, the stalk reserve–root exchange and root withdrawal.</li>
+<li>Mobile X reaches grain through <code>plant_chem_grain_frac</code>, default 0.</li>
+<li>X has separate nodule pools.</li>
+<li>The outflow rule max(A + S, B) is kept.</li>
+<li>Immobile X in the shoot nonstructural pool goes to litter at harvest (section 7a).</li>
+</ul>
+<h3>Implementation choices awaiting confirmation</h3>
+<ul>
+<li>N-like X also enters nodules, following organic N. This changes N-like results only in N-fixing plants, by under 0.2% at soybean harvest.</li>
+<li>The grain factor sets a concentration ratio relative to the shoot nonstructural pool, not a share of it.</li>
+<li>Immobile X never reaches grain, ear or reserve, although some metals do reach seed in real plants.</li>
+<li>The transpiration deposit goes to leaves only, not to sheath or stalk.</li>
+<li><code>plant_chem_myco_exch</code> defaults to 0.</li>
+<li>Canopy nodules are harvested in the same proportion as leaves.</li>
+<li>Dissolved organic X is one pool per layer, shared across organic matter complexes.</li>
+<li>Litter-water X infiltrating into macropores is delivered to the top soil layer's micropore pool.</li>
+</ul>
+
+<h2 id="limits">14 · Known limits</h2>
+<div class="note warn">
+<ul>
+<li><b>Advection only.</b> Inorganic X moves only with micropore water and dissolved organic X only with DOC; neither diffuses. Macropore flow carries no inorganic X.</li>
+<li><b>No geochemistry.</b> The dissolved–precipitated split is a fixed solubility. There is no sorption, speciation or pH dependence.</li>
+<li><b>One shoot nonstructural X pool.</b> It mixes canopy nonstructural X with seasonal storage, so the harvest rule for immobile X is an assumption either way.</li>
+<li><b>The outflow rule is biased in hours that lose carrier.</b> Sinks get the lower plausible share; see the companion note.</li>
+<li><b>Seed carries no X</b> between seasons.</li>
+<li><b>Layer NK.</b> On grids with no layers below the root zone, the plant loops reach layer NK = NL + 1, below the soil. This is safe only because roots are capped at layer NJ. A grid with NJ ≥ JZ now stops at startup (<code>c86563db</code>).</li>
+<li><b>Not yet exercised with chemicals:</b>
+<ul>
+<li>whole-shoot harvest and pruning</li>
+<li>grazing, herbivory and fire</li>
+<li>perennials or trees over many years of storage cycles</li>
+<li>erosion moving X</li>
+<li>plants taking up X in more than one connected column</li>
+</ul></li>
+<li><b>Not yet coupled:</b> the chemicals are not exposed through the ATS/API drivers, and the budget test is not registered in <code>ctest</code>.</li>
+</ul></div>
+
+<h2 id="code">15 · Source map</h2>
+<div class="scroll"><table>
+<thead><tr><th>File</th><th>Role</th></tr></thead>
+<tbody>
+<tr><td><a href="../f90src/Modelconfig/PlantChemConfigMod.F90">Modelconfig/PlantChemConfigMod.F90</a></td><td>namelist, groups, organ class indices</td></tr>
+<tr><td><a href="../f90src/Ecosim_datatype/PlantChemDataType.F90">Ecosim_datatype/PlantChemDataType.F90</a></td><td>grid state and running totals</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/PlantChemUptakeMod.F90">Plant_bgc/PlantChemUptakeMod.F90</a></td><td>uptake, xylem, carrier snapshots, tissue dynamics, mycorrhizal exchange, litter split</td></tr>
+<tr><td><a href="../f90src/Plant_bgc/RootMod.F90">Plant_bgc/RootMod.F90</a> and other growth modules</td><td>record the transfers X follows (seasonal storage, stalk reserve, root withdrawal)</td></tr>
+<tr><td><a href="../f90src/APIs/PlantMod.F90">APIs/PlantMod.F90</a> and the plant transfer modules in <a href="../f90src/APIs/">APIs/</a></td><td>plant step sequence; copying between grid and plant workspace</td></tr>
+<tr><td><a href="../f90src/Geochem/Layers_chem/SoilPlantChemMod.F90">Geochem/Layers_chem/SoilPlantChemMod.F90</a></td><td>inorganic pools, uptake removal, litter input, inventory, both balance checks</td></tr>
+<tr><td><a href="../f90src/Microbial_bgc/Box_Micmodel/MicBGCFGMod.F90">Microbial_bgc/Box_Micmodel/MicBGCFGMod.F90</a>, <a href="../f90src/APIs/MicBGCAPI.F90">APIs/MicBGCAPI.F90</a></td><td>hydrolysis, humification, mineralization of organic X</td></tr>
+<tr><td><a href="../f90src/Transport/Nonsalt/TranspPlantChemMod.F90">Transport/Nonsalt/TranspPlantChemMod.F90</a></td><td>dissolved organic and inorganic X with water; boundary and lateral tallies</td></tr>
+<tr><td><a href="../f90src/Balances/TillageMixMod.F90">Balances/TillageMixMod.F90</a>, <a href="../f90src/Balances/SoilLayerDynMod.F90">SoilLayerDynMod.F90</a>, <a href="../f90src/Balances/RedistMod.F90">RedistMod.F90</a>, <a href="../f90src/Disturbances/ErosionMod.F90">Disturbances/ErosionMod.F90</a>, <a href="../f90src/Disturbances/SoilDisturbMod.F90">SoilDisturbMod.F90</a></td><td>tillage, layer changes, erosion, fire and residue removal</td></tr>
+<tr><td><a href="../f90src/IOutils/HistData/HistPlantChem.F90">IOutils/HistData/HistPlantChem.F90</a>, <a href="../f90src/IOutils/RestartMod.F90">IOutils/RestartMod.F90</a></td><td>history fields, checkpoint</td></tr>
+<tr><td><a href="../tests/check_plant_chem_budget.py">tests/check_plant_chem_budget.py</a></td><td>budget regression test</td></tr>
+</tbody></table></div>
+</body>
+</html>

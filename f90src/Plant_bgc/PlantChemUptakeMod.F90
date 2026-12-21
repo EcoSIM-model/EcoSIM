@@ -668,9 +668,10 @@ contains
           ShootChem_pft(ic,NZ)=ShootChem_pft(ic,NZ)+Xlost-Xrem-Xexp+Retained
         ENDIF
       ENDDO
-      ! Immobile chemical does not follow seasonal storage, so it does not leave with the
-      ! nonstructural C a harvest removes; it goes to litter and standing dead instead.
-      ! Grazing, herbivory and fire take it with the tissue.
+      ! The shoot nonstructural X pool shares one C carrier with seasonal storage. Immobile
+      ! chemical in it is taken to be canopy-bound (xylem delivery not yet deposited), not
+      ! storage, so it does not leave with the nonstructural C a harvest removes; it goes
+      ! to litter and standing dead instead. Grazing, herbivory and fire take it with the tissue.
       NsSplit=FracRes
       IF(PlantChemGroup(ic)==ichem_immobile .AND. iHarvstType_pft(NZ)/=iharvtyp_grazing &
         .AND. iHarvstType_pft(NZ)/=iharvtyp_herbivo .AND. iHarvstType_pft(NZ)/=iharvtyp_fire)THEN
