@@ -217,6 +217,7 @@ module SurfaceRadiationMod
     GrowthHabit                => plt_pheno%iPlantPhenolPattern_pft    ,& !input: annual/perennial class [-, PFT]
     PhenologyType              => plt_pheno%iPlantPhenolType_pft       ,& !input: evergreen/deciduous class [-, PFT]
     RootProfile                => plt_pheno%iPlantRootProfile_pft      ,& !input: root profile class [-, PFT]
+    SecondaryGrowth            => plt_pheno%iPlant2ndGrothPattern_pft   ,& !input: secondary stem growth flag [-, PFT]
     ResidueKd                  => plt_morph%StubbleTurnoverKd_pft      ,& !input: crop-residue origin coefficient, -1 unset [h-1, PFT]
     NP                         => plt_site%NP                          ,& !input  :current number of plant species,[-]
     ZERO                       => plt_site%ZERO                        ,& !input  :threshold zero for numerical stability, [-]        
@@ -251,7 +252,7 @@ module SurfaceRadiationMod
   D9670: DO NZ=1,NP
     if(StandDeadStrutElms_pft(ielmc,NZ).GT.ZERO4Groth_pft(NZ) .AND. PlantPopuDead_pft(NZ).GT.ZERO4Groth_pft(NZ))THEN
       if(ResidueKd(NZ)>=0._r8.or. &
-        UsesAnnualLodging(GrowthHabit(NZ),PhenologyType(NZ),RootProfile(NZ)).or. &
+        UsesAnnualLodging(GrowthHabit(NZ),PhenologyType(NZ),RootProfile(NZ),SecondaryGrowth(NZ)).or. &
         IsHerbaceousCrop(GrowthHabit(NZ),PhenologyType(NZ),RootProfile(NZ)))then
         ! New live growth cannot lift old residue. Only initialize missing height.
         if(CanopyHeightDead_pft(NZ)<=0._r8)CanopyHeightDead_pft(NZ)=1.e-2_r8

@@ -115,7 +115,8 @@ contains
     if(ResidueKd(NZ)>=0._r8)then
       ! Preserve the residue's crop-specific coefficient through rotations.
       FallFraction=min(1._r8,max(0._r8,ResidueKd(NZ)*fTCanopyGroth_pft(NZ)))
-    else if(UsesAnnualLodging(GrowthHabit(NZ),PhenologyType(NZ),iPlantRootProfile_pft(NZ)))then
+    else if(UsesAnnualLodging(GrowthHabit(NZ),PhenologyType(NZ),iPlantRootProfile_pft(NZ), &
+      iPlant2ndGrothPattern_pft(NZ)))then
       ! Lodging moves intact material to surface litter independently of temperature.
       ! Reducing height and mass together keeps stem radius constant at fixed density.
       FallFraction=StandingDeadKd_annual

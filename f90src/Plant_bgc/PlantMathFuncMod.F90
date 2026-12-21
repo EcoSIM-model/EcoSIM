@@ -110,16 +110,19 @@ contains
   end function IsNaturalAnnual
 
 !------------------------------------------------------------------------------------------
-  logical function UsesAnnualLodging(GrowthHabit,PhenologyType,RootProfile)
+  logical function UsesAnnualLodging(GrowthHabit,PhenologyType,RootProfile,SecondaryGrowth)
     ! Description:
-    ! Apply physical lodging to natural annual grasses and grasslike herbs, including clover.
+    ! Apply physical lodging to all natural annual vascular herbs, including
+    ! broadleaf herbs with deep root profiles. Exclude woody plants and bryophytes.
     integer, intent(in) :: GrowthHabit   ! annual/perennial enum, [-]
     integer, intent(in) :: PhenologyType ! evergreen/deciduous enum, [-]
     integer, intent(in) :: RootProfile   ! bryophyte, grasslike or treelike enum, [-]
+    integer, intent(in) :: SecondaryGrowth ! secondary stem growth flag, [-]
     character(len=*), parameter :: subname='UsesAnnualLodging'
 
     call PrintInfo('beg '//subname)
-    UsesAnnualLodging=IsNaturalAnnual(GrowthHabit,PhenologyType) .AND. RootProfile==iplt_grasslike
+    UsesAnnualLodging=IsNaturalAnnual(GrowthHabit,PhenologyType) .AND. RootProfile>iplt_bryophyte &
+      .AND. .NOT.is_plant_woody_vascular(RootProfile,SecondaryGrowth)
     call PrintInfo('end '//subname)
   end function UsesAnnualLodging
 

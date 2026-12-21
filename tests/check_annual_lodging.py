@@ -31,24 +31,25 @@ def fixture(crop_rate=None):
     return f"""program check_lodging
   implicit none
   integer, parameter :: r8=kind(1.d0),iplt_annual=0,iphenotyp_evgreen=0,iplt_grasslike=1,iplt_bryophyte=0
-  integer, parameter :: ncases=11
+  integer, parameter :: ncases=13
   integer, parameter :: jsken=4,NumPlantChemElms=3,ielmc=1,k_fine_comp=1,k_woody_comp=2
   real(r8), parameter :: PICON=acos(-1._r8)
   integer :: NZ,M,NE,hour,component
   ! Natural annuals at two temperatures, perennial grass, maize, woody perennial,
   ! bryophyte, soybean, evergreen perennial, deciduous woody annual, evergreen
-  ! bryophyte and cold maize stubble. Soybean retains its secondary-growth flag.
-  integer :: GrowthHabit(ncases)=[0,0,1,0,1,0,0,1,0,0,0]
-  integer :: PhenologyType(ncases)=[2,2,2,0,2,2,0,0,2,0,0]
-  integer :: iPlantRootProfile_pft(ncases)=[1,1,1,1,2,0,2,1,2,0,1]
-  integer :: iPlant2ndGrothPattern_pft(ncases)=[0,0,0,0,1,0,1,0,1,0,0]
-  integer :: iPlantTurnoverPattern_pft(ncases)=[0,0,0,0,1,0,0,0,1,0,0]
-  real(r8) :: fTCanopyGroth_pft(ncases)=[0._r8,1.8_r8,.5_r8,.5_r8,.5_r8,.5_r8,.5_r8,.5_r8,.5_r8,.5_r8,0._r8]
+  ! bryophyte, cold maize stubble and deep-rooted annual herbs at two temperatures.
+  ! Soybean retains its secondary-growth flag; woody annuals remain excluded.
+  integer :: GrowthHabit(ncases)=[0,0,1,0,1,0,0,1,0,0,0,0,0]
+  integer :: PhenologyType(ncases)=[2,2,2,0,2,2,0,0,2,0,0,1,3]
+  integer :: iPlantRootProfile_pft(ncases)=[1,1,1,1,2,0,2,1,2,0,1,2,2]
+  integer :: iPlant2ndGrothPattern_pft(ncases)=[0,0,0,0,1,0,1,0,1,0,0,0,0]
+  integer :: iPlantTurnoverPattern_pft(ncases)=[0,0,0,0,1,0,0,0,1,0,0,0,0]
+  real(r8) :: fTCanopyGroth_pft(ncases)=[0._r8,1.8_r8,.5_r8,.5_r8,.5_r8,.5_r8,.5_r8,.5_r8,.5_r8,.5_r8,0._r8,0._r8,1.8_r8]
   real(r8) :: DeadHeight(ncases)=.8_r8,CanopyHeightLive_pft(ncases)=1.2_r8,CanopyHeightDead_pft(ncases)
   real(r8) :: StandDeadCompKElms_pft(3,4,ncases),LitrfallElms_pvr(3,4,2,0:0,ncases)=0._r8
   real(r8) :: StandDeadStrutElms_pft(3,ncases),StemSpecVolume_pft(ncases)=.001_r8,PlantPopuDead_pft(ncases)=100._r8
   real(r8) :: StandDeadSurfArea_pft(ncases),RSTK,initial(3,4),expected,area0,FallFraction,XFRE
-  logical :: crop
+  logical :: crop,lodges
   real(r8), parameter :: supplied_crop_rate={crop_rate if crop_rate is not None else '1.5814E-04'}_r8
   real(r8) :: CropStandingDeadKd(ncases)=supplied_crop_rate,InitialCropRate(ncases),ResidueKd(ncases)=-1._r8
 {rates}
@@ -60,6 +61,9 @@ def fixture(crop_rate=None):
   do NZ=1,ncases
     crop=NZ==4.or.NZ==7.or.NZ==11
     if(IsHerbaceousCrop(GrowthHabit(NZ),PhenologyType(NZ),iPlantRootProfile_pft(NZ)).neqv.crop)error stop 'crop classification'
+    lodges=NZ<=2.or.NZ>=12
+    if(UsesAnnualLodging(GrowthHabit(NZ),PhenologyType(NZ),iPlantRootProfile_pft(NZ), &
+       iPlant2ndGrothPattern_pft(NZ)).neqv.lodges)error stop 'natural annual herb classification'
     if(crop)CanopyHeightLive_pft(NZ)=0._r8 ! harvested crop, standing stubble remains
     component=merge(k_woody_comp,k_fine_comp,NZ==5.or.NZ==9)
     do hour=1,24*120
@@ -76,7 +80,7 @@ def fixture(crop_rate=None):
       associate(RootProfile => iPlantRootProfile_pft,SecondaryGrowth => iPlant2ndGrothPattern_pft)
 {geometry}
       end associate
-      if(NZ<=2)then
+      if(lodges)then
         expected=.999_r8**hour
         if(abs(CanopyHeightDead_pft(NZ)-.8_r8*expected)>1.e-11_r8)error stop 'lodged height'
         if(abs(StandDeadSurfArea_pft(NZ)-area0*expected)>1.e-10_r8)error stop 'projected area'
@@ -94,7 +98,7 @@ def fixture(crop_rate=None):
       if(any(LitrfallElms_pvr(:,:,3-component,0,NZ)/=0._r8))error stop 'wrong litter pool'
     enddo
   enddo
-  print *, 'PASS 120 days,11 cohorts: natural lodging,crop stubble,C/N/P,geometry andclass exclusions'
+  print *, 'PASS 120 days,13 cohorts: grass/forb lodging,crop stubble,C/N/P,geometry and class exclusions'
 contains
 {functions}
   subroutine PrintInfo(message)
