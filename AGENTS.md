@@ -125,6 +125,11 @@ take precedence over repository guidance.
 
 ## Scientific and input conventions
 
+- User default recorded on December 20, 2026: use **SLA1 = 0.015** for maize
+  `maiz41` in new simulations unless the user requests another value. The shared
+  `input_data/ecosim_pftpar_20261021.nc` carries this value. When copying older
+  case inputs, apply this default to the new private parameter copy and verify
+  its readback; preserve historical experiment inputs and outputs.
 - When asked to evaluate a plant-trait `.desc` file (including
   `*.plant_trait.desc.*`), read `ecosim-agent/AGENTS.md` and use the relevant
   skills under `ecosim-agent/.agents/skills/`, starting with
