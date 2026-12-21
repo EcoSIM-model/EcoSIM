@@ -87,7 +87,7 @@ In the soil, litter X is bound in solid organic matter and follows decomposition
 <tr><td><code>plant_chem_name</code></td><td>name used in history fields</td><td>≤16 characters</td><td><code>X_i</code></td></tr>
 <tr><td><code>plant_chem_group</code></td><td>behaviour group</td><td>1 immobile, 2 N-like, 3 mobile</td><td>3</td></tr>
 <tr><td><code>plant_chem_tscf</code></td><td>transpiration stream concentration factor</td><td>0–1</td><td>1</td></tr>
-<tr><td><code>plant_chem_remob</code></td><td>fraction kept by the plant when its tissue falls as litter</td><td>0–1; group 2 only</td><td>0</td></tr>
+<tr><td><code>plant_chem_remob</code></td><td>fraction kept by the plant when its shoot, root or nodule structure falls as litter</td><td>0–1; group 2 only</td><td>0</td></tr>
 <tr><td><code>plant_chem_myco_exch</code></td><td>fraction of the root–mycorrhiza concentration difference removed per hour</td><td>h⁻¹, 0–1; group 1 only</td><td>0</td></tr>
 <tr><td><code>plant_chem_grain_frac</code></td><td>grain X:C ratio relative to the shoot nonstructural X:C ratio</td><td>0–1; group 3 only</td><td>0</td></tr>
 <tr><td><code>plant_chem_solubility</code></td><td>saturation concentration in soil water</td><td>g m⁻³ water, &gt;0</td><td>1000</td></tr>
@@ -244,6 +244,7 @@ Litterfall and standing-dead gain come from the rest of the decrease.</li>
 <ul>
 <li>Each layer's root litter C plus its burned root C (<code>RootLost2Fire_pvr</code>) sets that layer's export. It is attributed first to nodule and root structural decreases, then to nonstructural decreases, then to all remaining root tissue in the layer.</li>
 <li>The part of lost structural X that is not exported stays in the tissue for immobile X. For N-like and mobile X it returns to the nonstructural pool of the same root type and layer; nodule X returns to the main root nonstructural pool.</li>
+<li>N-like X also keeps <code>plant_chem_remob</code> of the litter share exported from decreasing root and nodule structure, as in the shoot. It returns to the nonstructural pool of the same root type and layer (the main root's for nodules), while that root type has live C in the layer. The burned share is not remobilized, nor is X exported from nonstructural pools.</li>
 <li>X left in tissue whose C is gone moves to the nonstructural pool, or to litter if that is empty too.</li>
 <li>Root litter X falls in the layer of the root that lost it. The burned share of the exported X leaves the site and adds to off-site removal. Before this rule, burned root C was charged to the shoot, so a fire drained shoot X while the burned roots kept theirs.</li>
 </ul>

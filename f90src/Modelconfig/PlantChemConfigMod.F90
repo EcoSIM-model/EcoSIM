@@ -37,7 +37,7 @@ module PlantChemConfigMod
   character(len=16), public :: PlantChemName(MaxPlantChems)      !chemical name used in output, [-]
   integer, public  :: PlantChemGroup(MaxPlantChems)              !plant-mobility group, [-]
   real(r8), public :: PlantChemTSCF(MaxPlantChems)               !transpiration stream concentration factor, [-]
-  real(r8), public :: PlantChemRemob(MaxPlantChems)              !fraction retained by the plant when its tissue falls as litter (N-like group only), [-]
+  real(r8), public :: PlantChemRemob(MaxPlantChems)              !fraction retained by the plant when its shoot, root or nodule structure falls as litter (N-like group only), [-]
   real(r8), public :: PlantChemMycoExch(MaxPlantChems)           !fraction of the root-mycorrhiza nonstructural concentration difference removed per hour (immobile group only), [h-1]
   real(r8), public :: PlantChemGrainFrac(MaxPlantChems)          !grain chemical to carrier ratio relative to the shoot nonstructural pool (mobile group only), [-]
   real(r8), public :: PlantChemSolubility(MaxPlantChems)         !saturation concentration in soil water, [g m-3 water]

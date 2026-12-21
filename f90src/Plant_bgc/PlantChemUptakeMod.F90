@@ -324,7 +324,11 @@ contains
   ! (grain for a grain harvest, the harvested fraction of each class
   ! otherwise, every class alike for grazing and fire), and litterfall and
   ! standing-dead gain to the rest of the decrease. The N-like group keeps
-  ! the fraction PlantChemRemob of what goes to litter or standing dead. The rest of the
+  ! the fraction PlantChemRemob of what goes to litter or standing dead from
+  ! a decreasing shoot organ, root structure or root nodule, returning it to
+  ! the shoot nonstructural pool while live shoot remains, or to the root
+  ! nonstructural pool of the same root type and layer (the main root's for
+  ! nodules) while that root type has live C in the layer. The rest of the
   ! lost share stays in the organ for the immobile group (except the stalk
   ! reserve, which returns it to the nonstructural pool) and returns to the
   ! nonstructural pool for the N-like group. Chemical left in a tissue whose
@@ -372,6 +376,7 @@ contains
   real(r8) :: AllFrac                !fraction of all tissue chemical exported for the remainder, [-]
   real(r8) :: ShootAlive             !live shoot C after the step, [g d-2]
   real(r8) :: Remob                  !retained fraction of litter-bound chemical, [-]
+  real(r8) :: RootRemob(size(plt_rbgc%RootChemStrut_rpvr,2)) !retained fraction of litter-bound root chemical, (root type), [-]
   real(r8) :: Gain                   !carrier gain of a growing tissue, [g d-2]
   real(r8) :: Up                     !root-to-shoot phloem and root-to-storage carrier flux, [g d-2 h-1]
   real(r8) :: Rsv                    !root to stalk reserve carrier flux, [g d-2 h-1]
@@ -387,6 +392,8 @@ contains
   real(r8) :: Retained               !N-like chemical kept from litter-bound export, [g d-2 h-1]
   real(r8) :: XlitL                  !root chemical to litter in one layer, [g d-2 h-1]
   real(r8) :: XoutL                  !root chemical exported with the litter and fire C of one layer, [g d-2 h-1]
+  real(r8) :: Xret                   !N-like root chemical kept from the litter-bound export of one tissue, [g d-2 h-1]
+  real(r8) :: XretL                  !N-like root chemical kept from the litter-bound export of one layer, [g d-2 h-1]
   real(r8) :: FireC                  !root C burned in one layer, [g d-2 h-1]
   real(r8) :: FireFrac               !burned share of one layer's root C export, [-]
   real(r8) :: ShareC                 !C decrease of one root tissue or its export share, [g d-2 h-1]
@@ -766,20 +773,32 @@ contains
         ResidC =ResidC-NsExpC
         AllFrac=0._r8
         IF(ResidC.GT.0._r8)AllFrac=ResidC/(sum(aRS(ielmc,:,L))+sum(aRN(ielmc,:,L))+aRD(ielmc,L)+ResidC)
+        ! N-like remobilization from decreasing root and nodule structure, into root types
+        ! with live C left in the layer
+        RootRemob=0._r8
+        IF(PlantChemGroup(ic)==ichem_nlike)THEN
+          DO N=1,Myco_pft(NZ)
+            IF(aRS(ielmc,N,L)+aRN(ielmc,N,L).GT.TinyC)RootRemob(N)=PlantChemRemob(ic)
+          ENDDO
+        ENDIF
         XlitL=0._r8
         XoutL=0._r8
+        XretL=0._r8
         ! nodule structural decrease; the immobile group keeps the share not exported in
-        ! the nodules, the N-like group returns it to the main root nonstructural pool
+        ! the nodules, the N-like group returns it to the main root nonstructural pool,
+        ! together with its remobilized share of the litter-bound export
         ShareC=max(0._r8,ChemRootNodulCarrBeg_pvr(ielmc,L,NZ)-aRD(ielmc,L))
         IF(ShareC.GT.0._r8)THEN
           Xlost=RootChemNodul_pvr(ic,L,NZ)*min(1._r8,ShareC/ChemRootNodulCarrBeg_pvr(ielmc,L,NZ))
           Xexp =ExpFrac*Xlost
+          Xret =RootRemob(ipltroot)*(1._r8-FireFrac)*Xexp
           XoutL=XoutL+Xexp
+          XretL=XretL+Xret
           RootChemNodul_pvr(ic,L,NZ)=RootChemNodul_pvr(ic,L,NZ)-Xlost
           IF(PlantChemGroup(ic)==ichem_immobile)THEN
             RootChemNodul_pvr(ic,L,NZ)=RootChemNodul_pvr(ic,L,NZ)+Xlost-Xexp
           ELSE
-            RootChemNonst_rpvr(ic,ipltroot,L,NZ)=RootChemNonst_rpvr(ic,ipltroot,L,NZ)+Xlost-Xexp
+            RootChemNonst_rpvr(ic,ipltroot,L,NZ)=RootChemNonst_rpvr(ic,ipltroot,L,NZ)+Xlost-Xexp+Xret
           ENDIF
         ENDIF
         IF(AllFrac.GT.0._r8)THEN
@@ -796,17 +815,20 @@ contains
           RootChemNodul_pvr(ic,L,NZ)=0._r8
         ENDIF
         DO N=1,Myco_pft(NZ)
-          ! structural decrease
+          ! structural decrease; the N-like group also returns its remobilized share of
+          ! the litter-bound export to the nonstructural pool
           ShareC=max(0._r8,ChemRootStrutCarrBeg_rpvr(ielmc,N,L,NZ)-aRS(ielmc,N,L))
           IF(ShareC.GT.0._r8)THEN
             Xlost=RootChemStrut_rpvr(ic,N,L,NZ)*min(1._r8,ShareC/ChemRootStrutCarrBeg_rpvr(ielmc,N,L,NZ))
             Xexp =ExpFrac*Xlost
+            Xret =RootRemob(N)*(1._r8-FireFrac)*Xexp
             XoutL=XoutL+Xexp
+            XretL=XretL+Xret
             RootChemStrut_rpvr(ic,N,L,NZ)=RootChemStrut_rpvr(ic,N,L,NZ)-Xlost
             IF(PlantChemGroup(ic)==ichem_immobile)THEN
               RootChemStrut_rpvr(ic,N,L,NZ)=RootChemStrut_rpvr(ic,N,L,NZ)+Xlost-Xexp
             ELSE
-              RootChemNonst_rpvr(ic,N,L,NZ)=RootChemNonst_rpvr(ic,N,L,NZ)+Xlost-Xexp
+              RootChemNonst_rpvr(ic,N,L,NZ)=RootChemNonst_rpvr(ic,N,L,NZ)+Xlost-Xexp+Xret
             ENDIF
           ENDIF
           ! nonstructural decrease meeting the remaining export
@@ -838,7 +860,7 @@ contains
           ENDIF
         ENDDO
         ChemRemov(ic)=ChemRemov(ic)+FireFrac*XoutL
-        XlitL=XlitL+(1._r8-FireFrac)*XoutL
+        XlitL=XlitL+(1._r8-FireFrac)*XoutL-XretL
         IF(L.LE.NLit)THEN
           call AddChemLitter(ic,L,NZ,LayerLitrC(L),XlitL)
         ELSE

@@ -175,10 +175,10 @@ target_include_directories(PlantChemUptakeTest.x PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/Modelpars/
   ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
   ${CMAKE_BINARY_DIR}/f90src/Mesh/)
-add_ecosim_executable(PlantChemRootFireTest.x PlantChemRootFireTest.F90)
-add_test(NAME plant_chem_root_fire COMMAND PlantChemRootFireTest.x)
-set_tests_properties(plant_chem_root_fire PROPERTIES PASS_REGULAR_EXPRESSION "PlantChemRootFireTest passed")
-target_include_directories(PlantChemRootFireTest.x PRIVATE
+add_ecosim_executable(PlantChemRootLossTest.x PlantChemRootLossTest.F90)
+add_test(NAME plant_chem_root_loss COMMAND PlantChemRootLossTest.x)
+set_tests_properties(plant_chem_root_loss PROPERTIES PASS_REGULAR_EXPRESSION "PlantChemRootLossTest passed")
+target_include_directories(PlantChemRootLossTest.x PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/Utils/
   ${CMAKE_BINARY_DIR}/f90src/APIData/
   ${CMAKE_BINARY_DIR}/f90src/Ecosim_mods/
