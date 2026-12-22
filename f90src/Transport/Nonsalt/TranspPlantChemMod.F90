@@ -14,7 +14,11 @@ module TranspPlantChemMod
   !   micropores and macropores, carries none. Its faces are those of the DOC,
   !   with the hour's micropore water fluxes; litter-to-soil infiltration
   !   (into micropores and macropores) carries litter-water chemical into the
-  !   top soil layer's pool. The precipitated pool does not move.
+  !   top soil layer's pool. The precipitated pool does not move. Before
+  !   the move, each layer's chemical is re-split between solution and
+  !   precipitate against the water the move uses, max(gross outflow,
+  !   start-of-hour water), not the end-of-hour water that the earlier
+  !   partitioning saw, so outflow carries chemical at up to solubility.
   ! After transport, each face carries chemical from its donor layer at the
   ! donor's chemical-to-carrier ratio at the start of the move. A donor never
   ! loses more chemical than it held: when its gross carrier outflow exceeds
@@ -43,9 +47,9 @@ module TranspPlantChemMod
   use SurfLitterDataType,   only: WatFLoLitr2SoilM_col, WatFLoLitr2MacPM_col
   use SoilFaceMappingMod,   only: SoilFaceSlot
   use TranspNoSaltDataMod,  only: DOM_MicpTranspFlxM_3D, DOM_MacpTranspFlxM_3D, DOM_FloXSurRof_flxM_2DH
-  use PlantChemConfigMod,   only: NumPlantChems
+  use PlantChemConfigMod,   only: NumPlantChems, PlantChemSolubility
   use PlantChemDataType,    only: DOMChem_vr, DOMChemLossCum_col, SoilChemDisol_vr, DisolChemLossCum_col, &
-                                  ChemLatGain_col
+                                  ChemLatGain_col, SoilChemPrecip_vr
   implicit none
   private
   character(len=*),private, parameter :: mod_filename = &
@@ -238,26 +242,71 @@ contains
   call PrintInfo('end '//subname)
   end subroutine SumWaterFaceFluxes
 !------------------------------------------------------------------------------------------
-  subroutine MoveWithCarrier(Carrier,NHW,NHE,NVN,NVS)
+  subroutine MoveWithCarrier(Carrier,NHW,NHE,NVN,NVS,Partition)
   ! Description:
   ! Move a carrier's chemical across all faces with this hour's carrier
-  ! fluxes: first sum each donor's gross outflow, then move chemical. A donor
+  ! fluxes: first sum each donor's gross outflow, then move chemical. With
+  ! Partition, the dissolved and precipitated chemical are first split
+  ! against the water the move uses (see PartitionForTransp). A donor
   ! whose outflow empties it can be left with a round-off negative remainder;
   ! it is set to zero (the hourly column balance check bounds the error).
   implicit none
   type(ChemCarrier_type), intent(inout) :: Carrier   !chemical pool and its carrier, [-]
   integer, intent(in) :: NHW,NHE,NVN,NVS             !domain column and row bounds, [-]
+  logical, intent(in) :: Partition                   !re-partition dissolved chemical before the move, [-]
 
   character(len=*), parameter :: subname='MoveWithCarrier'
 
   call PrintInfo('beg '//subname)
   Carrier%Out_vr       = 0._r8
-  Carrier%ChemStart_vr = max(0._r8,Carrier%Chem)
   call VisitFaces(iCountOutflow,Carrier,NHW,NHE,NVN,NVS)
+  IF(Partition)call PartitionForTransp(Carrier,NHW,NHE,NVN,NVS)
+  Carrier%ChemStart_vr = max(0._r8,Carrier%Chem)
   call VisitFaces(iMoveChem,Carrier,NHW,NHE,NVN,NVS)
   Carrier%Chem         = max(0._r8,Carrier%Chem)
   call PrintInfo('end '//subname)
   end subroutine MoveWithCarrier
+!------------------------------------------------------------------------------------------
+  subroutine PartitionForTransp(Carrier,NHW,NHE,NVN,NVS)
+  ! Description:
+  ! Split each layer's chemical between solution and precipitate against
+  ! the water the move uses, max(gross outflow, start-of-hour water), so the
+  ! water leaving carries chemical at no more than solubility. Partitioning
+  ! earlier in the hour used the end-of-hour water, which differs from the
+  ! water that flowed. The layer total is conserved.
+  implicit none
+  type(ChemCarrier_type), intent(inout) :: Carrier   !dissolved chemical and micropore water carrier, [-]
+  integer, intent(in) :: NHW,NHE,NVN,NVS             !domain column and row bounds, [-]
+
+  character(len=*), parameter :: subname='PartitionForTransp'
+  integer  :: NY,NX,L,ic
+  real(r8) :: WatBasis       !water the move uses for the layer, [m3 d-2]
+  real(r8) :: ChemTot        !dissolved plus precipitated chemical, [g d-2]
+
+  call PrintInfo('beg '//subname)
+  associate(                                    &
+    Disol      => Carrier%Chem                , & !inoput :dissolved chemical, (chem,layer 0:JZ,row,column), [g d-2]
+    Out_vr     => Carrier%Out_vr              , & !input  :gross micropore water outflow of each layer this hour, (layer 0:JZ,row,column), [m3 d-2]
+    Start_vr   => Carrier%Start_vr            , & !input  :micropore water at the start of the hour, (layer 0:JZ,row,column), [m3 d-2]
+    Precip     => SoilChemPrecip_vr           , & !inoput :precipitated chemical, (chem,layer 0:JZ,row,column), [g d-2]
+    Solubility => PlantChemSolubility           & !input  :saturation concentration in soil water, (chem), [g m-3 water]
+  )
+  DO NX=NHW,NHE
+    DO NY=NVN,NVS
+      DO L=0,NL_col(NY,NX)
+        IF(L.GT.0 .AND. L.LT.NU_col(NY,NX))CYCLE
+        WatBasis=max(Out_vr(L,NY,NX),Start_vr(L,NY,NX))
+        DO ic=1,NumPlantChems
+          ChemTot                = Disol(ic,L,NY,NX)+Precip(ic,L,NY,NX)
+          Disol(ic,L,NY,NX)      = min(ChemTot,Solubility(ic)*WatBasis)
+          Precip(ic,L,NY,NX)     = ChemTot-Disol(ic,L,NY,NX)
+        ENDDO
+      ENDDO
+    ENDDO
+  ENDDO
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine PartitionForTransp
 !------------------------------------------------------------------------------------------
   subroutine ApplyPlantChemTransp(NHW,NHE,NVN,NVS)
   ! Description:
@@ -271,10 +320,10 @@ contains
 
   call PrintInfo('beg '//subname)
   IF(NumPlantChems.GT.0)THEN
-    call MoveWithCarrier(DOMCarrier,NHW,NHE,NVN,NVS)
+    call MoveWithCarrier(DOMCarrier,NHW,NHE,NVN,NVS,.false.)
     call MineralizeSinkDOMChem(NHW,NHE,NVN,NVS)
     call SumWaterFaceFluxes(NHW,NHE,NVN,NVS)
-    call MoveWithCarrier(DisolCarrier,NHW,NHE,NVN,NVS)
+    call MoveWithCarrier(DisolCarrier,NHW,NHE,NVN,NVS,.true.)
   ENDIF
   call PrintInfo('end '//subname)
   end subroutine ApplyPlantChemTransp
