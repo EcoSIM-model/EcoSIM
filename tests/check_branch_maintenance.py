@@ -33,6 +33,7 @@ def main():
                          ['ComputRAutoAfEmergence', 'ComputeRAutoB4Emergence',
                           'SeedlingAxisGrowth', 'UpdateSeedlingStarvation'])
     math = procedure((ROOT / 'f90src/Minimath/MiniMathMod.F90').read_text(), 'AZMAX1_s')
+    harmonic = procedure((ROOT / 'f90src/Minimath/MiniFuncMod.F90').read_text(), 'harmonicmean')
     bryophyte = procedure((ROOT / 'f90src/Plant_bgc/PlantMathFuncMod.F90').read_text(), 'is_root_bryophyte')
     pars = (ROOT / 'f90src/Modelpars/PlantBGCPars.F90').read_text()
     assignments = '\n'.join(re.search(r'^\s*' + n + r'\s*=.*$', pars, re.M)[0]
@@ -104,7 +105,7 @@ contains
     ! Suppress model logging in the isolated test.
     character(len=*),intent(in) :: message ! Diagnostic message.
   end subroutine PrintInfo
-''' + math + '\n' + bryophyte + '\n' + routines + r'''
+''' + math + '\n' + harmonic + '\n' + bryophyte + '\n' + routines + r'''
 end module branch_fixture
 program test
   ! Description:
@@ -207,7 +208,8 @@ contains
     ! Description:
     ! Restore a nutrient-limited branch with sufficient carbohydrate reserves.
     plt_bgcr=rates_state();plt_rbgc=root_state()
-    plt_biom%CanopyNonstElms_brch(:,1,1)=[1._r8,.02_r8,.01_r8/19._r8]
+    ! Both nutrient factors are .05, including under the production harmonic mean.
+    plt_biom%CanopyNonstElms_brch(:,1,1)=[1._r8,.1_r8/19._r8,.01_r8/19._r8]
     plt_biom%LeafPetoNonstElmConc_brch=plt_biom%CanopyNonstElms_brch
     plt_pheno%fTCanopyGroth_pft=1._r8;plt_pheno%fTgrowRootP_vr=1._r8
     plt_photo%GrainFillDowreg_brch=1._r8;plt_rbgc%RAutoRootO2Limter_rpvr=1._r8
