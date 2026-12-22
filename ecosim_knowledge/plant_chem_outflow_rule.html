@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plant Chemical Outflow Rule</title>
+<style>
+:root{--ink:#20302b;--muted:#607068;--head:#164c3a;--link:#12644f;--bg:#fafbf8;--panel:#eaf1eb;--warn:#fbeee6;--warn-ink:#7a3410;--line:#cfdcd2}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#dfe7e2;--muted:#9aaaa2;--head:#8fd3b5;--link:#7cc9a8;--bg:#141a17;--panel:#1e2a24;--warn:#2e2119;--warn-ink:#f0b48c;--line:#2f3d36}}
+:root[data-theme="dark"]{--ink:#dfe7e2;--muted:#9aaaa2;--head:#8fd3b5;--link:#7cc9a8;--bg:#141a17;--panel:#1e2a24;--warn:#2e2119;--warn-ink:#f0b48c;--line:#2f3d36}
+body{max-width:920px;margin:48px auto;padding:0 16px;font:17px/1.65 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+h1,h2,h3{line-height:1.25;color:var(--head)}h2{margin-top:2.2em}h3{margin-top:1.5em}
+a{color:var(--link)}code{overflow-wrap:anywhere;font-size:.9em}
+.eq,.note{padding:14px 18px;background:var(--panel);border-radius:8px;overflow-wrap:anywhere;margin:1em 0}
+.eq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;line-height:1.8}
+.warn{background:var(--warn);color:var(--warn-ink)}
+.meta{color:var(--muted);font-size:.9em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.93em;margin:1em 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--head)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+ol.flow li{margin:.35em 0}
+@media print{body{margin:0;max-width:none;background:white}}
+</style>
+</head>
+<body>
+<h1>How plant chemical leaves a nonstructural pool: the outflow rule</h1>
+<p class="meta">Code-based note · 18 December 2026 · Source: EcoSIM branch <code>feat/plant-chemical-uptake</code> at <code>7853e975</code>; line numbers refer to that checkout. Applies to the passive plant uptake of non-C/N/P chemicals X (immobile, N-like and mobile groups).</p>
+
+<div class="note"><strong>Summary.</strong> Each hour, a plant nonstructural pool shares its chemical X among the transfers (sinks) that took its carrier element, in proportion to each sink's carrier. The denominator is
+<div class="eq">Den = max(after + sinks, before)</div>
+where <i>before</i> and <i>after</i> are the pool's carrier at the start and end of the hour. Equivalently, Den = before + max(0, untracked inflow − untracked outflow). In ordinary hours the pool gains carrier, the first term is larger, and X is shared at the well-mixed ratio. When the pool also lost carrier by a route the chemical code does not follow (respiration, death, harvest), the sinks draw at the start-of-hour ratio instead, and the remaining X stays in the source for the loss step. The rule conserves X exactly and never overdraws a pool. It is a deliberate approximation: in hours with large untracked losses it gives the sinks the lower of the two plausible shares. It was kept after review on 18 December 2026.</div>
+
+<h2>1 · Where the rule applies</h2>
+<p>The chemical step <code>PlantChemTissueDynamics</code> runs after plant growth and disturbance and compares each tissue with a snapshot taken before growth (<a href="../f90src/APIs/PlantMod.F90">PlantMod.F90</a>:68–73):</p>
+<ol class="flow">
+<li><code>SnapPlantChemCarriers</code> stores the carrier element mass of every shoot organ class, the shoot nonstructural pool and each root structural and nonstructural pool (per root type and layer).</li>
+<li><code>GrowPlants</code> runs the model's own C/N/P growth. It records only the transfers the chemical code needs to follow: shoot–root phloem exchange, seasonal storage ↔ root, root → stalk reserve, and root withdrawal to the layer above.</li>
+<li><code>PlantChemTissueDynamics</code> (<a href="../f90src/Plant_bgc/PlantChemUptakeMod.F90">PlantChemUptakeMod.F90</a>:260) moves X: first withdrawal, then the outflow partition below, then the transpiration deposit, root–mycorrhiza exchange and the loss step.</li>
+</ol>
+<p>The carrier is N for the N-like group and C for the immobile and mobile groups. The rule is used in two places:</p>
+<div class="scroll"><table>
+<thead><tr><th>Source pool</th><th>Sinks</th><th>Line</th></tr></thead>
+<tbody>
+<tr><td>Root nonstructural (each root type N, layer L)</td><td>root structural gain (not mobile); phloem to the shoot and root → seasonal storage (not immobile); root → stalk reserve (not immobile; main root only)</td><td>524</td></tr>
+<tr><td>Shoot nonstructural (one per plant, includes seasonal storage)</td><td>organ growth (by group: see below); phloem to the roots and seasonal storage → roots (not immobile)</td><td>566</td></tr>
+</tbody></table></div>
+<p>Shoot organ sinks by group: N-like X goes to every organ class that gained N (stalk reserve gain net of the root supply); immobile X only to leaf, sheath and stalk; mobile X only to grain, scaled by <code>plant_chem_grain_frac</code>.</p>
+
+<h2>2 · The rule</h2>
+<p>For one chemical and one source pool, with carrier masses in g d⁻² (per grid-cell area):</p>
+<div class="eq">
+X<sub>src</sub> = chemical in the source after X inflows (uptake, xylem, withdrawal)<br>
+B = carrier before growth &nbsp;&nbsp;(<code>ChemRootNonstCarrBeg_rpvr</code>, <code>bS(Ec,ishootns)</code>)<br>
+A = carrier after growth &nbsp;&nbsp;(<code>aRN</code>, <code>aS(Ec,ishootns)</code>)<br>
+S<sub>k</sub> = carrier moved to sink k this hour; S = Σ S<sub>k</sub><br>
+Den = max(A + S, B)<br>
+X to sink k = X<sub>src</sub> · S<sub>k</sub> / Den<br>
+X kept in source = X<sub>src</sub> · (Den − S) / Den
+</div>
+<p>The kept share, (Den − S)/Den, is also <code>KeepFrac</code> for the shoot pool (line 568). The immobile transpiration deposit uses it to decide how much of the hour's xylem delivery was not taken by growing organs (line 586).</p>
+<p>The root baseline B is shifted with root withdrawal before the partition (lines 413–422), so tissue moving to the layer above is neither a loss in the lower layer nor growth in the upper one.</p>
+
+<h2>3 · Why a maximum</h2>
+<p>Write the hour's carrier budget for the source pool, with I the carrier inflow the chemical code does not see (photosynthate, N uptake, phloem arriving) and U the carrier outflow it does not see (respiration, litterfall, harvest or grazing of the pool):</p>
+<div class="eq">
+A = B + I − S − U<br>
+A + S = B + I − U<br>
+Den = max(A + S, B) = B + max(0, I − U)
+</div>
+<p>If X is well mixed in the pool and the carrier changes happen at unknown times within the hour, the pool's carrier while a sink drew from it lay somewhere between the smallest and largest values the pool could have held. The two natural estimates are:</p>
+<ul>
+<li><b>A + S</b>: the sinks drew last, after every untracked change. This is exact when U = 0.</li>
+<li><b>B</b>: the sinks drew first, at the start-of-hour ratio. This is the better choice when U is large.</li>
+</ul>
+<p>The maximum keeps the first when the pool gained carrier overall (I &gt; U) and switches to the second when it lost carrier overall (U &gt; I). Den always lies in A + S ≤ Den ≤ B + I.</p>
+
+<h3>Properties</h3>
+<ul>
+<li><b>No overdraw.</b> Den ≥ A + S ≥ S, so the sink shares sum to at most 1 and the source never goes negative.</li>
+<li><b>Exact conservation.</b> What the sinks receive is subtracted from the source. The budget test holds every chemical's column total to 6×10⁻¹⁴ of its value over a year.</li>
+<li><b>No change in ordinary growth hours.</b> When untracked inflow dominates, Den = A + S, the plain well-mixed share.</li>
+<li><b>Small sinks cannot carry a pool's X away.</b> When a loss empties the pool, A + S can be far smaller than B; using B stops a tiny remaining transfer from receiving almost all of the X.</li>
+</ul>
+
+<h2>4 · Examples</h2>
+<p>The numbers below are illustrative, chosen to show the two regimes.</p>
+
+<h3>4a · Harvest hour (the case the rule was written for)</h3>
+<p>A shoot nonstructural pool before harvest holds 50 g C and 0.9 g X. The harvest removes 49.995 g C of it; a seasonal storage → root flux of 0.005 g C is the only tracked sink; 0.0001 g C is left.</p>
+<div class="scroll"><table>
+<thead><tr><th>Denominator</th><th class="num">Den (g C)</th><th class="num">X to roots (g)</th><th class="num">X left for the loss step (g)</th></tr></thead>
+<tbody>
+<tr><td>A + S = 0.0001 + 0.005</td><td class="num">0.0051</td><td class="num">0.882 (98%)</td><td class="num">0.018</td></tr>
+<tr><td>max(A + S, B) = B</td><td class="num">50</td><td class="num">0.00009</td><td class="num">0.89991</td></tr>
+</tbody></table></div>
+<p>With A + S, nearly all the X follows a flux that carried 0.01% of the pool's C, and goes into the roots instead of leaving with the harvest. With the rule, the loss step later in the routine removes the remaining X in proportion to the removed C (lines 484–487, 618–622). Development testing of the dryland maize case showed the first behaviour: before the rule was added, 0.86 g m⁻² of X_3 went into the roots in the harvest hour and from there to the soil.</p>
+
+<h3>4b · Night hour with respiration</h3>
+<p>A shoot nonstructural pool holds 10 g C and 1 g X. Respiration uses 4 g C, growth takes 1 g C, and no carrier enters, so A = 5.</p>
+<div class="scroll"><table>
+<thead><tr><th>Denominator</th><th class="num">Den (g C)</th><th class="num">X to growth (g)</th><th class="num">X kept (g)</th><th class="num">Kept X : C (g g⁻¹)</th></tr></thead>
+<tbody>
+<tr><td>A + S</td><td class="num">6</td><td class="num">0.167</td><td class="num">0.833</td><td class="num">0.167</td></tr>
+<tr><td>max(A + S, B) = B</td><td class="num">10</td><td class="num">0.100</td><td class="num">0.900</td><td class="num">0.180</td></tr>
+</tbody></table></div>
+<p>Respired C carries no X, so X is concentrated in what remains. The right answer depends on when within the hour growth drew from the pool: 0.100 g if before the respiration, 0.167 g if after it. The rule gives the lower value. The X not given to growth is not lost: it stays in the pool and is available to sinks in later hours.</p>
+
+<h3>4c · Daytime growth hour</h3>
+<p>The pool holds 10 g C before; photosynthesis adds 6 g C, respiration uses 2 g C, sinks take 3 g C, so A = 11 and A + S = 14 &gt; B. Den = 14, the plain well-mixed share. The rule has no effect.</p>
+
+<div class="note warn"><strong>Known limits.</strong>
+<ul>
+<li><b>Biased in hours that lose carrier.</b> When U &gt; I and sinks are active, the sinks get the lower share, so organ X may lag slightly behind the true value. It is reduced most when respiration or a loss removes much of the pool while growth continues: plants running down their reserves, dying root layers, and senescence.</li>
+<li><b>Untracked flows are netted.</b> Only I − U enters Den. An hour with large inflow and large loss looks the same as an hour with neither.</li>
+<li><b>The order within the hour is lost.</b> The step compares two snapshots. It cannot tell whether growth drew from the pool before or after a loss.</li>
+<li><b>Not tested for accuracy.</b> The budget and restart tests show that X is conserved and reproducible, not that this partition matches a finer time-step calculation.</li>
+</ul></div>
+
+<h2>5 · Alternatives considered</h2>
+<div class="scroll"><table>
+<thead><tr><th>Option</th><th>What it needs</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Den = A + S</td><td>nothing</td><td>exact when no untracked loss; sends a pool's X along a tiny remaining transfer at harvest or death (rejected)</td></tr>
+<tr><td>Den = B + recorded inflows</td><td>record photosynthate, N uptake and phloem inflow to each pool</td><td>start-of-hour-plus-inflow ratio; still an approximation</td></tr>
+<tr><td>Record every carrier outflow (respiration, litterfall, removals) and share X exactly</td><td>new records in many growth routines; each record must store the pool's own change, not reuse a product, or C results change by rounding</td><td>the exact fix; high cost for an error confined mostly to rare hours</td></tr>
+<tr><td><b>Den = max(A + S, B)</b> (current)</td><td>nothing beyond the snapshot</td><td>exact in growth hours; guards against capture in loss hours; low bias in mixed hours</td></tr>
+</tbody></table></div>
+<p><b>When to revisit.</b> If organ-level X becomes a calibrated output, for example against tissue concentrations from a field study, check the bias. Rerun a season with Den = A + S in every hour except those with a removal or a dying pool, and compare end-of-season organ X. A material difference would justify recording the outflows.</p>
+
+<h2>6 · Related code</h2>
+<ul>
+<li>Rule description in the procedure header: <a href="../f90src/Plant_bgc/PlantChemUptakeMod.F90">PlantChemUptakeMod.F90</a>:279–288.</li>
+<li>Root partition: lines 509–535. Shoot partition: lines 537–580. Transpiration deposit: lines 582–589.</li>
+<li>Loss step, which uses the after-plus-loss form for nonstructural export: shoot lines 593–651, root lines 654–720.</li>
+<li>Budget regression test: <a href="../tests/check_plant_chem_budget.py">tests/check_plant_chem_budget.py</a>.</li>
+</ul>
+</body>
+</html>

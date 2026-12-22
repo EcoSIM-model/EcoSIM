@@ -522,7 +522,12 @@ module readiMod
     call ncd_getvar(grid_nfid, 'NL2'   ,ntp,NL2)
     call ncd_getvar(grid_nfid, 'ISOILR',ntp,ISOILR_col(NV1,NH1))
 
-    NU_col(NV1,NH1) = NUI_col(NV1,NH1)    
+    ! plant layer loops run to NK = NJ+1, so NJ must leave one layer below it
+    IF(MaxNumRootLays_col(NV1,NH1).GE.JZ)THEN
+      write(iulog,*)'NJ=',MaxNumRootLays_col(NV1,NH1),' must be less than JZ=',JZ
+      call endrun('maximum rooting layer NJ too deep in '//trim(mod_filename)//' ',__LINE__)
+    ENDIF
+    NU_col(NV1,NH1) = NUI_col(NV1,NH1)
     NK_col(NV1,NH1) = MaxNumRootLays_col(NV1,NH1)+1
     NM(NV1,NH1)     = MaxNumRootLays_col(NV1,NH1)+NL1
     

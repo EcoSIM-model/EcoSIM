@@ -32,6 +32,7 @@ module PlantDisturbanceAPIData
   real(r8), pointer :: CanopyCutProxy_pft(:)   => null()  !harvest cutting height (+ve) or fractional LAI removal (-ve), [m or -]
   real(r8), pointer :: FireLossE_pft(:,:)        => null() !plant element lost by fire, [g d-2 h-1]
   real(r8), pointer :: RootLost2Fire_pft(:,:)     => null() !plant root biomass lost by fire, [g d-2 h-1]
+  real(r8), pointer :: RootLost2Fire_pvr(:,:,:)   => null() !plant root biomass lost by fire in each layer, (element,layer,PFT), [g d-2 h-1]
   real(r8), pointer :: THIN_pft(:)                  => null()  !thinning of plant population,                                 [-]
   real(r8), pointer :: CH4ByFire_CumYr_pft(:)       => null()  !plant CH4 emission from fire,                                 [g d-2 ]
   real(r8), pointer :: CO2ByFire_CumYr_pft(:)       => null()  !plant CO2 emission from fire,                                 [g d-2 ]
@@ -64,6 +65,7 @@ contains
   allocate(this%CO2ByFire_CumYr_pft(JP1));this%CO2ByFire_CumYr_pft=spval
   allocate(this%FireLossE_pft(NumPlantChemElms,JP1)); this%FireLossE_pft=spval
   allocate(this%RootLost2Fire_pft(NumPlantChemElms,JP1)); this%RootLost2Fire_pft=spval
+  allocate(this%RootLost2Fire_pvr(NumPlantChemElms,JZ1,JP1)); this%RootLost2Fire_pvr=spval
   allocate(this%PlantElmDistLoss_pft(NumPlantChemElms,JP1)); this%PlantElmDistLoss_pft=spval
   allocate(this%N2ObyFire_CumYr_pft(JP1));this%N2ObyFire_CumYr_pft=spval
   allocate(this%NH3byFire_CumYr_pft(JP1));this%NH3byFire_CumYr_pft=spval
@@ -110,6 +112,7 @@ contains
   if(associated(this%CanopyCutProxy_pft))deallocate(this%CanopyCutProxy_pft);nullify(this%CanopyCutProxy_pft)
   if(associated(this%FireLossE_pft))deallocate(this%FireLossE_pft);nullify(this%FireLossE_pft)
   if(associated(this%RootLost2Fire_pft))deallocate(this%RootLost2Fire_pft);nullify(this%RootLost2Fire_pft)
+  if(associated(this%RootLost2Fire_pvr))deallocate(this%RootLost2Fire_pvr);nullify(this%RootLost2Fire_pvr)
   if(associated(this%THIN_pft))deallocate(this%THIN_pft);nullify(this%THIN_pft)
   if(associated(this%CH4ByFire_CumYr_pft))deallocate(this%CH4ByFire_CumYr_pft);nullify(this%CH4ByFire_CumYr_pft)
   if(associated(this%CO2ByFire_CumYr_pft))deallocate(this%CO2ByFire_CumYr_pft);nullify(this%CO2ByFire_CumYr_pft)

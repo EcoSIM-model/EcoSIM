@@ -53,6 +53,7 @@ module Hour1Mod
   use CanopyDataType
   use EcoSimSumDataType
   use RootDataType
+  use PlantChemDataType, only: SoilChemPrecip_Eros_2D, SolidOMChem_Eros_2D, DOMChem_Eros_2D
   use EcosimBGCFluxType
   use AqueChemDatatype
   use EcoSIMHistMod
@@ -363,7 +364,6 @@ module Hour1Mod
       HydroSubsDIPFlx_col(NY,NX)     = 0._r8
       SurfRunoffPotentM_col(:,NY,NX) = 0._r8
       trcnuts_hydrloss_flx_col(:,NY,NX)=0._r8
-      DOM_FloXSurRunoff_2DH(idom_beg:idom_end,1:jcplx,1:2,1:2,NY,NX) = 0._r8
       trcg_FloXSurRunoff_2D(idg_beg:idg_NH3,1:2,1:2,NY,NX)           = 0._r8
       trcn_FloXSurRunoff_2D(ids_nut_beg:ids_nuts_end,1:2,1:2,NY,NX)  = 0._r8
 
@@ -377,8 +377,6 @@ module Hour1Mod
 !
 !     GAS AND SOLUTE FLUXES
 !
-      DOM_MicpTransp_3D(idom_beg:idom_end,1:jcplx,1:3,:,NY,NX)=0._r8
-
       DO  L=0,NL_col(NY,NX)+1
         RGasTranspFlxPrev_vr(idg_beg:idg_NH3,L,NY,NX)=0._r8
       ENDDO
@@ -420,6 +418,9 @@ module Hour1Mod
 
         trcx_Eros_mol_2D(idx_beg:idx_end,1:2,1:2,NY,NX)  = 0._r8
         trcp_Eros_mol_2D(idsp_beg:idsp_end,1:2,1:2,NY,NX) = 0._r8
+        SoilChemPrecip_Eros_2D(:,1:2,1:2,NY,NX)           = 0._r8
+        SolidOMChem_Eros_2D(:,:,:,1:2,1:2,NY,NX)          = 0._r8
+        DOMChem_Eros_2D(:,1:2,1:2,NY,NX)                  = 0._r8
 
         OMEERhetr_2D(:,:,:,1:2,1:2,NY,NX) = 0._r8
         OMEERauto_2D(:,:,1:2,1:2,NY,NX)   = 0._r8

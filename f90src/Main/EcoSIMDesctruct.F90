@@ -19,6 +19,7 @@ module EcoSIMDesctruct
   use SurfSoilDataType    , only : DestructSurfSoilData
   use GridDataType        , only : DestructGridData
   use RootDataType        , only : DestructRootData
+  use PlantChemDataType   , only : DestructPlantChemData
   use SnowDataType        , only : DestructSnowData
   use PlantTraitDataType  , only : DestructPlantTraits
   use LandSurfDataType    , only : DestructLandSurfData
@@ -114,6 +115,7 @@ module EcoSIMDesctruct
   call DestructPlantTraits
 
   call DestructRootData
+  call DestructPlantChemData
 
   call DestructSnowData
 

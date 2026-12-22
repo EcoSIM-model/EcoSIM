@@ -18,6 +18,7 @@ contains
         call update_hist_columns(this,I,J,NY,NX,ncol)
         call update_hist_soil(this,I,J,NY,NX,ncol)
         call update_hist_plants(this,I,J,NY,NX,ncol)
+        call update_hist_plant_chem(this,NY,NX,ncol)
       ENDDO
     ENDDO
     call PrintInfo('end '//subname)

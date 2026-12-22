@@ -8,6 +8,7 @@ set(PLANT_BGC_SOURCES
   InitVegBGC.F90
   RootGasMod.F90
   NutUptakeMod.F90
+  PlantChemUptakeMod.F90
 	UptakesMod.F90
   NoduleBGCMod.F90
   PlantNonstElmDynMod.F90

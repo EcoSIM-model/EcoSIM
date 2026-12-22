@@ -162,6 +162,50 @@ add_ecosim_executable(CanopyAccountingTest.x CanopyAccountingTest.F90)
 add_test(NAME canopy_exchange_accounting COMMAND CanopyAccountingTest.x)
 add_ecosim_executable(RootUptakeSplitTest.x RootUptakeSplitTest.F90)
 add_test(NAME root_water_chemical_separation COMMAND RootUptakeSplitTest.x)
+add_ecosim_executable(PlantChemUptakeTest.x PlantChemUptakeTest.F90)
+add_test(NAME plant_chem_uptake COMMAND PlantChemUptakeTest.x)
+set_tests_properties(plant_chem_uptake PROPERTIES PASS_REGULAR_EXPRESSION "PlantChemUptakeTest passed")
+target_include_directories(PlantChemUptakeTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/
+  ${CMAKE_BINARY_DIR}/f90src/APIData/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_mods/
+  ${CMAKE_BINARY_DIR}/f90src/Plant_bgc/
+  ${CMAKE_BINARY_DIR}/f90src/DebugTools/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/
+  ${CMAKE_BINARY_DIR}/f90src/Modelpars/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/)
+add_ecosim_executable(PlantChemRootLossTest.x PlantChemRootLossTest.F90)
+add_test(NAME plant_chem_root_loss COMMAND PlantChemRootLossTest.x)
+set_tests_properties(plant_chem_root_loss PROPERTIES PASS_REGULAR_EXPRESSION "PlantChemRootLossTest passed")
+target_include_directories(PlantChemRootLossTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/
+  ${CMAKE_BINARY_DIR}/f90src/APIData/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_mods/
+  ${CMAKE_BINARY_DIR}/f90src/Plant_bgc/
+  ${CMAKE_BINARY_DIR}/f90src/DebugTools/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/
+  ${CMAKE_BINARY_DIR}/f90src/Modelpars/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/)
+add_ecosim_executable(PlantChemTranspTest.x PlantChemTranspTest.F90)
+add_test(NAME plant_chem_transport COMMAND PlantChemTranspTest.x)
+set_tests_properties(plant_chem_transport PROPERTIES PASS_REGULAR_EXPRESSION "PlantChemTranspTest passed")
+target_include_directories(PlantChemTranspTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/
+  ${CMAKE_BINARY_DIR}/f90src/Modelpars/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/Transport/Nonsalt/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/)
+add_ecosim_executable(PlantChemNameTest.x PlantChemNameTest.F90)
+add_test(NAME plant_chem_name_unique COMMAND PlantChemNameTest.x ok)
+set_tests_properties(plant_chem_name_unique PROPERTIES PASS_REGULAR_EXPRESSION "PlantChemNameTest passed")
+add_test(NAME plant_chem_name_duplicate COMMAND PlantChemNameTest.x dup)
+set_tests_properties(plant_chem_name_duplicate PROPERTIES PASS_REGULAR_EXPRESSION "plant_chem_name must be unique")
+target_include_directories(PlantChemNameTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/)
 add_ecosim_executable(PlantPhaseWorkTest.x PlantPhaseWorkTest.F90)
 add_test(NAME plant_hydraulic_bgc_handoff COMMAND PlantPhaseWorkTest.x)
 target_include_directories(PlantPhaseWorkTest.x PRIVATE

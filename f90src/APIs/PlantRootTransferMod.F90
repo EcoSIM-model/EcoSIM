@@ -39,6 +39,8 @@ module PlantRootTransferMod
   use SoilBGCDataType
   use PlantMgmtDataType
   use PlantAPICommonData
+  use PlantChemDataType, only: SoilChemDisol_vr, RootChemUptk_vr, RootChemNonst_rpvr, RootChemStrut_rpvr, RootChemNodul_pvr, &
+                               ShootChem_pft, ShootChemXylem_pft
   implicit none
   private
   public :: ReceivePlantRoots
@@ -175,6 +177,11 @@ contains
     ENDDO
 
     RootNonstOMConc_pvr(:,:,NZ,NY,NX)=sum(RootNonstructElmConc_pvr(:,:,:,NZ,NY,NX),dim=1)
+    DO L=1,NK_col(NY,NX)
+      RootChemNonst_rpvr(:,:,L,NZ,NY,NX)=plt_rbgc%RootChemNonst_rpvr(:,:,L,NZ)
+      RootChemStrut_rpvr(:,:,L,NZ,NY,NX)=plt_rbgc%RootChemStrut_rpvr(:,:,L,NZ)
+      RootChemNodul_pvr(:,L,NZ,NY,NX)=plt_rbgc%RootChemNodul_pvr(:,L,NZ)
+    ENDDO
   end subroutine ReceivePlantRoots
 
   subroutine SendPlantRoots(NY,NX,NZ)
@@ -189,7 +196,8 @@ contains
     plt_ew%RootAxialKond2H2O_pvr(:,:,NZ)=RootAxialKond2H2O_pvr(:,:,NZ,NY,NX)
     plt_rbgc%RootAtmGasConductance_rpvr(:,:,:,NZ)=RootAtmGasConductance_rpvr(:,:,:,NZ,NY,NX)
 
-    DO L=1,NL_col(NY,NX)
+    ! Same layers as the copy back to the column, which can reach NK_col = NL_col+1.
+    DO L=1,NK_col(NY,NX)
       DO NE=1,NumPlantChemElms
         plt_biom%RootNodulStrutElms_rpvr(NE,L,NZ) =RootNodulStrutElms_rpvr(NE,L,NZ,NY,NX)
       ENDDO
@@ -263,6 +271,11 @@ contains
       plt_morph%Root1stSpecLen_pft(N,NZ)    = Root1stSpecLen_pft(N,NZ,NY,NX)
       plt_morph%RootRaidus_rpft(N,NZ)       = RootRaidus_rpft(N,NZ,NY,NX)
       plt_morph%Root2ndSpecLen_pft(N,NZ)    = Root2ndSpecLen_pft(N,NZ,NY,NX)
+    ENDDO
+    DO L=1,NK_col(NY,NX)
+      plt_rbgc%RootChemNonst_rpvr(:,:,L,NZ)=RootChemNonst_rpvr(:,:,L,NZ,NY,NX)
+      plt_rbgc%RootChemStrut_rpvr(:,:,L,NZ)=RootChemStrut_rpvr(:,:,L,NZ,NY,NX)
+      plt_rbgc%RootChemNodul_pvr(:,L,NZ)=RootChemNodul_pvr(:,L,NZ,NY,NX)
     ENDDO
   end subroutine SendPlantRoots
 end module PlantRootTransferMod

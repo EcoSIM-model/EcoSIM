@@ -30,6 +30,9 @@ module SoilLayerDynMod
   use SurfSoilDataType
   use SurfLitterDataType
   use EcosimConst
+  use PlantChemConfigMod, only: NumPlantChems
+  use PlantChemDataType,  only: SoilChemDisol_vr, SoilChemPrecip_vr, SolidOMChem_vr, DOMChem_vr, &
+                                RootChemNonst_rpvr, RootChemStrut_rpvr, RootChemNodul_pvr
 implicit none
 
 
@@ -87,6 +90,8 @@ implicit none
   real(r8) :: ENGY0X,ENGY0,ENGY1X,ENGY1
   real(r8) :: XVOLWP   !volume of mobile water in litter layer
   real(r8) :: twat
+  real(r8) :: WatDonor0   !donor micropore (or litter) water before the transfer, [m3 d-2]
+  real(r8) :: FWatMoved   !fraction of donor micropore (or litter) water transferred, [-]
   !     begin_execution
   !     SOIL SUBSIDENCE
   !
@@ -147,11 +152,25 @@ implicit none
               call MoveFertMinerals(L,L_donor,L_rcept,NY,NX,FX,FO,FHO)
             ENDIF
 
+            WatDonor0=VLWatMicP_vr(L_donor,NY,NX)
             call MoveHeatWat(I,J,L,L_donor,L_rcept,NY,NX,FO,FX,XVOLWP,FHO,FWO)
             !
             !     SOIL FERTILIZER
             !
             call MoveFertSalt(L,L_donor,L_rcept,NY,NX,FX,FWO)
+            !
+            !     PLANT CHEMICALS
+            !     Dissolved chemical follows the donor water moved; surface
+            !     litter water moves by its own fraction, not by FWO.
+            !
+            IF(L_donor.EQ.0)THEN
+              FWatMoved=0._r8
+              IF(WatDonor0.GT.ZEROS(NY,NX))FWatMoved= &
+                AZMAX1(AMIN1(1._r8,(WatDonor0-VLWatMicP_vr(0,NY,NX))/WatDonor0))
+            ELSE
+              FWatMoved=FWO
+            ENDIF
+            call MoveSoilPlantChem(L,L_donor,L_rcept,NY,NX,FX,FWatMoved)
             !
             !     SOIL SOLUTES IN BAND
             !
@@ -1104,6 +1123,9 @@ implicit none
       trcp_saltpml_vr(NTP,L1,NY,NX)=trcp_saltpml_vr(NTP,L1,NY,NX)+FX*trcp_saltpml_vr(NTP,L0,NY,NX)
     ENDDO
 
+    ! Precipitated plant chemical moves with the soil solids.
+    SoilChemPrecip_vr(:,L1,NY,NX) = SoilChemPrecip_vr(:,L1,NY,NX)+FX*SoilChemPrecip_vr(:,L0,NY,NX)
+
     DO idg=idg_beg,idg_NH3
       trcg_gasml_vr(idg,L1,NY,NX)=trcg_gasml_vr(idg,L1,NY,NX)+FX*trcg_gasml_vr(idg,L0,NY,NX)
       trcg_root_vr(idg,L1,NY,NX)=trcg_root_vr(idg,L1,NY,NX)+FX*trcg_root_vr(idg,L0,NY,NX)
@@ -1143,6 +1165,9 @@ implicit none
         DO NE=1,NumPlantChemElms
            RootMycoNonstElms_rpvr(NE,N,L1,NZ,NY,NX)=RootMycoNonstElms_rpvr(NE,N,L1,NZ,NY,NX)+FX* RootMycoNonstElms_rpvr(NE,N,L0,NZ,NY,NX)
         ENDDO
+        ! Root plant chemical moves with its root carriers.
+        RootChemNonst_rpvr(:,N,L1,NZ,NY,NX) = RootChemNonst_rpvr(:,N,L1,NZ,NY,NX)+FX*RootChemNonst_rpvr(:,N,L0,NZ,NY,NX)
+        RootChemStrut_rpvr(:,N,L1,NZ,NY,NX) = RootChemStrut_rpvr(:,N,L1,NZ,NY,NX)+FX*RootChemStrut_rpvr(:,N,L0,NZ,NY,NX)
         RootMycoActiveBiomC_pvr(N,L1,NZ,NY,NX) = RootMycoActiveBiomC_pvr(N,L1,NZ,NY,NX)+FX*RootMycoActiveBiomC_pvr(N,L0,NZ,NY,NX)
         PopuRootMycoC_pvr(N,L1,NZ,NY,NX)       = PopuRootMycoC_pvr(N,L1,NZ,NY,NX)+FX* PopuRootMycoC_pvr(N,L0,NZ,NY,NX)
         RootProteinC_pvr(N,L1,NZ,NY,NX)        = RootProteinC_pvr(N,L1,NZ,NY,NX)+FX*RootProteinC_pvr(N,L0,NZ,NY,NX)
@@ -1160,6 +1185,7 @@ implicit none
         RootNodulStrutElms_rpvr(NE,L1,NZ,NY,NX) = RootNodulStrutElms_rpvr(NE,L1,NZ,NY,NX)+FX*RootNodulStrutElms_rpvr(NE,L0,NZ,NY,NX)
         RootNodulNonstElms_rpvr(NE,L1,NZ,NY,NX) = RootNodulNonstElms_rpvr(NE,L1,NZ,NY,NX)+FX*RootNodulNonstElms_rpvr(NE,L0,NZ,NY,NX)
       ENDDO
+      RootChemNodul_pvr(:,L1,NZ,NY,NX) = RootChemNodul_pvr(:,L1,NZ,NY,NX)+FX*RootChemNodul_pvr(:,L0,NZ,NY,NX)
     ENDDO
   ENDIF
 
@@ -1171,6 +1197,8 @@ implicit none
   VLMicP_vr(L1,NY,NX)             = VLMicP_vr(L1,NY,NX)    +FX*VLMicP_vr(L0,NY,NX)
   VLSoilMicP_vr(L1,NY,NX)         = VLSoilMicP_vr(L1,NY,NX)+FX*VLSoilMicP_vr(L0,NY,NX)
   VLWatMicPX_vr(L1,NY,NX)         = VLWatMicP_vr(L1,NY,NX)
+  ! Dissolved plant chemical moves with the micropore (or litter) water.
+  SoilChemDisol_vr(:,L1,NY,NX)    = SoilChemDisol_vr(:,L1,NY,NX)+FX*SoilChemDisol_vr(:,L0,NY,NX)
 
   ! Reconstruct temperature after both macropore and micropore water transfers.
   ENGY1                           = VHeatCapacity_vr(L1,NY,NX)*TKS_vr(L1,NY,NX)
@@ -1254,6 +1282,9 @@ implicit none
         ENDDO
       ENDDO
     ENDDO
+    ! Plant chemical in organic matter moves with it.
+    SolidOMChem_vr(:,:,:,L1,NY,NX) = SolidOMChem_vr(:,:,:,L1,NY,NX)+FX*SolidOMChem_vr(:,:,:,L0,NY,NX)
+    DOMChem_vr(:,L1,NY,NX)         = DOMChem_vr(:,L1,NY,NX)+FX*DOMChem_vr(:,L0,NY,NX)
   ENDIF
 
   DO ids=ids_beg,ids_end
@@ -1299,6 +1330,8 @@ implicit none
       trcp_saltpml_vr(NTP,L0,NY,NX)=FY*trcp_saltpml_vr(NTP,L0,NY,NX)
     ENDDO
 
+    SoilChemPrecip_vr(:,L0,NY,NX) = FY*SoilChemPrecip_vr(:,L0,NY,NX)
+
     DO idg=idg_beg,idg_NH3
       trcg_gasml_vr(idg,L0,NY,NX)=FY*trcg_gasml_vr(idg,L0,NY,NX)
       trcg_root_vr(idg,L0,NY,NX)=FY*trcg_root_vr(idg,L0,NY,NX)
@@ -1332,6 +1365,8 @@ implicit none
         DO NE=1,NumPlantChemElms
           RootMycoNonstElms_rpvr(NE,N,L0,NZ,NY,NX)=FY* RootMycoNonstElms_rpvr(NE,N,L0,NZ,NY,NX)
         ENDDO
+        RootChemNonst_rpvr(:,N,L0,NZ,NY,NX) = FY*RootChemNonst_rpvr(:,N,L0,NZ,NY,NX)
+        RootChemStrut_rpvr(:,N,L0,NZ,NY,NX) = FY*RootChemStrut_rpvr(:,N,L0,NZ,NY,NX)
         RootMycoActiveBiomC_pvr(N,L0,NZ,NY,NX) = FY*RootMycoActiveBiomC_pvr(N,L0,NZ,NY,NX)
         PopuRootMycoC_pvr(N,L0,NZ,NY,NX)       = FY* PopuRootMycoC_pvr(N,L0,NZ,NY,NX)
         RootProteinC_pvr(N,L0,NZ,NY,NX)        = FY*RootProteinC_pvr(N,L0,NZ,NY,NX)
@@ -1350,6 +1385,7 @@ implicit none
 
         RootNodulNonstElms_rpvr(NE,L0,NZ,NY,NX)=FY*RootNodulNonstElms_rpvr(NE,L0,NZ,NY,NX)
       ENDDO
+      RootChemNodul_pvr(:,L0,NZ,NY,NX) = FY*RootChemNodul_pvr(:,L0,NZ,NY,NX)
     ENDDO
   ENDIF
 
@@ -1360,6 +1396,7 @@ implicit none
   VLMicP_vr(L0,NY,NX)             = FY*VLMicP_vr(L0,NY,NX)
   VLSoilMicP_vr(L0,NY,NX)         = FY*VLSoilMicP_vr(L0,NY,NX)
   VLWatMicPX_vr(L0,NY,NX)         = VLWatMicP_vr(L0,NY,NX)
+  SoilChemDisol_vr(:,L0,NY,NX)    = FY*SoilChemDisol_vr(:,L0,NY,NX)
   ENGY0                           = FY*ENGY0
   VHeatCapSolidSoil_vr(L0,NY,NX) = FY*VHeatCapSolidSoil_vr(L0,NY,NX)
   if(L0>0)VHeatCapMineralSoil_vr(L0,NY,NX)=FY*VHeatCapMineralSoil_vr(L0,NY,NX)
@@ -1447,6 +1484,8 @@ implicit none
         ENDDO
       ENDDO
     ENDDO
+    SolidOMChem_vr(:,:,:,L0,NY,NX) = FY*SolidOMChem_vr(:,:,:,L0,NY,NX)
+    DOMChem_vr(:,L0,NY,NX)         = FY*DOMChem_vr(:,L0,NY,NX)
   ENDIF
 
   call PrintInfo('end '//subname)
@@ -1474,6 +1513,9 @@ implicit none
   real(r8) :: FXOHC,FXOHN,FXOHP,FXOHA,FXOSC,FXOSA,FXOSN,FXOSP
   real(r8) :: FXOMC,FXOMN,FXOMP,FXORC,FXORN,FXORP,FXOQC
   real(r8) :: FXGA,FXGP
+  real(r8) :: DOCMovable   !donor DOC that moves with FXO: micropore, sorbed and, if both layers have macropores, macropore, [gC d-2]
+  real(r8) :: DOCAll       !donor micropore, macropore and sorbed DOC, [gC d-2]
+  real(r8) :: FDOMChem     !fraction of donor dissolved organic chemical moved, [-]
   
 ! begin_execution
   IF(IFLGL(L,3).EQ.0 .AND. L0.NE.0 &
@@ -1484,6 +1526,15 @@ implicit none
     ELSE
       FXO=AMIN1(0.5,FO*AMIN1(10.0,CORGCI_vr(L1,NY,NX)/CORGCI_vr(L0,NY,NX)))
     ENDIF
+
+    ! Dissolved organic chemical moves with the share of the donor's DOC
+    ! moved below: macropore DOC moves only if both layers have macropores.
+    DOCMovable=sum(max(0._r8,DOM_MicP_vr(idom_doc,1:jcplx,L0,NY,NX))) &
+      +sum(max(0._r8,SorbedOM_vr(idom_doc,1:jcplx,L0,NY,NX)))
+    DOCAll=DOCMovable+sum(max(0._r8,DOM_MacP_vr(idom_doc,1:jcplx,L0,NY,NX)))
+    IF(SoilFracAsMacP_vr(L1,NY,NX).GT.ZERO.AND.SoilFracAsMacP_vr(L0,NY,NX).GT.ZERO)DOCMovable=DOCAll
+    FDOMChem=FXO
+    IF(DOCAll.GT.0._r8)FDOMChem=FXO*DOCMovable/DOCAll
 
     DO  K=1,jcplx
       DO  N=1,NumMicbHFunGrupsPerCmplx
@@ -1549,6 +1600,8 @@ implicit none
         ENDDO
       ENDDO
     ENDDO
+    ! Plant chemical in organic matter moves with it.
+    call MoveOMChem(L0,L1,NY,NX,FXO,FDOMChem)
 !
 !     ROOTS (why return?) 05/21/2022, jyt
 !
@@ -1861,6 +1914,66 @@ implicit none
 
 !------------------------------------------------------------------------------------------
 
+  subroutine MoveOMChem(L0,L1,NY,NX,FXO,FDOMChem)
+  ! Description:
+  ! Move the plant chemical held in organic matter from layer L0 to layer
+  ! L1, as MoveSOM does for the organic pools themselves: the fraction FXO
+  ! of the solid organic chemical, and the fraction FDOMChem of the
+  ! dissolved organic chemical, the share of the donor's DOC moved.
+  implicit none
+  integer, intent(in)  :: L0      !source layer, [-]
+  integer, intent(in)  :: L1      !receiving layer, [-]
+  integer, intent(in)  :: NY,NX   !grid row and column indices, [-]
+  real(r8), intent(in) :: FXO     !fraction of source-layer organic matter transferred, [-]
+  real(r8), intent(in) :: FDOMChem !fraction of source-layer dissolved organic chemical transferred, [-]
+
+  character(len=*), parameter :: subname='MoveOMChem'
+  real(r8) :: ChemMoved(size(SolidOMChem_vr,1),size(SolidOMChem_vr,2),size(SolidOMChem_vr,3)) !solid organic chemical moved, (chem,component,complex), [g d-2]
+  real(r8) :: DOMChemMoved(size(DOMChem_vr,1))   !dissolved organic chemical moved, (chem), [g d-2]
+
+  call PrintInfo('beg '//subname)
+  ChemMoved                      = FXO*SolidOMChem_vr(:,:,:,L0,NY,NX)
+  SolidOMChem_vr(:,:,:,L1,NY,NX) = SolidOMChem_vr(:,:,:,L1,NY,NX)+ChemMoved
+  SolidOMChem_vr(:,:,:,L0,NY,NX) = SolidOMChem_vr(:,:,:,L0,NY,NX)-ChemMoved
+  DOMChemMoved                   = FDOMChem*DOMChem_vr(:,L0,NY,NX)
+  DOMChem_vr(:,L1,NY,NX)         = DOMChem_vr(:,L1,NY,NX)+DOMChemMoved
+  DOMChem_vr(:,L0,NY,NX)         = DOMChem_vr(:,L0,NY,NX)-DOMChemMoved
+  call PrintInfo('end '//subname)
+  end subroutine MoveOMChem
+!------------------------------------------------------------------------------------------
+
+  subroutine MoveSoilPlantChem(L,L0,L1,NY,NX,FX,FWO)
+  ! Description:
+  ! Move plant chemicals between layers when layer edges shift. The
+  ! dissolved pool follows the donor's micropore (or surface litter) water,
+  ! and the precipitated pool of a soil donor follows the soil solid, like
+  ! the other precipitates. Litter precipitate is not moved.
+  implicit none
+  integer, intent(in)  :: L       !layer whose edge moved, [-]
+  integer, intent(in)  :: L0      !source layer, [-]
+  integer, intent(in)  :: L1      !receiving layer, [-]
+  integer, intent(in)  :: NY,NX   !grid row and column indices, [-]
+  real(r8), intent(in) :: FX      !fraction of layer L transferred, [-]
+  real(r8), intent(in) :: FWO     !fraction of source-layer micropore (or litter) water transferred, [-]
+
+  character(len=*), parameter :: subname='MoveSoilPlantChem'
+  integer  :: ic
+  real(r8) :: ChemMoved           !chemical transferred from L0 to L1, [g d-2]
+
+  call PrintInfo('beg '//subname)
+  DO ic=1,NumPlantChems
+    ChemMoved                     = FWO*SoilChemDisol_vr(ic,L0,NY,NX)
+    SoilChemDisol_vr(ic,L1,NY,NX) = SoilChemDisol_vr(ic,L1,NY,NX)+ChemMoved
+    SoilChemDisol_vr(ic,L0,NY,NX) = SoilChemDisol_vr(ic,L0,NY,NX)-ChemMoved
+
+    IF(L0.EQ.0)CYCLE
+    ChemMoved                      = AMIN1(FX*SoilChemPrecip_vr(ic,L,NY,NX),SoilChemPrecip_vr(ic,L0,NY,NX))
+    SoilChemPrecip_vr(ic,L1,NY,NX) = SoilChemPrecip_vr(ic,L1,NY,NX)+ChemMoved
+    SoilChemPrecip_vr(ic,L0,NY,NX) = SoilChemPrecip_vr(ic,L0,NY,NX)-ChemMoved
+  ENDDO
+  call PrintInfo('end '//subname)
+  end subroutine MoveSoilPlantChem
+!------------------------------------------------------------------------------------------
   subroutine MoveFertMinerals(L,L0,L1,NY,NX,FX,FO,FHO)
   implicit none
   integer, intent(in) :: L,L0,L1,NY,NX

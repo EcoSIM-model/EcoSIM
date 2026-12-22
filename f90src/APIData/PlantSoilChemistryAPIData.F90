@@ -1,30 +1,32 @@
 module PlantSoilChemistryAPIData
   ! Owns the soilchemistry API type, instance and lifecycle procedures.
   use PlantAPICommonData
+  use PlantChemConfigMod, only: NumPlantChems
   implicit none
   private
   public :: plt_soilchem_init, plt_soilchem_destroy
 
   type, public :: plant_soilchem_type
   real(r8), pointer :: FracBulkSOMC_vr(:,:)           => null()  !fraction of total organic C in complex,       [-]
-  real(r8), pointer :: PlantElmAllocMat4Litr(:,:,:,:)      => null() !litter kinetic fraction,                       [-]
+  real(r8), pointer :: PlantElmAllocMat4Litr(:,:,:,:) => null() !litter kinetic fraction,                       [-]
   real(r8), pointer :: TScal4Difsvity_vr(:)           => null()  !temperature effect on diffusivity,[-]
   real(r8), pointer :: FracAirFilledSoilPoreM_vr(:,:) => null()  !soil air-filled porosity,                     [m3 m-3]
   real(r8), pointer :: DiffusivitySolutEffM_vr(:,:)   => null()  !coefficient for dissolution - volatilization, [-]
-  real(r8), pointer :: SoilBulkModulus4RootPent_vr(:)   => null()  !elastic modulus of the undisturbed soil, [MPa]
-  real(r8), pointer :: SoilModulus4RootRadialexp_vr(:) => null() ! soil modulus for root radial expansion, [MPa]
+  real(r8), pointer :: SoilBulkModulus4RootPent_vr(:) => null()  !elastic modulus of the undisturbed soil, [MPa]
+  real(r8), pointer :: SoilModulus4RootRadialexp_vr(:)=> null() ! soil modulus for root radial expansion, [MPa]
   real(r8), pointer :: SoilBulkDensity_vr(:)          => null()  !soil bulk density,                            [Mg m-3]
   real(r8), pointer :: trc_solcl_vr(:,:)              => null()  !aqueous tracer concentration, [g m-3]
   real(r8), pointer :: trcg_gascl_vr(:,:)             => null()  !gaseous tracer concentration, [g m-3]
   real(r8), pointer :: CSoilOrgM_vr(:,:)              => null()  !soil organic C content, [gC kg soil-1]
-  real(r8), pointer :: HYCDMicP4RootUptake_vr(:) => null()  !soil micropore hydraulic conductivity for root water uptake, [m MPa-1 h-1]
-  real(r8), pointer :: GasDifcT_vr(:,:)                => null()  !gaseous diffusivity, [m2 h-1]
-  real(r8), pointer :: SoluteDifusvtyT_vr(:,:)         => null()  !aqueous diffusivity, [m2 h-1]
+  real(r8), pointer :: HYCDMicP4RootUptake_vr(:)      => null()  !soil micropore hydraulic conductivity for root water uptake, [m MPa-1 h-1]
+  real(r8), pointer :: GasDifcT_vr(:,:)               => null()  !gaseous diffusivity, [m2 h-1]
+  real(r8), pointer :: SoluteDifusvtyT_vr(:,:)        => null()  !aqueous diffusivity, [m2 h-1]
   real(r8), pointer :: trcg_gasml_vr(:,:)             => null()  !gas layer mass, [g d-2]
   real(r8), pointer :: GasSolbility_vr(:,:)           => null()  !gas solubility,                                [m3 m-3]
   real(r8), pointer :: THETW_vr(:)                    => null()  !volumetric water content, [m3 m-3]
   real(r8), pointer :: SoilWatAirDry_vr(:)            => null()  !air-dry water content,                        [m3 m-3]
   real(r8), pointer :: VLSoilPoreMicP_vr(:)           => null()  !volume of soil layer,	[m3 d-2]
+  real(r8), pointer :: SoilChemDisol_vr(:,:)          => null()  !dissolved plant chemical in soil water, (chem,layer), [g d-2]
   real(r8), pointer :: trcs_VLN_vr(:,:)               => null()  !effective relative tracer volume, [-]
   real(r8), pointer :: VLSoilMicP_vr(:)               => null()  !total micropore volume in layer, [m3 d-2]
   real(r8), pointer :: VLiceMicP_vr(:)                => null()  !soil micropore ice content,   [m3 d-2]
@@ -79,6 +81,7 @@ contains
   allocate(this%SoilModulus4RootRadialexp_vr(JZ1)); this%SoilModulus4RootRadialexp_vr=spval
   allocate(this%SoilBulkDensity_vr(0:JZ1));this%SoilBulkDensity_vr=spval
   allocate(this%HYCDMicP4RootUptake_vr(JZ1));this%HYCDMicP4RootUptake_vr=spval
+  allocate(this%SoilChemDisol_vr(NumPlantChems,JZ1));this%SoilChemDisol_vr=0._r8
 
   end subroutine plt_soilchem_init
 
@@ -135,6 +138,7 @@ contains
 !  if(allocated(CO2G))deallocate(CO2G)
 !  if(allocated(CLSGL))deallocate(CLSGL)
 !  if(allocated(CQSGL))deallocate(CQSGL)
+  if(associated(this%SoilChemDisol_vr))deallocate(this%SoilChemDisol_vr);nullify(this%SoilChemDisol_vr)
 
   end subroutine plt_soilchem_destroy
 end module PlantSoilChemistryAPIData
