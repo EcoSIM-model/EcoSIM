@@ -1513,6 +1513,9 @@ implicit none
   real(r8) :: FXOHC,FXOHN,FXOHP,FXOHA,FXOSC,FXOSA,FXOSN,FXOSP
   real(r8) :: FXOMC,FXOMN,FXOMP,FXORC,FXORN,FXORP,FXOQC
   real(r8) :: FXGA,FXGP
+  real(r8) :: DOCMovable   !donor DOC that moves with FXO: micropore, sorbed and, if both layers have macropores, macropore, [gC d-2]
+  real(r8) :: DOCAll       !donor micropore, macropore and sorbed DOC, [gC d-2]
+  real(r8) :: FDOMChem     !fraction of donor dissolved organic chemical moved, [-]
   
 ! begin_execution
   IF(IFLGL(L,3).EQ.0 .AND. L0.NE.0 &
@@ -1523,6 +1526,15 @@ implicit none
     ELSE
       FXO=AMIN1(0.5,FO*AMIN1(10.0,CORGCI_vr(L1,NY,NX)/CORGCI_vr(L0,NY,NX)))
     ENDIF
+
+    ! Dissolved organic chemical moves with the share of the donor's DOC
+    ! moved below: macropore DOC moves only if both layers have macropores.
+    DOCMovable=sum(max(0._r8,DOM_MicP_vr(idom_doc,1:jcplx,L0,NY,NX))) &
+      +sum(max(0._r8,SorbedOM_vr(idom_doc,1:jcplx,L0,NY,NX)))
+    DOCAll=DOCMovable+sum(max(0._r8,DOM_MacP_vr(idom_doc,1:jcplx,L0,NY,NX)))
+    IF(SoilFracAsMacP_vr(L1,NY,NX).GT.ZERO.AND.SoilFracAsMacP_vr(L0,NY,NX).GT.ZERO)DOCMovable=DOCAll
+    FDOMChem=FXO
+    IF(DOCAll.GT.0._r8)FDOMChem=FXO*DOCMovable/DOCAll
 
     DO  K=1,jcplx
       DO  N=1,NumMicbHFunGrupsPerCmplx
@@ -1589,7 +1601,7 @@ implicit none
       ENDDO
     ENDDO
     ! Plant chemical in organic matter moves with it.
-    call MoveOMChem(L0,L1,NY,NX,FXO)
+    call MoveOMChem(L0,L1,NY,NX,FXO,FDOMChem)
 !
 !     ROOTS (why return?) 05/21/2022, jyt
 !
@@ -1902,16 +1914,18 @@ implicit none
 
 !------------------------------------------------------------------------------------------
 
-  subroutine MoveOMChem(L0,L1,NY,NX,FXO)
+  subroutine MoveOMChem(L0,L1,NY,NX,FXO,FDOMChem)
   ! Description:
-  ! Move the fraction FXO of the plant chemical held in solid and dissolved
-  ! organic matter from layer L0 to layer L1, as MoveSOM does for the
-  ! organic pools themselves.
+  ! Move the plant chemical held in organic matter from layer L0 to layer
+  ! L1, as MoveSOM does for the organic pools themselves: the fraction FXO
+  ! of the solid organic chemical, and the fraction FDOMChem of the
+  ! dissolved organic chemical, the share of the donor's DOC moved.
   implicit none
   integer, intent(in)  :: L0      !source layer, [-]
   integer, intent(in)  :: L1      !receiving layer, [-]
   integer, intent(in)  :: NY,NX   !grid row and column indices, [-]
   real(r8), intent(in) :: FXO     !fraction of source-layer organic matter transferred, [-]
+  real(r8), intent(in) :: FDOMChem !fraction of source-layer dissolved organic chemical transferred, [-]
 
   character(len=*), parameter :: subname='MoveOMChem'
   real(r8) :: ChemMoved(size(SolidOMChem_vr,1),size(SolidOMChem_vr,2),size(SolidOMChem_vr,3)) !solid organic chemical moved, (chem,component,complex), [g d-2]
@@ -1921,7 +1935,7 @@ implicit none
   ChemMoved                      = FXO*SolidOMChem_vr(:,:,:,L0,NY,NX)
   SolidOMChem_vr(:,:,:,L1,NY,NX) = SolidOMChem_vr(:,:,:,L1,NY,NX)+ChemMoved
   SolidOMChem_vr(:,:,:,L0,NY,NX) = SolidOMChem_vr(:,:,:,L0,NY,NX)-ChemMoved
-  DOMChemMoved                   = FXO*DOMChem_vr(:,L0,NY,NX)
+  DOMChemMoved                   = FDOMChem*DOMChem_vr(:,L0,NY,NX)
   DOMChem_vr(:,L1,NY,NX)         = DOMChem_vr(:,L1,NY,NX)+DOMChemMoved
   DOMChem_vr(:,L0,NY,NX)         = DOMChem_vr(:,L0,NY,NX)-DOMChemMoved
   call PrintInfo('end '//subname)
