@@ -188,6 +188,16 @@ target_include_directories(PlantChemRootLossTest.x PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/Modelpars/
   ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
   ${CMAKE_BINARY_DIR}/f90src/Mesh/)
+add_ecosim_executable(PlantChemTranspTest.x PlantChemTranspTest.F90)
+add_test(NAME plant_chem_transport COMMAND PlantChemTranspTest.x)
+set_tests_properties(plant_chem_transport PROPERTIES PASS_REGULAR_EXPRESSION "PlantChemTranspTest passed")
+target_include_directories(PlantChemTranspTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/
+  ${CMAKE_BINARY_DIR}/f90src/Modelpars/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/Transport/Nonsalt/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/)
 add_ecosim_executable(PlantPhaseWorkTest.x PlantPhaseWorkTest.F90)
 add_test(NAME plant_hydraulic_bgc_handoff COMMAND PlantPhaseWorkTest.x)
 target_include_directories(PlantPhaseWorkTest.x PRIVATE

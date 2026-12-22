@@ -283,7 +283,8 @@ contains
   ! Description:
   ! Visit every transport face once, in the face layout of the slow solute
   ! transport: litter-to-soil infiltration, soil faces owned by each layer
-  ! (east, south, below, including domain boundaries), west and north
+  ! with pore space (east, south, below, including domain boundaries;
+  ! layers without pore space are skipped, as in TracerXInterGridsM), west and north
   ! boundary faces, and litter-layer surface-runoff faces.
   implicit none
   integer, intent(in) :: iPass                       !iCountOutflow or iMoveChem, [-]
@@ -306,7 +307,11 @@ contains
       call MoveOnFace(iPass,Carrier,0,NY,NX,NU_col(NY,NX),NY,NX,Face_3D(iVerticalDirection,NU_col(NY,NX),NY,NX))
 
       ! Soil faces owned by each layer, as in the transport flux gathering.
+      ! Layers without pore space own no faces: a vertical flux into the next
+      ! active layer is stored at the receiver's slot, which the active layer
+      ! above already visits.
       DO L=NU_col(NY,NX),NL_col(NY,NX)
+        IF(VLSoilPoreMicP_vr(L,NY,NX).LE.ZEROS2(NY,NX))CYCLE
         DO N=FlowDirIndicator_col(NY,NX),3
           IF(N.EQ.iWestEastDirection)THEN
             N4=NX+1; N5=NY; N6=L
