@@ -221,7 +221,7 @@ variables:
 	float HYP_SLM(npfts) ;
 		HYP_SLM:units = "m gC-1" ;
 		HYP_SLM:long_name = "Hypocotyl length per unit basal-axis C per plant" ;
-		HYP_SLM:comment = "Before emergence the hypocotyl height is HYP_SLM x basal-axis C per plant at node 0, never decreasing; emergence when it clears the seeding depth. The axis C follows a sink-driven draw at the rate set by HYP_RTT and HYP_TB (seed-zone degree-days and water), capped by the seed reserve, so HYP_SLM sets the C cost per length and the deepest emergence the reserve can fund. Model default 8, used for all PFTs here. Added 2026-11-29; replaces HYP_RATE." ;
+		HYP_SLM:comment = "Before emergence the hypocotyl height is HYP_SLM x basal-axis C per plant at node 0, never decreasing; emergence when it clears the seeding depth. The axis C follows a sink-driven draw at the rate set by HYP_RTT and HYP_TB (seed-zone degree-days and water), capped by the seed reserve, so HYP_SLM sets the C cost per length and the deepest emergence the reserve can fund. Model fallback 8; individual PFT table values override it. gr3s entries set to 28 on 2026-12-21. Added 2026-11-29; replaces HYP_RATE." ;
 		HYP_SLM:valid_range = 0.f, 10000.f ;
 		HYP_SLM:default_value = 8.f ;
 	byte I2EXP(npfts) ;
@@ -1739,10 +1739,10 @@ data:
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 
     1, 1, 0.4, 1, 1, 1, 1, 1, 0.66, 0.9, 1, 1, 1, 1 ;
 
- HYP_SLM = 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 
+ HYP_SLM = 28, 28, 8, 8, 8, 8, 8, 28, 8, 8, 8, 8, 28, 8, 8, 8, 8, 8, 8, 8, 8, 
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 28, 8, 28, 8, 8, 8, 8, 8, 
     8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 
-    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 
-    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 ;
+    8, 8, 8, 8, 8, 8, 8, 28, 8, 8, 8, 8, 8, 8 ;
 
  I2EXP = 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 
     1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 
