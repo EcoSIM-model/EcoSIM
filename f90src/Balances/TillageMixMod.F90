@@ -30,6 +30,8 @@ module TillageMixMod
   use EcoSIMCtrlDataType
   USE EcoSimSumDataType
   use PlantChemDataType,    only: SoilChemDisol_vr, SoilChemPrecip_vr, SolidOMChem_vr, DOMChem_vr
+  use PlantChemConfigMod,   only: NumPlantChems
+  use TracerIDMod,          only: idom_doc
   implicit none
   character(len=*),private, parameter :: mod_filename =&
      __FILE__
@@ -59,6 +61,8 @@ module TillageMixMod
   real(r8) :: TX
   integer  :: NTX,NTP,NTG,NTSA,NTN,idom,MID,NE
   real(r8) :: FI(JZ),TI(JZ),TI1,FI1
+  real(r8) :: MacDOMChem(NumPlantChems,JZ)   !dissolved organic chemical in soil macropore DOC, held out of mixing, (chem,layer), [g d-2]
+  real(r8) :: DOCAll                         !layer micropore, macropore and sorbed DOC, [gC d-2]
   logical :: TillTest,tillTestL
 
 !     begin_execution
@@ -168,6 +172,19 @@ module TillageMixMod
 
   CALL MixExtensive3D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, mBiomeAutor_vr(:,:,0:JZ,NY,NX),XCORP0)
 
+  ! Soil macropore DOC is not mixed between layers (it only joins the
+  ! micropores of its own layer below), so its share of the dissolved
+  ! organic chemical is held out of the mixing and kept in its layer.
+  DO L=NU_col(NY,NX),LL
+    DOCAll=sum(max(0._r8,DOM_MicP_vr(idom_doc,1:micpar%jcplx,L,NY,NX))) &
+      +sum(max(0._r8,DOM_MacP_vr(idom_doc,1:micpar%jcplx,L,NY,NX))) &
+      +sum(max(0._r8,SorbedOM_vr(idom_doc,1:micpar%jcplx,L,NY,NX)))
+    MacDOMChem(:,L)=0._r8
+    IF(DOCAll.GT.0._r8)MacDOMChem(:,L)=DOMChem_vr(:,L,NY,NX) &
+      *sum(max(0._r8,DOM_MacP_vr(idom_doc,1:micpar%jcplx,L,NY,NX)))/DOCAll
+    DOMChem_vr(:,L,NY,NX)=DOMChem_vr(:,L,NY,NX)-MacDOMChem(:,L)
+  ENDDO
+
   CALL MixExtensive3D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, DOM_MicP_vr(:,1:micpar%NumOfLitrCmplxs,0:JZ,NY,NX),XCORP0)
 
   CALL MixExtensive3D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, DOM_MicP_vr(:,micpar%NumOfLitrCmplxs+1:jcplx,1:JZ,NY,NX))
@@ -198,6 +215,9 @@ module TillageMixMod
   CALL MixExtensive4D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, SolidOMChem_vr(:,:,micpar%NumOfLitrCmplxs+1:jcplx,1:JZ,NY,NX))
 
   CALL MixExtensive2D(XTillCorp_col(NY,NX),TI,FI,NU_col(NY,NX),LL, DOMChem_vr(:,0:JZ,NY,NX),XCORP0)
+  DO L=NU_col(NY,NX),LL
+    DOMChem_vr(:,L,NY,NX)=DOMChem_vr(:,L,NY,NX)+MacDOMChem(:,L)
+  ENDDO
 
   !build the energy profile
   !ENGYV: water

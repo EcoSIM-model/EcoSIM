@@ -18,9 +18,11 @@ once with none. The check passes when
   - all history fields other than plant chemical ones are bitwise identical in
     the two runs, so the chemicals do not feed back on the rest of the model;
   - every chemical is taken up, pools stay finite and non-negative, X_1 never
-    reaches grain, X_3 never enters root or canopy nodules, and, once a crop
-    is harvested, X_2 and X_3 reach grain and the harvests remove the grain
-    chemical.
+    reaches grain, X_3 never enters root or canopy nodules, and, in every
+    column where harvest removed carbon off site (ECO_HVST_C_col rose), X_2
+    and X_3 reach grain and the harvests remove the grain chemical. Harvest
+    is detected from carbon, not from the chemical removal being checked, so
+    a regression that sends grain chemical to litter instead fails.
 The default 365 days covers planting and harvest of the dryland maize; a run
 ending before planting fails the uptake check. --days 730 adds the soybean
 of the rotation, whose root nodules take up X_1 and X_2. Both runs take about two
@@ -59,6 +61,7 @@ POOLS = ("SoilChemDisol", "SoilChemPrecip", "LitrChemInorg", "DOMChem", "SOMChem
 LOSSES = ("DisolChemLossCum", "DOMChemLossCum", "ChemRemovCum")
 GAINS = ("SoilChemErosCum", "ChemLatGainCum")   # cumulative net gains by erosion and from neighbour columns, <0 a loss
 OTHER = ("RootChemUptk", "GrainChem", "NodulChem")
+HARVEST_C = "ECO_HVST_C_col"   # harvested C removed off site this year, reset each year [gC m-2]
 
 
 def setting(text, key, value):
@@ -131,7 +134,7 @@ def main():
     hours = args.days * 24
 
     # Hourly double-precision tape of every chemical field, beside the case's own tape.
-    names = [field(n, c) for c in CHEMS for n in POOLS + LOSSES + GAINS + OTHER]
+    names = [field(n, c) for c in CHEMS for n in POOLS + LOSSES + GAINS + OTHER] + [HARVEST_C]
     chem_text = setting(source, "hist_nhtfrq", "-24,1")
     chem_text = setting(chem_text, "hist_mfilt", f"3650,{hours}")
     chem_text = re.sub(r"(?m)^(\s*hist_mfilt\s*=[^\n]*\n)", lambda m: m[1] + "hist_ndens=2,1\n",
@@ -210,20 +213,28 @@ def main():
     grain = {c: np.nanmax(data[field("GrainChem", c)], axis=0) for c in CHEMS}
     removed = {c: data[field("ChemRemovCum", c)][-1] for c in CHEMS}
     nodule = {c: np.nanmax(data[field("NodulChem", c)], axis=0) for c in CHEMS}
-    harvested = bool(np.any(removed["X_2"] > 0))
+    # Harvest from carbon: any hourly rise of the yearly harvested C (the yearly
+    # reset is a fall). Independent of the chemical removal checked below.
+    harvest_c = np.sum(np.maximum(0., np.nan_to_num(np.diff(data[HARVEST_C], axis=0))), axis=0)
+    cols = harvest_c > 0                                  # columns with a harvest
+    harvested = bool(np.any(cols))
     report["groups"] = {"peak_grain_g_m2": {c: v.tolist() for c, v in grain.items()},
                         "peak_nodule_g_m2": {c: v.tolist() for c, v in nodule.items()},
                         "removed_g_m2": {c: v.tolist() for c, v in removed.items()},
+                        "harvested_c_g_m2": harvest_c.tolist(),
                         "harvest_reached": harvested}
     report["checks"]["immobile_never_in_grain"] = bool(np.all(grain["X_1"] == 0))
     report["checks"]["mobile_never_in_nodules"] = bool(np.all(nodule["X_3"] == 0))
     if harvested:
-        report["checks"]["nlike_and_mobile_reach_grain"] = bool(np.any(grain["X_2"] > 0) and np.any(grain["X_3"] > 0))
-        # Grain chemical falls only at harvest; summed over harvests it should match the removal.
+        report["checks"]["nlike_and_mobile_reach_grain"] = bool(np.all(grain["X_2"][cols] > 0)
+                                                                and np.all(grain["X_3"][cols] > 0))
+        # Grain chemical falls only at harvest; summed over harvests it should match the removal,
+        # which must be positive in every harvested column.
         dropped = {c: np.sum(np.maximum(0., -np.diff(data[field("GrainChem", c)], axis=0)), axis=0) for c in CHEMS}
         report["groups"]["grain_dropped_g_m2"] = {c: v.tolist() for c, v in dropped.items()}
         report["checks"]["harvest_removes_grain_chemical"] = bool(all(
-            np.all(np.abs(removed[c] - dropped[c]) <= 0.01 * dropped[c]) for c in ("X_2", "X_3")))
+            np.all(removed[c][cols] > 0) and np.all(np.abs(removed[c] - dropped[c])[cols] <= 0.01 * dropped[c][cols])
+            for c in ("X_2", "X_3")))
     return finish(work, report)
 
 

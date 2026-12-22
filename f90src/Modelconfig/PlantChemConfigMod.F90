@@ -53,7 +53,7 @@ contains
   implicit none
   character(len=ecosim_namelist_buffer_size), intent(in) :: nml_buffer !namelist file content, [-]
   character(len=*), parameter :: subname='ReadPlantChemNamelist'
-  integer :: nml_error,ic
+  integer :: nml_error,ic,jc
   character(len=256) :: ioerror_msg
   integer  :: plant_chem_num
   character(len=16) :: plant_chem_name(MaxPlantChems)
@@ -143,6 +143,17 @@ contains
     PlantChemGrainFrac(ic)  = plant_chem_grain_frac(ic)
     PlantChemSolubility(ic) = plant_chem_solubility(ic)
     PlantChemSoilInit(ic)   = plant_chem_soil_init(ic)
+  ENDDO
+  ! Names label history and restart variables, so they must be unique,
+  ! including defaults: a user name X_2 collides with an unnamed chemical 2.
+  DO ic=2,NumPlantChems
+    DO jc=1,ic-1
+      if(PlantChemName(ic)==PlantChemName(jc))then
+        write(iulog,'(a,i0,a,i0,a)')'plant_chem_name must be unique: chemicals ',jc,' and ',ic, &
+          ' are both named '//trim(PlantChemName(ic))//' (unnamed chemical n defaults to X_n)'
+        call endrun('stopped in '//trim(mod_filename), __LINE__)
+      endif
+    ENDDO
   ENDDO
   if(NumPlantChems>0)then
     write(iulog,*)'plant chemicals: name, group, TSCF, remobilized fraction, root-mycorrhiza exchange [h-1],', &
