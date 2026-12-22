@@ -12,7 +12,7 @@ module PlantMathFuncMod
   use MiniMathMod
   use MiniFuncMod
   use ElmIDMod
-  use PlantBGCPars, only: CanopySnowCapacityPerArea,CanopySnowAreaCoeff,HourReq2InitSStor4LeafOut
+  use PlantBGCPars, only: CanopySnowCapacityPerArea,CanopySnowAreaCoeff,HourReq2InitSStor4LeafOut,SeedlingPSIBase
 implicit none
   character(len=*), parameter, private :: mod_filename=&
   __FILE__
@@ -161,6 +161,34 @@ contains
       .OR. IsNaturalAnnual(GrowthHabit,PhenologyType)
     call PrintInfo('end '//subname)
   end function SeedReserveMobilizationAllowed
+
+!------------------------------------------------------------------------------------------
+  function SeedReserveEnvironment(BuriedSeedling,SeedTemperature,BaseTemperature,SeedGrowthFactor, &
+    SeedPressure,LeafoutWeight) result(Weight)
+    ! Description:
+    ! Mobilize buried seed reserves from seed-zone temperature and water, even
+    ! before a live canopy has turgor. Preserve the existing leafout weight for
+    ! established plants and perennial resprouts. Cold or dry seeds wait without
+    ! consuming reserves; the water factor matches seedling axis demand.
+    logical, intent(in) :: BuriedSeedling ! true for the active buried main axis [-]
+    real(r8), intent(in) :: SeedTemperature,BaseTemperature ! seed temperature and elongation base [degC]
+    real(r8), intent(in) :: SeedGrowthFactor ! seed-layer root growth temperature response [-]
+    real(r8), intent(in) :: SeedPressure ! seed-layer total water potential without elevation [MPa]
+    real(r8), intent(in) :: LeafoutWeight ! existing canopy/photoperiod leafout multiplier [-]
+    real(r8) :: Weight
+    character(len=*), parameter :: subname='SeedReserveEnvironment'
+
+    call PrintInfo('beg '//subname)
+    Weight=LeafoutWeight
+    if(BuriedSeedling)then
+      Weight=0._r8
+      if(SeedTemperature>BaseTemperature)then
+        Weight=MAX(0._r8,SeedGrowthFactor)*MIN(1._r8,MAX(0._r8, &
+          (SeedPressure-SeedlingPSIBase)/(-SeedlingPSIBase)))
+      endif
+    endif
+    call PrintInfo('end '//subname)
+  end function SeedReserveEnvironment
 
 !------------------------------------------------------------------------------------------
   integer function LeafDevelopmentNode(LeavesAppeared,LeafNumberCap,NodesInitiated) result(NodeIndex)

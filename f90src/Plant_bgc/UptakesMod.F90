@@ -273,7 +273,7 @@ module UptakesMod
             PSICanopy_pft(NZ) = AMIN1(-ppmc,0.667_r8*PSICanopy_pft(NZ))
           else
             !canopy evaporation/condensation can still occur with standing dead
-            call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr(NU),FDMP)
+            call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr,FDMP)
           endif
           PrecpHeatbyCanopy      = (RainIntcptByCanopy_pft(NZ)*cpw+SnowIntcptByCanopy_pft(NZ)*cps)*TairK
           !
@@ -343,7 +343,7 @@ module UptakesMod
         TdegCCanopy_pft(NZ)        = units%Kelvin2Celcius(TKC_pft(NZ))
 
         if(PassiveExchange_pft(NZ)) &
-          call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr(NU),FDMP)
+          call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr,FDMP)
         CanopyDryMatter_pft(NZ)=FDMP
         RadialMeanLen_pvr(:,:,NZ)=RadialMeanLen_rvr
         FineRootRadius_pvr(:,:,NZ)=FineRootRadius_rvr
@@ -1037,14 +1037,16 @@ module UptakesMod
   end subroutine UpdateRootProperty
 
 !----------------------------------------------------------------------------------------------------
-  subroutine RestoreCanopyWaterPressure(NZ,SeedLayerPressure,FDMP)
+  subroutine RestoreCanopyWaterPressure(NZ,SoilPressure,FDMP)
     ! Description:
     ! Restore a live canopy pressure from its retained inventory after a rejected or disconnected solve.
     ! Unemerged seedlings use the seed environment. Newly emerged axes with no
     ! accepted tissue-water inventory retain their previous initialized pressure
     ! until their first root-water uptake, rather than inventing water or a dry state.
+    ! Select the seed layer here so passive standing-dead exchange cannot
+    ! overwrite a buried seedling's pressure with the dry surface pressure.
     integer, intent(in) :: NZ ! PFT slot [-]
-    real(r8), intent(in) :: SeedLayerPressure ! soil pressure used before emergence [MPa]
+    real(r8), intent(in) :: SoilPressure(:) ! total soil pressure by layer, lower bound 1 [MPa]
     real(r8), intent(out) :: FDMP ! dry mass / symplasmic water ratio [-]
     real(r8) :: StorageC
     logical :: Emerged
@@ -1063,6 +1065,7 @@ module UptakesMod
       Temperature => plt_ew%TKC_pft, & ! input: accepted canopy temperature [K]
       Nonst => plt_biom%CanopyNonstOMConc_pft, & ! input: nonstructural concentration [g/gC]
       Main => plt_morph%MainBranchNum_pft, & ! input: main branch index [-]
+      SeedLayer => plt_morph%NGTopRootLayer_pft, & ! input: seed soil-layer index [-], PFT
       Calendar => plt_pheno%iPlantCalendar_brch) ! input: branch phenology calendar [-]
       StorageC=MAX(0._r8,LeafC(NZ)+CanopyStemThermalCarbon(SapwoodC(NZ),StemArea(NZ),StemVolume(NZ)))
       Emerged=ldo_sp_mode
@@ -1070,7 +1073,7 @@ module UptakesMod
         if(Main(NZ)>0)Emerged=Calendar(ipltcal_Emerge,Main(NZ),NZ)/=0
       endif
       if(.not.Emerged)then
-        Psi(NZ)=SeedLayerPressure
+        Psi(NZ)=SoilPressure(SeedLayer(NZ))
       elseif(StorageC>0._r8.and.Water(NZ)>0._r8)then
         Psi(NZ)=CanopyPressureFromWater(StorageC,Water(NZ))
       endif
@@ -1154,7 +1157,7 @@ module UptakesMod
       TKC_pft(NZ)         = TairK+DeltaTKC_pft(NZ)
       FTHRM               = EMMC*stefboltz_const*FracPARads2Canopy_pft(NZ)*AREA3(NU)*EMS_Modify_Scalar_col
       LWRadCanopy_pft(NZ) = FTHRM*TKC_pft(NZ)**4
-      call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr(NGTopRootLayer_pft(NZ)),FDMP)
+      call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr,FDMP)
 
       CCPOLT  = CanopyNonstOMConc_pft(NZ)
 
@@ -2012,7 +2015,7 @@ module UptakesMod
 
   FTHRM               = EMMC*stefboltz_const*FracPARads2Canopy_pft(NZ)*AREA3(NU)*EMS_Modify_Scalar_col
   LWRadCanopy_pft(NZ) = FTHRM*TKC_pft(NZ)**4
-  call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr(NGTopRootLayer_pft(NZ)),FDMP)
+  call RestoreCanopyWaterPressure(NZ,TotalSoilPSIMPa_vr,FDMP)
   CCPOLT              = CanopyNonstOMConc_pft(NZ)
 
   call update_osmo_turg_pressure(PSICanopy_pft(NZ),CCPOLT,OrganOsmoPsi0pt_pft(NZ),TKC_pft(NZ)&

@@ -2958,6 +2958,10 @@ module PlantBranchMod
 
 !----------------------------------------------------------------------------------------------------
   subroutine DevelopMainBranch(I,J,NB,NZ,TurgEff4CanopyResp)
+  ! Description:
+  ! Transfer seasonal reserve C/N/P to the main shoot and roots. Buried
+  ! seedlings use their seed environment; established plants retain the
+  ! existing canopy-dependent leafout response and phenology window.
   implicit none
   integer, intent(in) :: I,J,NB,NZ
   real(r8), intent(in) :: TurgEff4CanopyResp
@@ -2987,6 +2991,11 @@ module PlantBranchMod
     PopuRootMycoC_pvr         => plt_biom% PopuRootMycoC_pvr          ,& !input  :root layer C, [gC d-2]
     NGTopRootLayer_pft        => plt_morph%NGTopRootLayer_pft         ,& !input  :soil layer at planting depth, [-]
     fTCanopyGroth_pft         => plt_pheno%fTCanopyGroth_pft          ,& !input  :canopy temperature growth function, [-]
+    fTgrowRootP_vr            => plt_pheno%fTgrowRootP_vr             ,& !input :root growth temperature factor [-], (layer,PFT)
+    TKS_vr                    => plt_ew%TKS_vr                        ,& !input :seed-zone soil temperature [K], layer
+    ElvAdjstedSoilH2OPSIMPa_vr => plt_ew%ElvAdjstedSoilH2OPSIMPa_vr  ,& !input :soil water potential including elevation [MPa], layer
+    ALT                       => plt_site%ALT                         ,& !input :grid elevation [m]
+    HypocotTBase_pft          => plt_morph%HypocotTBase_pft           ,& !input :seed-axis base temperature [degC], PFT
     iPlantPhenolPattern_pft   => plt_pheno%iPlantPhenolPattern_pft    ,& !input  :plant growth habit: annual or perennial,[-]
     iPlantTurnoverPattern_pft => plt_pheno%iPlantTurnoverPattern_pft  ,& !input  :phenologically-driven above-ground turnover: all, foliar only, none,[-]
     iPlantPhotoperiodType_pft => plt_pheno%iPlantPhotoperiodType_pft  ,& !input  :photoperiod type (neutral, long day, short day),[-]
@@ -3023,6 +3032,11 @@ module PlantBranchMod
   ENDIF
 
   dTimeIncLeafout           = ATRPPD*fTCanopyGroth_pft(NZ)*WFNSP
+  L=NGTopRootLayer_pft(NZ)
+  dTimeIncLeafout=SeedReserveEnvironment(SeedlingAxisActive(NZ,NB) .AND. &
+    .NOT.is_root_bryophyte(iPlantRootProfile_pft(NZ)),TKS_vr(L)-TC2K, &
+    HypocotTBase_pft(NZ),fTgrowRootP_vr(L,NZ),ElvAdjstedSoilH2OPSIMPa_vr(L)-mGravAccelerat*ALT, &
+    dTimeIncLeafout)
   Hours2LeafOut_brch(NB,NZ) = Hours2LeafOut_brch(NB,NZ)+dTimeIncLeafout
   CH2OH                     = 0._r8
 

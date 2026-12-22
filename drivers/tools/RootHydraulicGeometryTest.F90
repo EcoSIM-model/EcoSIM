@@ -7,7 +7,7 @@ program RootHydraulicGeometryTest
   use PlantAPIData
   use TracerIDMod, only: InitTracerIDs
   use RootMod, only: RefreshRootHydraulicGeometry
-  use PlantMathFuncMod, only: get_FDM,CanopyPressureFromWater,PrimaryRootGrowthLimit
+  use PlantMathFuncMod, only: get_FDM,CanopyPressureFromWater,PrimaryRootGrowthLimit,SeedReserveEnvironment
   use UptakesMod, only: RestoreCanopyWaterPressure
   use EcoSIMCtrlMod, only: lcoarseroot,ldo_sp_mode
   use ElmIDMod, only: ielmc,iplt_annual,iplt_perennial,ipltcal_Emerge
@@ -16,7 +16,7 @@ program RootHydraulicGeometryTest
   implicit none
   type(yearIJ_type) :: Clock
   real(r8) :: Depths(4),Pressure,Water,Limit,MassBefore(3),Bottom
-  real(r8) :: DryMatter
+  real(r8) :: DryMatter,SoilPressure(2),Weight
   integer :: I,Habit
 
   call micpar%Init()
@@ -83,17 +83,32 @@ program RootHydraulicGeometryTest
   plt_ew%CanopyBiomWater_pft=0._r8;plt_ew%PSICanopy_pft=-.2_r8
   plt_ew%OrganOsmoPsi0pt_pft=-2._r8;plt_ew%TKC_pft=290._r8
   plt_biom%CanopyNonstOMConc_pft=0._r8
-  call RestoreCanopyWaterPressure(2,-100._r8,DryMatter)
+  SoilPressure=[-100._r8,-.1_r8]
+  plt_morph%NGTopRootLayer_pft=[1,2]
+  call RestoreCanopyWaterPressure(2,SoilPressure,DryMatter)
   call check('new seedling retains initialized pressure',plt_ew%PSICanopy_pft(2)==-.2_r8)
   call check('fallback does not create seedling water',plt_ew%CanopyBiomWater_pft(2)==0._r8)
   Water=1.e-6_r8/get_FDM(-.7_r8)
   plt_ew%CanopyBiomWater_pft(2)=Water
-  call RestoreCanopyWaterPressure(2,-100._r8,DryMatter)
+  call RestoreCanopyWaterPressure(2,SoilPressure,DryMatter)
   call check('established fallback pressure follows retained water',abs(plt_ew%PSICanopy_pft(2)+.7_r8)<1.e-10_r8)
   call check('established fallback preserves water',plt_ew%CanopyBiomWater_pft(2)==Water)
   plt_pheno%iPlantCalendar_brch(ipltcal_Emerge,1,2)=0
-  call RestoreCanopyWaterPressure(2,-100._r8,DryMatter)
-  call check('unemerged axis retains seed environment',plt_ew%PSICanopy_pft(2)==-100._r8)
+  call RestoreCanopyWaterPressure(2,SoilPressure,DryMatter)
+  call check('buried seedling uses its seed layer despite dry surface',plt_ew%PSICanopy_pft(2)==-.1_r8)
+  call check('seedling fallback does not alter neighboring PFT',plt_ew%PSICanopy_pft(1)==-.2_r8)
+  Weight=SeedReserveEnvironment(.true.,20._r8,8._r8,1._r8,0._r8,0._r8)
+  call check('warm wet seed mobilizes despite zero canopy turgor',Weight==1._r8)
+  call check('seed mobilization tracks seed-zone water', &
+    SeedReserveEnvironment(.true.,20._r8,8._r8,1._r8,-.75_r8,0._r8)==.5_r8)
+  call check('dry seed retains reserves', &
+    SeedReserveEnvironment(.true.,20._r8,8._r8,1._r8,-1.5_r8,1._r8)==0._r8)
+  call check('cold seed retains reserves', &
+    SeedReserveEnvironment(.true.,8._r8,8._r8,1._r8,0._r8,1._r8)==0._r8)
+  call check('seed mobilization tracks seed-layer temperature response', &
+    SeedReserveEnvironment(.true.,20._r8,8._r8,.4_r8,0._r8,1._r8)==.4_r8)
+  call check('established plants and resprouts retain existing leafout weight', &
+    SeedReserveEnvironment(.false.,0._r8,8._r8,0._r8,-100._r8,.37_r8)==.37_r8)
   write(iulog,*)'Root hydraulic geometry and canopy pressure-volume tests passed'
 contains
 !------------------------------------------------------------------------------------------
