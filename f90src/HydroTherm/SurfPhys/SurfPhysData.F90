@@ -18,6 +18,10 @@ implicit none
   real(r8),allocatable ::  AScaledCdWOverSoil_col(:,:)             !area scaled conductance for latent heat flux over exposed soil [m^2 h]
   real(r8),allocatable ::  AScaledCdWOverLitr_col(:,:)             !area scaled conductance for latent heat flux over litter [m^2 h]
   real(r8),allocatable ::  RawIsoTLitr2CanAir_col(:,:) !neutral litter surface to canopy-air resistance [h/m]
+  real(r8),allocatable ::  NeutralLitterFilm_col(:,:) ! Aiken film component, rebuilt each surface step [h/m]
+  real(r8),allocatable ::  LitterLocalWind_col(:,:)   ! neutral wind 10 mm above flat litter, rebuilt each surface step [m/s]
+  real(r8),allocatable ::  LitterWindHeight_col(:,:)  ! height of that wind above soil, rebuilt each surface step [m]
+  real(r8),allocatable ::  LitterFilmCurrent_col(:,:) ! film contained in the accepted litter vapor path [h/m]
   real(r8),allocatable ::  AScaledCdHOverLitr_col(:,:)             !area scaled conductance for sensible heat flux over litter [MJ h /(m K)]
   real(r8),allocatable ::  VapDiffusResistanceLitR(:,:)            !
   real(r8),allocatable ::  WatFLo2LitrM_col(:,:)                   !
@@ -100,6 +104,10 @@ implicit none
   allocate(AScaledCdWOverSoil_col(JY,JX));       AScaledCdWOverSoil_col=0._r8
   allocate(AScaledCdWOverLitr_col(JY,JX));       AScaledCdWOverLitr_col=0._r8
   allocate(RawIsoTLitr2CanAir_col(JY,JX));        RawIsoTLitr2CanAir_col=0._r8
+  allocate(NeutralLitterFilm_col(JY,JX)); NeutralLitterFilm_col=0._r8
+  allocate(LitterLocalWind_col(JY,JX)); LitterLocalWind_col=0._r8
+  allocate(LitterWindHeight_col(JY,JX)); LitterWindHeight_col=0.01_r8
+  allocate(LitterFilmCurrent_col(JY,JX)); LitterFilmCurrent_col=0._r8
   allocate(AScaledCdHOverLitr_col(JY,JX));       AScaledCdHOverLitr_col=0._r8
   allocate(VapDiffusResistanceLitR(JY,JX));         VapDiffusResistanceLitR=0._r8  
   allocate(WatFLo2LitrM_col(JY,JX));       WatFLo2LitrM_col=0._r8
@@ -158,6 +166,10 @@ implicit none
   call destroy(AScaledCdWOverSoil_col)
   call destroy(AScaledCdWOverLitr_col)
   call destroy(RawIsoTLitr2CanAir_col)
+  call destroy(NeutralLitterFilm_col)
+  call destroy(LitterLocalWind_col)
+  call destroy(LitterWindHeight_col)
+  call destroy(LitterFilmCurrent_col)
   call destroy(AScaledCdHOverLitr_col)
   call destroy(VapDiffusResistanceLitR)  
   call destroy(WatFLo2LitrM_col)

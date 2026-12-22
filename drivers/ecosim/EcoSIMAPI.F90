@@ -150,6 +150,7 @@ contains
   use readsmod       , only : clim_var  
   use MicrobeConfigMod,only : ReadMicrobeNamelist
   use SoilHydraulicSchemeMod, only: InitializeSoilHydraulicScheme
+  use AirResistanceSelectionMod, only: SelectAirResistanceScheme
   use HistFileMod
   implicit none
   character(len=*), parameter :: mod_filename = &
@@ -172,7 +173,7 @@ contains
     num_of_simdays,lverbose,num_microbial_guilds,transport_on,column_mode,&
     do_instequil,salt_model, pft_file_in,grid_file_in,pft_mgmt_in, clm_factor_in,&
     clm_hour_file_in,clm_day_file_in,soil_mgmt_in,forc_periods,NCYC_LITR,NCYC_SNOW,&
-    NPXS,NPYS,continue_run,restart_out,lsoilCompaction,LMacPoreOff,use_ecosys_drainage,soil_hydraulic_scheme,&
+    NPXS,NPYS,continue_run,restart_out,lsoilCompaction,LMacPoreOff,use_ecosys_drainage,soil_hydraulic_scheme,air_resistance_scheme,&
     clm_hour_file_in,clm_day_file_in,soil_mgmt_in,soil_mgmt_use_model_year,forc_periods,NCYC_LITR,NCYC_SNOW,&
     NPXS,NPYS,continue_run,restart_out,lsoilCompaction,LMacPoreOff,&
     finidat,restartFileFullPath,brnch_retain_casename,plant_model,microbial_model,&
@@ -245,6 +246,7 @@ contains
   LMacPoreOff          = .false.
   use_ecosys_drainage  = .false.
   soil_hydraulic_scheme = DefaultSoilHydraulicScheme
+  air_resistance_scheme = 'default'
   salt_model           = .false.
   laddband             = .false.
   do_regression_test   = .false.
@@ -352,6 +354,7 @@ contains
   endif
 
   call InitializeSoilHydraulicScheme()
+  call SelectAirResistanceScheme(air_resistance_scheme)
   call ReadMicrobeNamelist(nml_buffer)
 
 end subroutine readnamelist
@@ -706,9 +709,11 @@ end subroutine regressiontest
 !------------------------------------------------------------------------------------------
   subroutine write_modelconfig()
   ! Description:
-  ! Record process controls, hydraulic scheme and physical BET priors in the setup file.
+  ! Record process controls, hydraulic scheme, BET priors and litter film assumptions.
   use fileUtil, only : getavu, relavu, opnfil
-  use PhysPars, only: soil_bet_c,litter_bet_c
+  use AirResistanceSchemeMod, only: GetAirResistanceSignature,DefaultAirResistanceSignature
+  use PhysPars, only: soil_bet_c,litter_bet_c,LitterFilmWindFloor
+  use SurfLitterDataType, only: LitterElementDimension_col
   use SoilPropertyDataType, only: DMeff_col
   use GridConsts, only: bounds
   use readiMod
@@ -733,6 +738,13 @@ end subroutine regressiontest
       MAXVAL(DMeff_col(bounds%NVN:bounds%NVS,bounds%NHW:bounds%NHE))
     write(nu_cfg,*)'soil_bet_c=',soil_bet_c
     write(nu_cfg,*)'litter_bet_c=',litter_bet_c
+    write(nu_cfg,*)'air_resistance_scheme=',trim(GetAirResistanceSignature())
+    if(GetAirResistanceSignature()==DefaultAirResistanceSignature) &
+      write(nu_cfg,*)'litter_boundary_film=aiken_1997_eq9'
+    if(allocated(LitterElementDimension_col))write(nu_cfg,*)'litter_element_dimension [m] range=', &
+      MINVAL(LitterElementDimension_col(bounds%NVN:bounds%NVS,bounds%NHW:bounds%NHE)), &
+      MAXVAL(LitterElementDimension_col(bounds%NVN:bounds%NVS,bounds%NHW:bounds%NHE))
+    write(nu_cfg,*)'litter_film_wind_floor [m/s]=',LitterFilmWindFloor
     write(nu_cfg,*)'use_ecosys_drainage=',use_ecosys_drainage
     call relavu(nu_cfg)
   endif

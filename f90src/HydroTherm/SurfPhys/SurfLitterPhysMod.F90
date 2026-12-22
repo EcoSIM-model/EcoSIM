@@ -2,7 +2,8 @@ module SurfLitterPhysMod
   ! Description:
   ! Evolve litter water, temperature and surface exchange, including internal
   ! litter-soil transfers and conservative surface runoff updates.
-  use SurfaceAirExchangeMod, only: SurfaceExchangeResistance
+  use AirResistanceSchemeMod
+  use SurfaceAirExchangeMod, only: LocalSurfaceExchange,SurfaceExchangePaths
   use LitterHydraulicMod, only: LitterHydraulicParameters,LitterMatricPotential,GetLitterHydraulicParameters, &
     LitterResistance,LitterMoistureClass
   use SurfaceVaporExchangeMod, only: SurfaceVaporDensity,PartitionSurfaceVapor
@@ -313,8 +314,7 @@ implicit none
   real(r8) :: EvapLitR2Soi2          !evaporation flux from litter to soil [kg H2O]
   real(r8) :: HeatSensVapLitR2Soi2   !advective heat by evaporation [MJ]
   real(r8) :: CdLitREvap             !conductance of evaporation [m3]
-  real(r8) :: ExchangeResistance ! complete resistance to the current air endpoint [h/m]
-  real(r8) :: RAGX,RI
+  type(AirResistances) :: ExchangePaths ! separate full heat/vapor air-side paths [h/m]
   real(r8) :: Radnet2LitR2           !litter net radiation,after taking out outgoing radiation from litter [MJ]
   real(r8) :: HeatFluxAir2LitR2      !total residual heat into litter [MJ]
   real(r8) :: HeatSensLitR2Soi2      !sensible heat flux from litter to soil
@@ -327,6 +327,7 @@ implicit none
   real(r8) :: tHeatLitR2Soil2,TKR1Pre
   real(r8) :: LitREnergyNew,LitRTempDenom
   real(r8) :: IceLitter,VaporDemand,LiquidVapor,IceVapor,LatentDerivative,IceSoil
+  real(r8) :: VapLitRBuoyancy ! litter surface vapor density for film buoyancy [ton H2O m-3]
   real(r8) :: PotVaporDemand !aerodynamic-only signed vapor demand [m3 water equivalent/cell/step]
   type(LitterHydraulicParameters) :: litter_parameters
   real(r8) :: RLitterEvap ! current porous-litter internal vapor resistance [h m-1]
@@ -378,14 +379,22 @@ implicit none
       ! RAG,RAGR=isothermal blr at ground surface
       ! CdLitREvap,CdLitRHSens=conductance for litter latent,sensible heat fluxes
       !
-      RI   = RichardsonNumber(RIB_col(NY,NX),TKQ_col(NY,NX),TKR1)
-      RAGX = RawH2OLitr2CanAir_col(NY,NX)
-
-      !update aerodynamic resistance over litter
-      RawH2OLitr2CanAir_col(NY,NX) = AMAX1(RAM,0.8_r8*RAGX,AMIN1(1.2_r8*RAGX,RawIsoTLitr2CanAir_col(NY,NX)/(1.0_r8-10.0_r8*RI)))
-      ExchangeResistance=SurfaceExchangeResistance(NY,NX,TKR1,RawH2OLitr2CanAir_col(NY,NX))
-      if(AScaledCdWOverLitr_col(NY,NX)>0._r8)RAeroLitter_col(NY,NX)=ExchangeResistance
-      CdLitRHSens = AScaledCdHOverLitr_col(NY,NX)/ExchangeResistance
+      ! Litter surface vapor for film buoyancy uses the matric potential at the
+      ! start of this substep; it is updated below for the vapor flux itself.
+      if(.not.ats_cpl_mode)then
+        VapLitRBuoyancy=SurfaceVaporDensity(TKR1,PSISM1_vr(0,NY,NX),IceLitter)
+      else
+        VapLitRBuoyancy=vapsat(TKR1)*EXP(18._r8*PSISM1_vr(0,NY,NX)/(RGASC*TKR1))
+      endif
+      ExchangePaths=LocalSurfaceExchange(NY,NX,TKR1,AirLitter,RawIsoTLitr2CanAir_col(NY,NX), &
+        RawH2OLitr2CanAir_col(NY,NX),interfacial=NeutralLitterFilm_col(NY,NX), &
+        local_wind=LitterLocalWind_col(NY,NX),element_dimension=LitterElementDimension_col(NY,NX), &
+        litter_height=LitterWindHeight_col(NY,NX),surface_vapor=VapLitRBuoyancy,air_vapor=VPQ_col(NY,NX))
+      RawH2OLitr2CanAir_col(NY,NX)=ExchangePaths%vapor
+      LitterFilmCurrent_col(NY,NX)=ExchangePaths%vapor_film
+      ExchangePaths=SurfaceExchangePaths(NY,NX,TKR1,ExchangePaths)
+      if(AScaledCdWOverLitr_col(NY,NX)>0._r8)RAeroLitter_col(NY,NX)=ExchangePaths%vapor
+      CdLitRHSens=AScaledCdHOverLitr_col(NY,NX)/ExchangePaths%heat
       !
       !     NET RADIATION AT RESIDUE SURFACE
       !
@@ -441,8 +450,9 @@ implicit none
           HydroCond_3D(3,LitterClass,0,NY,NX),TEFGASDIF(TKR1)*7.70E-02_r8,POROQ,VapLitR, &
           temperature=TKR1,source_potential=PSISM1_vr(0,NY,NX))
       endif
+      RLitterEvap=MaterialVaporResistance(AirLitter,RLitterEvap)
       if(AScaledCdWOverLitr_col(NY,NX)>0._r8)RLitterEvap_col(NY,NX)=RLitterEvap
-      CdLitREvap=AScaledCdWOverLitr_col(NY,NX)/(ExchangeResistance+RLitterEvap)
+      CdLitREvap=AScaledCdWOverLitr_col(NY,NX)/(ExchangePaths%vapor+RLitterEvap)
       !
       !     VapLitR,VaporSoi1,VPQ_col=vapor pressure in litter,soil,canopy air, m3/m-3
       !     TKS1=soil temperature
@@ -454,7 +464,7 @@ implicit none
       !     VAPOR FLUX AT RESIDUE SURFACE against atmosphere
       !
       VaporDemand=CdLitREvap*(VPQ_col(NY,NX)-VapLitR)
-      PotVaporDemand=AScaledCdWOverLitr_col(NY,NX)/ExchangeResistance*(VPQ_col(NY,NX)-VapLitR)
+      PotVaporDemand=AScaledCdWOverLitr_col(NY,NX)/ExchangePaths%vapor*(VPQ_col(NY,NX)-VapLitR)
       ! Accumulate signed demand before liquid/ice availability limits.
       PotEvapGrnd_col(NY,NX)=PotEvapGrnd_col(NY,NX)+PotVaporDemand
       if(.not.ats_cpl_mode)then

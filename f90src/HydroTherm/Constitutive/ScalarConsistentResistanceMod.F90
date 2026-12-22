@@ -1,0 +1,340 @@
+module ScalarConsistentResistanceMod
+  ! Description:
+  ! Earth air-side closure family that separates heat and water-vapor transfer
+  ! by one physical rule applied to every surface:
+  !   r_air,H = r_turb + r_int,H ,  r_air,q = r_turb + r_int,q
+  !   r_int,H = r_int,q * (D_v/alpha)**(2/3)   (laminar film, Sh/Nu=(Sc/Pr)**(1/3))
+  ! The turbulent segment is shared by heat and vapor and is the only segment
+  ! that receives the bulk Richardson stability correction. Molecular ratios
+  ! are applied only to an identified interfacial (film) component:
+  !  - litter: the residue-element vapor film, consistent with the existing
+  !    species gas law that scales the same film by (D_v/D_s)**(2/3). Buoyancy
+  !    reaches the film only through physical pathways: (1) without exposed
+  !    canopy, the near-litter wind follows a Businger-Dyer stability-adjusted
+  !    profile; beneath exposed canopy it stays on the neutral attenuated profile
+  !    (stability dependence of in-canopy attenuation is not represented); and
+  !    (2) element-scale natural convection (Churchill and Chu, 1975, horizontal
+  !    cylinder) is combined with the Aiken forced film as Sh**3 = Sh_f**3 + Sh_n**3,
+  !    with buoyancy from the virtual-temperature difference;
+  !  - soil, snow, atmosphere: no film is identified, so heat equals vapor;
+  !  - canopy: the bulk canopy path is a momentum log-profile path with no
+  !    identified leaf boundary layer, so heat, vapor and CO2 share it.
+  ! Neutral geometry, wind profiles, the Aiken film magnitude, material terms
+  ! and iteration bounds are inherited from the EcoSIM family unchanged.
+  use data_kind_mod, only: r8=>DAT_KIND_R8
+  use AirResistanceSchemeMod
+  use MiniMathMod, only: RichardsonNumber
+  use DebugToolMod, only: PrintInfo
+  use abortutils, only: endrun
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  implicit none
+  private
+  character(len=*),private,parameter :: mod_filename = &
+  __FILE__
+  real(r8),parameter :: reference_temperature = 273.15_r8   ! property reference temperature [K]
+  real(r8),parameter :: reference_pressure    = 101325._r8  ! property reference pressure [Pa]
+  real(r8),parameter :: alpha_reference       = 1.89e-5_r8  ! air thermal diffusivity at reference state [m2/s]
+  real(r8),parameter :: vapor_reference       = 2.178e-5_r8 ! water-vapor diffusivity in air at reference state [m2/s]
+  real(r8),parameter :: diffusivity_exponent  = 1.81_r8     ! temperature exponent of both diffusivities [-]
+  real(r8),parameter :: film_exponent         = 2._r8/3._r8 ! laminar-film Pr/Sc exponent [-]
+  real(r8),parameter :: viscosity_reference   = 1.33e-5_r8  ! air kinematic viscosity at reference state [m2/s]
+  real(r8),parameter :: gravity               = 9.80665_r8  ! gravitational acceleration [m/s2]
+  real(r8),parameter :: dry_air_gas_constant  = 287.05_r8   ! specific gas constant of dry air [J/(kg K)]
+  real(r8),parameter :: pi                    = 3.141592653589793_r8
+  character(len=*),parameter,public :: ScalarConsistentSignature= &
+    'ecosim_scalar_consistent_v2_turb_shared_mixedconv_film_stabwind_canopy_equal'
+
+  type,extends(EcoSIMAirResistanceScheme),public :: ScalarConsistentResistanceScheme
+    ! Description:
+    ! EcoSIM geometry with heat/vapor/gas separation restricted to identified films.
+    ! The three components can be switched off individually for attribution
+    ! (sensitivity) runs; with all three off the family reproduces EcoSIM.
+    logical :: turbulent_stability = .true. ! Richardson law on turbulence only; film buoyancy via wind profile and convection [-]
+    logical :: heat_film           = .true. ! give litter heat the (D_v/alpha)**(2/3) film [-]
+    logical :: canopy_shared       = .true. ! canopy heat and CO2 share the bulk vapor path [-]
+  contains
+    procedure :: signature    => ConsistentSignature
+    procedure :: exchange     => ConsistentExchange
+    procedure :: gas          => ConsistentGas
+    procedure :: current_film => ConsistentCurrentFilm
+  end type ScalarConsistentResistanceScheme
+  public :: AirThermalDiffusivity,AirVaporDiffusivity,AirKinematicViscosity,HeatToVaporFilmRatio
+  public :: StabilityWindRatio,ChurchillChuCylinder,MixedConvectionFilm
+contains
+!------------------------------------------------------------------------------------------
+  function ConsistentSignature(this) result(signature)
+    ! Description:
+    ! Identify the decomposition, film exponent and canopy policy for checkpoints.
+    class(ScalarConsistentResistanceScheme),intent(in) :: this ! immutable closure [-]
+    character(len=128) :: signature ! checkpoint identity [-]
+    character(len=*),parameter :: subname='ConsistentSignature'
+    call PrintInfo('beg '//subname)
+    signature=ScalarConsistentSignature
+    if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared)) &
+      write(signature,'(A,3L1)')'ecosim_scalar_consistent_v2_ablation_stab_film_canopy=', &
+        this%turbulent_stability,this%heat_film,this%canopy_shared
+    call PrintInfo('end '//subname)
+  end function ConsistentSignature
+!------------------------------------------------------------------------------------------
+  function AirThermalDiffusivity(temperature,pressure) result(alpha)
+    ! Description:
+    ! Air thermal diffusivity, 1.89e-5 m2/s at 273.15 K and 101.325 kPa
+    ! (Monteith and Unsworth, 2013, Appendix A), scaled as (T/T0)**1.81 (P0/P);
+    ! within 1% of the tabulated 0-40 C values.
+    real(r8),intent(in) :: temperature ! air temperature [K]
+    real(r8),intent(in) :: pressure    ! air pressure [Pa]
+    real(r8) :: alpha                  ! thermal diffusivity [m2/s]
+    character(len=*),parameter :: subname='AirThermalDiffusivity'
+    call PrintInfo('beg '//subname)
+    if(.not.all(ieee_is_finite([temperature,pressure])).or.min(temperature,pressure)<=0._r8) &
+      call endrun('Invalid state for air thermal diffusivity')
+    alpha=alpha_reference*(temperature/reference_temperature)**diffusivity_exponent &
+      *(reference_pressure/pressure)
+    call PrintInfo('end '//subname)
+  end function AirThermalDiffusivity
+!------------------------------------------------------------------------------------------
+  function AirVaporDiffusivity(temperature,pressure) result(diffusivity)
+    ! Description:
+    ! Molecular diffusivity of water vapor in air, Massman (1998), Atmos.
+    ! Environ. 32:1111-1127: 2.178e-5 m2/s at 273.15 K, 101.325 kPa, (T/T0)**1.81 (P0/P).
+    real(r8),intent(in) :: temperature ! air temperature [K]
+    real(r8),intent(in) :: pressure    ! air pressure [Pa]
+    real(r8) :: diffusivity            ! water-vapor diffusivity [m2/s]
+    character(len=*),parameter :: subname='AirVaporDiffusivity'
+    call PrintInfo('beg '//subname)
+    if(.not.all(ieee_is_finite([temperature,pressure])).or.min(temperature,pressure)<=0._r8) &
+      call endrun('Invalid state for air vapor diffusivity')
+    diffusivity=vapor_reference*(temperature/reference_temperature)**diffusivity_exponent &
+      *(reference_pressure/pressure)
+    call PrintInfo('end '//subname)
+  end function AirVaporDiffusivity
+!------------------------------------------------------------------------------------------
+  function AirKinematicViscosity(temperature,pressure) result(viscosity)
+    ! Description:
+    ! Air kinematic viscosity, 1.33e-5 m2/s at 273.15 K and 101.325 kPa
+    ! (Monteith and Unsworth, 2013, Appendix A), scaled as (T/T0)**1.81 (P0/P).
+    real(r8),intent(in) :: temperature ! air temperature [K]
+    real(r8),intent(in) :: pressure    ! air pressure [Pa]
+    real(r8) :: viscosity              ! kinematic viscosity [m2/s]
+    character(len=*),parameter :: subname='AirKinematicViscosity'
+    call PrintInfo('beg '//subname)
+    if(.not.all(ieee_is_finite([temperature,pressure])).or.min(temperature,pressure)<=0._r8) &
+      call endrun('Invalid state for air kinematic viscosity')
+    viscosity=viscosity_reference*(temperature/reference_temperature)**diffusivity_exponent &
+      *(reference_pressure/pressure)
+    call PrintInfo('end '//subname)
+  end function AirKinematicViscosity
+!------------------------------------------------------------------------------------------
+  function MomentumStabilityFunction(zeta) result(psi)
+    ! Description:
+    ! Integrated momentum stability function: Paulson (1970) for unstable
+    ! zeta<0, and -5*zeta (Businger-Dyer) for stable zeta>=0.
+    real(r8),intent(in) :: zeta ! height over Obukhov length [-]
+    real(r8) :: psi             ! integrated stability correction [-]
+    real(r8) :: x
+    character(len=*),parameter :: subname='MomentumStabilityFunction'
+    call PrintInfo('beg '//subname)
+    if(zeta<0._r8)then
+      x=(1._r8-16._r8*zeta)**0.25_r8
+      psi=2._r8*log(0.5_r8*(1._r8+x))+log(0.5_r8*(1._r8+x*x))-2._r8*atan(x)+0.5_r8*pi
+    else
+      psi=-5._r8*zeta
+    endif
+    call PrintInfo('end '//subname)
+  end function MomentumStabilityFunction
+!------------------------------------------------------------------------------------------
+  function StabilityWindRatio(height,reference_height,roughness,ri) result(ratio)
+    ! Description:
+    ! Ratio of stability-adjusted to neutral wind at height for a fixed wind at
+    ! reference_height, on EcoSIM's shifted ground log profile ln(1+z/z0).
+    ! zeta at the reference height follows the Businger-Dyer gradient-Ri
+    ! relations: zeta=Ri (unstable), zeta=Ri/(1-5Ri) (stable, Ri<0.2).
+    real(r8),intent(in) :: height           ! wind height above soil [m]
+    real(r8),intent(in) :: reference_height ! reference wind height [m]
+    real(r8),intent(in) :: roughness        ! ground momentum roughness [m]
+    real(r8),intent(in) :: ri               ! bounded bulk Richardson number, >0 stable [-]
+    real(r8) :: ratio                       ! stability-adjusted/neutral wind [-]
+    real(r8) :: zeta,ln_local,ln_reference
+    character(len=*),parameter :: subname='StabilityWindRatio'
+    call PrintInfo('beg '//subname)
+    if(.not.all(ieee_is_finite([height,reference_height,roughness,ri])).or.height<=0._r8 &
+      .or.reference_height<=height.or.roughness<=0._r8.or.ri>=0.2_r8) &
+      call endrun('Invalid stability wind-profile input')
+    if(ri<0._r8)then
+      zeta=ri
+    else
+      zeta=ri/(1._r8-5._r8*ri)
+    endif
+    ln_local     = log(1._r8+height/roughness)
+    ln_reference = log(1._r8+reference_height/roughness)
+    ratio=(ln_local-MomentumStabilityFunction(zeta*height/reference_height))/ln_local &
+      *ln_reference/(ln_reference-MomentumStabilityFunction(zeta))
+    call PrintInfo('end '//subname)
+  end function StabilityWindRatio
+!------------------------------------------------------------------------------------------
+  function ChurchillChuCylinder(rayleigh,prandtl) result(nusselt)
+    ! Description:
+    ! Natural convection from a horizontal cylinder, Churchill and Chu (1975),
+    ! Int. J. Heat Mass Transfer 18:1049-1053, valid 1e-5 <= Ra <= 1e12. Used
+    ! for mass transfer with Sc in place of Pr and Ra = Gr*Sc.
+    real(r8),intent(in) :: rayleigh ! Rayleigh number, nonnegative [-]
+    real(r8),intent(in) :: prandtl  ! Prandtl or Schmidt number [-]
+    real(r8) :: nusselt             ! Nusselt or Sherwood number [-]
+    character(len=*),parameter :: subname='ChurchillChuCylinder'
+    call PrintInfo('beg '//subname)
+    if(.not.all(ieee_is_finite([rayleigh,prandtl])).or.rayleigh<0._r8.or.prandtl<=0._r8) &
+      call endrun('Invalid natural-convection input')
+    nusselt=(0.6_r8+0.387_r8*rayleigh**(1._r8/6._r8) &
+      /(1._r8+(0.559_r8/prandtl)**(9._r8/16._r8))**(8._r8/27._r8))**2
+    call PrintInfo('end '//subname)
+  end function ChurchillChuCylinder
+!------------------------------------------------------------------------------------------
+  function MixedConvectionFilm(this,input,ri) result(film)
+    ! Description:
+    ! Residue-element vapor film from the current state: the Aiken forced film
+    ! at the stability-adjusted local wind, combined with element natural
+    ! convection as Sh**3 = Sh_f**3 + Sh_n**3. Buoyancy uses the virtual
+    ! temperature difference; without vapor inputs it is temperature only.
+    class(ScalarConsistentResistanceScheme),intent(in) :: this ! immutable closure [-]
+    type(AirResistanceInput),intent(in) :: input ! state, geometry and film inputs
+    real(r8),intent(in) :: ri ! bounded bulk Richardson number, >0 stable [-]
+    real(r8) :: film ! vapor film resistance [h/m]
+    type(AirResistanceInput) :: forced_input
+    real(r8) :: temperature,nu,dv,schmidt,d,forced,sh_forced,sh_natural,sherwood
+    real(r8) :: air_density,q_surface,q_air,virtual_difference,grashof
+    character(len=*),parameter :: subname='MixedConvectionFilm'
+    call PrintInfo('beg '//subname)
+    if(.not.all(ieee_is_finite([input%local_wind,input%element_dimension,input%litter_height])) &
+      .or.input%local_wind<0._r8.or.input%element_dimension<=0._r8.or.input%litter_height<=0._r8) &
+      call endrun('Invalid litter film inputs')
+    temperature = 0.5_r8*(input%air_temperature+input%surface_temperature)
+    nu          = AirKinematicViscosity(temperature,input%pressure)
+    dv          = AirVaporDiffusivity(temperature,input%pressure)
+    schmidt     = nu/dv
+    d           = input%element_dimension
+    forced_input=input
+    if(.not.(input%canopy_exposed.and.input%canopy_height>input%displacement+max(1.e-6_r8,input%roughness))) &
+      forced_input%local_wind=input%local_wind*StabilityWindRatio(input%litter_height, &
+      max(input%reference_height,1.000001_r8*input%litter_height),max(1.e-6_r8,input%ground_roughness),ri)
+    forced    = 3600._r8*this%EcoSIMAirResistanceScheme%litter_film(forced_input)
+    sh_forced = d/(dv*forced)
+    q_surface = 0._r8
+    q_air     = 0._r8
+    if(input%surface_vapor>=0._r8.and.input%air_vapor>=0._r8)then
+      air_density = input%pressure/(dry_air_gas_constant*temperature)
+      q_surface   = 1000._r8*input%surface_vapor/air_density
+      q_air       = 1000._r8*input%air_vapor/air_density
+    endif
+    virtual_difference=input%surface_temperature*(1._r8+0.61_r8*q_surface) &
+      -input%air_temperature*(1._r8+0.61_r8*q_air)
+    grashof    = gravity*abs(virtual_difference)/temperature*d**3/nu**2
+    sh_natural = ChurchillChuCylinder(grashof*schmidt,schmidt)
+    sherwood   = (sh_forced**3+sh_natural**3)**(1._r8/3._r8)
+    film       = d/(dv*sherwood)/3600._r8
+    call PrintInfo('end '//subname)
+  end function MixedConvectionFilm
+!------------------------------------------------------------------------------------------
+  function HeatToVaporFilmRatio(temperature,pressure) result(ratio)
+    ! Description:
+    ! Laminar-film resistance ratio r_int,H/r_int,q = (D_v/alpha)**(2/3)
+    ! = (Pr/Sc)**(2/3), from Nu ~ Pr**(1/3) and Sh ~ Sc**(1/3) at equal Re.
+    real(r8),intent(in) :: temperature ! film temperature [K]
+    real(r8),intent(in) :: pressure    ! air pressure [Pa]
+    real(r8) :: ratio                  ! heat-to-vapor film resistance ratio [-]
+    character(len=*),parameter :: subname='HeatToVaporFilmRatio'
+    call PrintInfo('beg '//subname)
+    ratio=(AirVaporDiffusivity(temperature,pressure)/AirThermalDiffusivity(temperature,pressure))**film_exponent
+    call PrintInfo('end '//subname)
+  end function HeatToVaporFilmRatio
+!------------------------------------------------------------------------------------------
+  function ConsistentExchange(this,input) result(paths)
+    ! Description:
+    ! Litter: split the local neutral vapor path into turbulent and neutral film
+    ! parts, stability-correct the turbulent part only, replace the film by the
+    ! current mixed-convection film when film inputs are supplied, apply
+    ! iteration bounds and the minimum to the vapor total, and give heat the
+    ! same turbulent part plus the heat film. Other surfaces: inherited vapor
+    ! law with heat equal to vapor. With correct_stability=.false. the accepted
+    ! vapor anchor is preserved and the film keeps its neutral value.
+    class(ScalarConsistentResistanceScheme),intent(in) :: this ! immutable closure [-]
+    type(AirResistanceInput),intent(in) :: input ! neutral total and interfacial film [h/m], state
+    type(AirResistances) :: paths ! heat/vapor air-side paths [h/m]
+    real(r8) :: film,current,ri,film_temperature
+    character(len=*),parameter :: subname='ConsistentExchange'
+
+    call PrintInfo('beg '//subname)
+    if(input%surface==AirLitter)then
+      if(.not.ieee_is_finite(input%interfacial).or.input%interfacial<0._r8) &
+        call endrun('Invalid litter interfacial resistance')
+      film=min(input%interfacial,input%neutral)
+      if(this%turbulent_stability)then
+        paths%vapor=input%neutral
+        current=film
+        if(input%correct_stability)then
+          ri=RichardsonNumber(input%rib,input%air_temperature,input%surface_temperature)
+          if(input%film_inputs)current=MixedConvectionFilm(this,input,ri)
+          paths%vapor=(input%neutral-film)/(1._r8-10._r8*ri)+current
+          if(input%bounded.and.input%previous_valid)paths%vapor=max(input%lower*input%previous, &
+            min(input%upper*input%previous,paths%vapor))
+          paths%vapor=max(input%minimum,paths%vapor)
+        endif
+        film=min(current,paths%vapor)
+      else
+        ! Attribution only: EcoSIM's multiplier on the whole path, film included.
+        paths=this%EcoSIMAirResistanceScheme%exchange(input)
+        if(input%neutral>0._r8)film=paths%vapor*film/input%neutral
+      endif
+      paths%vapor_film=film
+      paths%heat=paths%vapor
+      if(this%heat_film)then
+        film_temperature=0.5_r8*(input%air_temperature+input%surface_temperature)
+        paths%heat=paths%vapor+film*(HeatToVaporFilmRatio(film_temperature,input%pressure)-1._r8)
+      endif
+    else
+      paths=this%EcoSIMAirResistanceScheme%exchange(input)
+      if(this%canopy_shared.or.input%surface/=AirCanopy)paths%heat=paths%vapor
+    endif
+    call PrintInfo('end '//subname)
+  end function ConsistentExchange
+!------------------------------------------------------------------------------------------
+  function ConsistentGas(this,surface,vapor,neutral,film,pore_ratio,is_co2) result(resistance)
+    ! Description:
+    ! Species air-side paths: turbulent part shared with vapor, film scaled by
+    ! the inherited molecular law. The bulk canopy path has no identified film,
+    ! so CO2 shares the vapor path there (no bulk 1.34 factor).
+    class(ScalarConsistentResistanceScheme),intent(in) :: this ! immutable closure [-]
+    integer,intent(in) :: surface ! Air* category [-]
+    real(r8),intent(in) :: vapor,neutral,film ! air-side vapor path, neutral local total, current film [h/m]
+    real(r8),intent(in) :: pore_ratio ! D_H2O/D_species [-]
+    logical,intent(in) :: is_co2 ! species is CO2 [-]
+    real(r8) :: resistance ! species air-side path [h/m]
+    character(len=*),parameter :: subname='ConsistentGas'
+    call PrintInfo('beg '//subname)
+    if(surface==AirCanopy.and.this%canopy_shared)then
+      resistance=vapor
+    else
+      resistance=this%EcoSIMAirResistanceScheme%gas(surface,vapor,neutral,film,pore_ratio,is_co2)
+    endif
+    call PrintInfo('end '//subname)
+  end function ConsistentGas
+!------------------------------------------------------------------------------------------
+  function ConsistentCurrentFilm(this,vapor,neutral,film,accepted) result(resistance)
+    ! Description:
+    ! The film is rebuilt by the litter solver in this family, so the current
+    ! film is the one it reported, bounded by the accepted local vapor path.
+    class(ScalarConsistentResistanceScheme),intent(in) :: this ! immutable closure [-]
+    real(r8),intent(in) :: vapor   ! accepted local litter vapor path [h/m]
+    real(r8),intent(in) :: neutral ! neutral local litter path including film [h/m]
+    real(r8),intent(in) :: film    ! neutral Aiken vapor film [h/m]
+    real(r8),intent(in) :: accepted ! film reported by the litter solver [h/m]
+    real(r8) :: resistance         ! film contained in the accepted vapor path [h/m]
+    character(len=*),parameter :: subname='ConsistentCurrentFilm'
+    call PrintInfo('beg '//subname)
+    if(this%turbulent_stability)then
+      resistance=min(accepted,vapor)
+    else
+      resistance=this%EcoSIMAirResistanceScheme%current_film(vapor,neutral,film,accepted)
+    endif
+    call PrintInfo('end '//subname)
+  end function ConsistentCurrentFilm
+end module ScalarConsistentResistanceMod

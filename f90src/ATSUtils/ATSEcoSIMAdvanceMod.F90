@@ -1,4 +1,5 @@
 module ATSEcoSIMAdvanceMod
+  use SurfaceAirExchangeMod, only: AtmosphereHeatResistance
   use ATSLayer0Mod, only: InstallSharedLayer0State
   ! Description:
   ! Advance coupled surface processes and return hourly boundary exchanges.
@@ -580,7 +581,7 @@ implicit none
   !is only heated by canopy leaves and never cooled by heat loss to the ground.
   do NY=1,NYS
     Air_Heat_Sens_store_col(NY,NX) = Air_Heat_Sens_store_col(NY,NX) &
-      + HeatSensAir2Surf_col(NY,NX) * RawTAtm2CanopySinkZ_col(NY,NX)
+      + HeatSensAir2Surf_col(NY,NX) * AtmosphereHeatResistance(NY,NX)
     Air_Heat_Latent_store_col(NY,NX) = Air_Heat_Latent_store_col(NY,NX) &
       + HeatEvapAir2Surf_col(NY,NX) * RawTAtm2CanopySinkZ_col(NY,NX)
     call UpdateCanopyAirDerivatives(NY,NX)

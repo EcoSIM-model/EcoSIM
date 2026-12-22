@@ -286,6 +286,74 @@ module readiMod
   end subroutine ReadSoilEvapDMeff
 !------------------------------------------------------------------------------------------
 
+  subroutine ReadLitterElementDimension(ntp,value)
+  ! Description:
+  ! Read the effective residue-element size for a soil-grid topographic unit.
+  ! The size represents its litter type, not soil-layer or litter-layer depth.
+  ! Older files omit the field and retain the provisional 5-mm fallback.
+  use netcdf, only: nf90_inq_varid,nf90_inq_dimid,nf90_inquire_variable,nf90_inquire_attribute, &
+    nf90_get_att,nf90_noerr,nf90_enotatt,nf90_float,nf90_double,nf90_char,nf90_fill_float,nf90_fill_double
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  implicit none
+  integer, intent(in) :: ntp     ! topographic-unit record in soil-grid input [-]
+  real(r8), intent(out) :: value ! effective litter-element diameter/width for this unit [m]
+  type(Var_desc_t) :: vardesc
+  logical :: found
+  integer :: variable,xtype,ndims,dimids(1),topodim,status,attribute_type,attribute_length,k
+  real(r8), allocatable :: missing_values(:)
+  character(len=16) :: units
+  character(len=13), parameter :: missing_attributes(2)=[character(len=13) :: '_FillValue','missing_value']
+  character(len=*), parameter :: subname='ReadLitterElementDimension'
+
+  call PrintInfo('beg '//subname)
+  associate(handle => grid_nfid%fh) ! input: open soil-grid NetCDF handle [-]
+  value=DefaultLitterElementDimension
+  call check_var(grid_nfid,'litter_element_dimension',vardesc,found)
+  if(found)then
+    call check_ret(nf90_inq_varid(handle,'litter_element_dimension',variable),subname)
+    call check_ret(nf90_inquire_variable(handle,variable,xtype=xtype,ndims=ndims),subname)
+    if(ndims/=1.or.(xtype/=nf90_float.and.xtype/=nf90_double)) &
+      call endrun('litter_element_dimension must be a real variable on ntopou')
+    call check_ret(nf90_inquire_variable(handle,variable,dimids=dimids),subname)
+    call check_ret(nf90_inq_dimid(handle,'ntopou',topodim),subname)
+    if(dimids(1)/=topodim)call endrun('litter_element_dimension must use dimension ntopou')
+
+    status=nf90_inquire_attribute(handle,variable,'units',xtype=attribute_type,len=attribute_length)
+    if(status/=nf90_noerr)call endrun('litter_element_dimension requires units=m')
+    if(attribute_type/=nf90_char.or.attribute_length<1.or.attribute_length>len(units)) &
+      call endrun('litter_element_dimension requires units=m')
+    units=''
+    call check_ret(nf90_get_att(handle,variable,'units',units),subname)
+    if(trim(adjustl(units))/='m')call endrun('litter_element_dimension requires units=m')
+    status=nf90_inquire_attribute(handle,variable,'scale_factor')
+    if(status==nf90_noerr)call endrun('Packed litter_element_dimension is unsupported')
+    if(status/=nf90_enotatt)call check_ret(status,subname)
+    status=nf90_inquire_attribute(handle,variable,'add_offset')
+    if(status==nf90_noerr)call endrun('Packed litter_element_dimension is unsupported')
+    if(status/=nf90_enotatt)call check_ret(status,subname)
+
+    call ncd_getvar(grid_nfid,'litter_element_dimension',ntp,value)
+    if(.not.ieee_is_finite(value))call endrun('litter_element_dimension must be finite and positive [m]')
+    if(value<=0._r8)call endrun('litter_element_dimension must be finite and positive [m]')
+    if(value==real(nf90_fill_float,r8).or.value==nf90_fill_double) &
+      call endrun('litter_element_dimension contains a NetCDF fill value')
+    do k=1,size(missing_attributes)
+      status=nf90_inquire_attribute(handle,variable,trim(missing_attributes(k)),len=attribute_length)
+      if(status==nf90_noerr)then
+        allocate(missing_values(attribute_length))
+        call check_ret(nf90_get_att(handle,variable,trim(missing_attributes(k)),missing_values),subname)
+        if(any(value==missing_values))call endrun('litter_element_dimension contains a declared missing value')
+        deallocate(missing_values)
+      elseif(status/=nf90_enotatt)then
+        call check_ret(status,subname)
+      endif
+    enddo
+  endif
+  end associate
+  call PrintInfo('end '//subname)
+  end subroutine ReadLitterElementDimension
+!------------------------------------------------------------------------------------------
+
   subroutine readsiteNC(NHW,NHE,NVN,NVS)
 
   implicit none
@@ -469,7 +537,7 @@ module readiMod
   integer :: NM(JY,JX),ntp,ntopus
   real(r8) :: dat1(1:JZ)
   real(r8) :: corrector,OrgVolFrac
-  real(r8) :: fAeroScalar,soil_evap_dmeff
+  real(r8) :: fAeroScalar,soil_evap_dmeff,litter_element_dimension
   logical :: readvar_scalar
   type(Var_desc_t) :: vardesc
 ! begin_execution
@@ -494,6 +562,7 @@ module readiMod
   ! Reset the initial value on every grid read, including halo/unassigned cells.
   ! Each unit's resolved grid value below overrides its active cells.
   DMeff_col=DMeff_initial
+  LitterElementDimension_col=DefaultLitterElementDimension
   call check_var(grid_nfid, 'fAeroScalar', vardesc, readvar_scalar)
   fAeroScalar=0._r8
   DO ntp=1,ntopus
@@ -505,6 +574,7 @@ module readiMod
     call ncd_getvar(grid_nfid, 'SL0', ntp,SL0)
     call ncd_getvar(grid_nfid, 'DPTHSX', ntp,initSnowDepth)
     call ReadSoilEvapDMeff(ntp,soil_evap_dmeff)
+    call ReadLitterElementDimension(ntp,litter_element_dimension)
     
     if(readvar_scalar)then
       !Read the optional bioaerosol carbon fraction.
@@ -522,6 +592,7 @@ module readiMod
 !
         fAeroScalar_col(NY,NX)=fAeroScalar
         DMeff_col(NY,NX)     = soil_evap_dmeff
+        LitterElementDimension_col(NY,NX)=litter_element_dimension
         ASP_col(NY,NX)       = ASPX
         SL_col(NY,NX)        = SL0
         SnowDepth_col(NY,NX) = initSnowDepth

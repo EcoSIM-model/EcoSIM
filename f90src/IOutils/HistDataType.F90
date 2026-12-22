@@ -171,6 +171,8 @@ module HistDataType
   real(r8),pointer   :: h1D_SOIL_RN_col(:)      
   real(r8),pointer   :: h1D_RAeroSoil_col(:)   ! air-side resistance [s m-1]
   real(r8),pointer   :: h1D_RAeroLitter_col(:) ! air-side resistance [s m-1]
+  real(r8),pointer   :: h1D_RAeroSnowHeat_col(:) ! snow heat air-side resistance [s/m]
+  real(r8),pointer   :: h1D_RSnowEvap_col(:) ! snow availability resistance [s/m]
   real(r8),pointer   :: h1D_RAeroSnow_col(:)   ! air-side resistance [s m-1]
   real(r8),pointer   :: h1D_RSoilEvap_col(:)   ! internal resistance [s m-1]
   real(r8),pointer   :: h1D_RLitterEvap_col(:) ! internal resistance [s m-1]

@@ -35,7 +35,7 @@ submodule (HistDataType) HistUpdateColumn
   use SoilWaterDataType, only: WaterTableDepZi_col, PSISoilMatricP_vr, QDischarg2WTBL_col, QDrain_col, &
     QEvap_CumYr_col, Qinflx2Soil_col, QRain_CumYr_col, QRunSurf_col, ThetaH2OZ_vr, ThetaICEZ_vr, VLiceMicP_vr, &
     VLWatMicP_vr, WatMass_col
-  use SnowPhysData, only: RAeroSnow_col
+  use SnowPhysData, only: RAeroSnow_col,RAeroSnowHeat_col,RSnowEvap_col
   use SnowDataType, only: SnowDepth_col, TCSnow_snvr, VcumSnowWE_col
   use PlantMgmtDataType, only: CH4byFire_CumYr_col, CO2byFire_CumYr_col, PO4byFire_CumYr_col
   use EcosimBGCFluxType, only: Canopy_NEE_col, CumDryDepoOM_col, Eco_AutoR_CumYr_col, Eco_GPP_CumYr_col, &
@@ -247,6 +247,12 @@ contains
       this%h1D_RAeroSnow_col(ncol)=spval
       if(RAeroSnow_col(NY,NX)>0._r8.and.RAeroSnow_col(NY,NX)<spval/secs1hour) &
         this%h1D_RAeroSnow_col(ncol)=RAeroSnow_col(NY,NX)*secs1hour
+      this%h1D_RAeroSnowHeat_col(ncol)=spval
+      if(RAeroSnowHeat_col(NY,NX)>0._r8.and.RAeroSnowHeat_col(NY,NX)<spval/secs1hour) &
+        this%h1D_RAeroSnowHeat_col(ncol)=RAeroSnowHeat_col(NY,NX)*secs1hour
+      this%h1D_RSnowEvap_col(ncol)=spval
+      if(RSnowEvap_col(NY,NX)>=0._r8.and.RSnowEvap_col(NY,NX)<spval/secs1hour) &
+        this%h1D_RSnowEvap_col(ncol)=RSnowEvap_col(NY,NX)*secs1hour
       this%h1D_RSoilEvap_col(ncol)=spval
       this%h1D_RLitterEvap_col(ncol)=spval
       if(RSoilEvap_col(NY,NX)>=0._r8.and.RSoilEvap_col(NY,NX)<spval/secs1hour) &

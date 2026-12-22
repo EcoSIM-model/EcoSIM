@@ -13,7 +13,10 @@ module SnowPhysData
 
   private :: SnowResistanceMissing
   ! Timestep-end active sample; missing when snow exchange is inactive.
-  real(r8),allocatable :: RAeroSnow_col(:,:) ! air-side snow resistance, excluding RZ [h m-1]
+  real(r8),allocatable :: RAeroSnow_col(:,:) ! vapor air-side snow resistance, excluding rs [h m-1]
+  real(r8),allocatable :: RAeroSnowHeat_col(:,:),RSnowEvap_col(:,:) ! heat air-side and vapor-only rs [h/m]
+  logical,allocatable :: SnowAirCacheValid_col(:,:) ! selected closure has initialized this hour cache [-]
+  logical,allocatable :: SnowAirIncludesReference_col(:,:) ! current snow cache includes atmosphere [-]
 
   real(r8),allocatable ::  trcg_AquaAdv_NetFlx_snvr(:,:,:,:)          !dissolved volatile advection in snow [g d-2]
   real(r8),allocatable ::  trcn_AquaAdv_NetFlx_snvr(:,:,:,:)          !dissolved nutrient advection in snow [g d-2]
@@ -80,6 +83,10 @@ module SnowPhysData
   implicit none
 
   allocate(RAeroSnow_col(JY,JX)); RAeroSnow_col=SnowResistanceMissing
+  allocate(RAeroSnowHeat_col(JY,JX)); RAeroSnowHeat_col=SnowResistanceMissing
+  allocate(RSnowEvap_col(JY,JX)); RSnowEvap_col=SnowResistanceMissing
+  allocate(SnowAirCacheValid_col(JY,JX)); SnowAirCacheValid_col=.false.
+  allocate(SnowAirIncludesReference_col(JY,JX)); SnowAirIncludesReference_col=.false.
   allocate(WatSnoFlxByRedistM_2DH(60,2,2,JY,JX)); WatSnoFlxByRedistM_2DH=0._r8
   allocate(IceSnoFlxByRedistM_2DH(60,2,2,JY,JX)); IceSnoFlxByRedistM_2DH=0._r8
   allocate(HeatSnoFlxByRedistM_2DH(60,2,2,JY,JX)); HeatSnoFlxByRedistM_2DH=0._r8
@@ -154,6 +161,10 @@ module SnowPhysData
   call destroy(trcg_LossXSnowRedist_col)
   call destroy(trcn_LossXSnowRedist_col)  
   call destroy(RAeroSnow_col)
+  call destroy(RAeroSnowHeat_col)
+  call destroy(RSnowEvap_col)
+  if(allocated(SnowAirCacheValid_col))deallocate(SnowAirCacheValid_col)
+  if(allocated(SnowAirIncludesReference_col))deallocate(SnowAirIncludesReference_col)
   call destroy(WatSnoFlxByRedistM_2DH)
   call destroy(IceSnoFlxByRedistM_2DH)
   call destroy(HeatSnoFlxByRedistM_2DH)

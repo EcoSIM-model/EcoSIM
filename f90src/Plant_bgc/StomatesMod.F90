@@ -2,6 +2,7 @@
 ! Description:
 ! Compute stomatal exchange, photosynthetic capacities and matching canopy diagnostics.
   use data_kind_mod, only: r8 => DAT_KIND_R8, yearIJ_type
+  use AirResistanceSchemeMod
   use DebugToolMod,  only: PrintInfo
   use EcosimConst
   use minimathmod
@@ -221,7 +222,8 @@
   integer :: K,L,M,NB,N,I,J
   REAL(R8):: CanopyCO2BndlResist_pft
   real(r8), parameter :: RawMinH2OCanopy2Atm = 5.56E-03_r8 ![h/m]
-  real(r8):: RI
+  type(AirResistances) :: air_paths
+  real(r8) :: canopy_vapor
 !     begin_execution
   associate(                                                             &
     RIB                         => plt_ew%RIB                           ,& !input  :Richardson number for calculating boundary layer resistance, [-]
@@ -255,12 +257,13 @@
 !     AirConc_pft=number of moles of air per m3
 !
   if(present(RawH2OCanopy2Atm_pft))then
-    CanopyCO2BndlResist_pft  = BndlResistCO2ToH2ORatio*RawH2OCanopy2Atm_pft
+    canopy_vapor=RawH2OCanopy2Atm_pft
   else
-    RI                       = RichardsonNumber(RIB,TairK,TKCanopy_pft(NZ))
-    CanopyCO2BndlResist_pft  = BndlResistCO2ToH2ORatio &
-      *AMAX1(RawMinH2OCanopy2Atm,RawIsoTCanopy2Atm_pft(NZ)/(1.0_r8-10.0_r8*RI))
+    air_paths=CanopyAirExchange(RawIsoTCanopy2Atm_pft(NZ),RIB,TairK,TKCanopy_pft(NZ),RawMinH2OCanopy2Atm)
+    canopy_vapor=air_paths%vapor
   endif
+  CanopyCO2BndlResist_pft=GasAirResistance(AirCanopy,canopy_vapor, &
+    RawIsoTCanopy2Atm_pft(NZ),0._r8,1._r8,.true.)
 
   AirConc_pft(NZ)          = GetMolAirPerm3(TKCanopy_pft(NZ))    !assuming pressure is one atmosphere
 

@@ -8,6 +8,8 @@ program GroundResistanceTest
   use SurfPhysMod, only: UpdateSurfaceGasConductancesM
   use HydroThermData, only: RawH2OSoil2CanAir_col,RawH2OSnow2CanAir_col,RawIsoTSoil2CanAir_col,TKSoil1_vr
   use SurfaceAirExchangeMod, only: CanopyFreeSurface,SurfaceExchangeResistance
+  use SurfaceAirExchangeMod, only: LitterSurfaceWind,NeutralLitterFilmResistance
+  use PhysPars, only: LitterFilmWindFloor
   use SurfaceRadiationMod, only: CalcBoundaryLayerProperties
   use PlantSiteAPIData, only: plt_site
   use PlantMorphologyAPIData, only: plt_morph
@@ -17,8 +19,8 @@ program GroundResistanceTest
   use PlantTraitDataType, only: LeafStalkAreaAll_col
   use EcoSIMCtrlDataType, only: ZEROS
   use ClimForcDataType, only: TairK_col
-  use SnowPhysData, only: TKSnow1_snvr
-  use SurfPhysData, only: RawH2OLitr2CanAir_col,ResistGrndGas2CanAir_col, &
+  use SnowPhysData, only: TKSnow1_snvr,SnowAirIncludesReference_col
+  use SurfPhysData, only: RawH2OLitr2CanAir_col,NeutralLitterFilm_col,LitterFilmCurrent_col,ResistGrndGas2CanAir_col, &
     FracAsExposedSoil_col,FracEffAsLitR_col
   use LandSurfDataType, only: canopy_exposed_col,RawTAtm2CanopySinkZ_col,RawIsoTAtm2CanopySinkZ_col,RIB_col
   use GridDataType, only: AREA_3D,NUM_col
@@ -34,9 +36,11 @@ program GroundResistanceTest
   real(r8) :: PoreRatio(idg_beg:idg_NH3),FilmRatio(idg_beg:idg_NH3)
   real(r8) :: SoilBefore(idg_beg:idg_NH3),LitterBefore(idg_beg:idg_NH3)
   real(r8) :: GroundG,LitterG,FullExchange,PartialExchange,FullLitterG,TFAC
+  real(r8) :: LocalWind,FilmReference
   integer :: idg,it
 
   allocate(RawH2OSoil2CanAir_col(1,1),RawH2OLitr2CanAir_col(1,1),RawH2OSnow2CanAir_col(1,1))
+  allocate(NeutralLitterFilm_col(1,1),LitterFilmCurrent_col(1,1))
   allocate(RawIsoTSoil2CanAir_col(1,1),ResistGrndGas2CanAir_col(1,1),RawTAtm2CanopySinkZ_col(1,1))
   allocate(FracAsExposedSoil_col(1,1),FracEffAsLitR_col(1,1))
   allocate(FracSurfByLitR_col(1,1),FracSurfByLitRM_col(2,1,1),FracSurfSnowCovered_col(1,1))
@@ -48,6 +52,41 @@ program GroundResistanceTest
   PoreRatio=[WGSG/CGSG,WGSG/CHSG,WGSG/OGSG,WGSG/ZGSG,WGSG/Z2SG,WGSG/HGSG,WGSG/ARSG,WGSG/ZHSG]
   FilmRatio=PoreRatio**(2._r8/3._r8)
   FilmRatio(idg_CO2)=BndlResistCO2ToH2ORatio
+
+  ! Independent analytical references in SI units: d=5 mm, U=0.2 m/s.
+  FilmReference=48.540962083584624_r8/3600._r8
+  call check_close('Aiken film SI-to-hour conversion',NeutralLitterFilmResistance(.005_r8,.2_r8),FilmReference)
+  call check_close('fourfold wind halves film',NeutralLitterFilmResistance(.005_r8,.8_r8),FilmReference/2._r8)
+  call check_close('fourfold size doubles film',NeutralLitterFilmResistance(.020_r8,.2_r8),FilmReference*2._r8)
+  call check_close('calm film is finite and explicitly regularized',NeutralLitterFilmResistance(.005_r8,0._r8), &
+    307._r8*SQRT(.005_r8/LitterFilmWindFloor)/3600._r8)
+  call check_close('subfloor wind uses same numerical limit',NeutralLitterFilmResistance(.005_r8,.001_r8), &
+    NeutralLitterFilmResistance(.005_r8,0._r8))
+  LocalWind=LitterSurfaceWind(7200._r8,2._r8,0._r8,0._r8,.001_r8,.001_r8,.01_r8,0._r8,.false.)
+  call check_close('canopy-free local wind and m/h conversion',LocalWind,2._r8*LOG(21._r8)/LOG(2001._r8))
+  call check_close('zero forcing gives zero local wind', &
+    LitterSurfaceWind(0._r8,2._r8,0._r8,0._r8,.001_r8,.001_r8,.01_r8,0._r8,.false.),0._r8)
+  LocalWind=LitterSurfaceWind(7200._r8,2._r8,1._r8,.6_r8,.1_r8,.001_r8,.01_r8,2._r8,.true.)
+  call check_close('canopy-top wind anchors attenuation',LocalWind,2._r8*LOG(4._r8)/LOG(14._r8)*EXP(-1.96_r8))
+  call check_close('snow-buried retained height gives ground profile', &
+    LitterSurfaceWind(7200._r8,2._r8,1._r8,0._r8,.001_r8,.001_r8,.01_r8,2._r8,.false.), &
+    2._r8*LOG(21._r8)/LOG(2001._r8))
+  call check_close('continuous wind at canopy top', &
+    LitterSurfaceWind(7200._r8,2._r8,1._r8,.6_r8,.1_r8,.001_r8,.99_r8,2._r8,.true.), &
+    2._r8*LOG(4._r8)/LOG(14._r8))
+
+  ! A dynamic film must propagate to every gas without changing turbulent or
+  ! atmospheric segments. Retain the historical analytic fixtures below too.
+  call reset_surface()
+  NeutralLitterFilm_col=FilmReference
+  LitterFilmCurrent_col=FilmReference
+  RawH2OLitr2CanAir_col=.004_r8+FilmReference
+  FracAsExposedSoil_col=0._r8;FracEffAsLitR_col=1._r8;FracSurfByLitR_col=1._r8
+  call UpdateSurfaceGasConductancesM(1,1,1,0._r8,0._r8)
+  do idg=idg_beg,idg_NH3
+    call check_close('dynamic Aiken film in gas network',GasXferCoeffLitr2Atm_col(idg,1,1,1), &
+      .25_r8/(.03_r8+.004_r8+FilmReference*FilmRatio(idg)))
+  enddo
 
   ! Test the actual aerodynamic producer before selecting a ground endpoint.
   call check_exposure_case('exposed live canopy',1._r8,0._r8,0._r8,.5_r8,0._r8,.true.,.true.)
@@ -235,6 +274,16 @@ program GroundResistanceTest
     call check_close('canopy-free four-patch direct gas network',CondGasXSnowM_col(idg,1,1,1),.25_r8*GroundG)
     call check_close('canopy-free litter footprint and molecular film',GasXferCoeffLitr2Atm_col(idg,1,1,1),.125_r8*LitterG)
   enddo
+  ! A complete open-snow cache must bypass the separate atmospheric segment.
+  call reset_surface()
+  canopy_exposed_col=.false.
+  FracSurfSnowCovered_col=1._r8
+  allocate(SnowAirIncludesReference_col(1,1));SnowAirIncludesReference_col=.true.
+  RawH2OSnow2CanAir_col=.2_r8
+  call UpdateSurfaceGasConductancesM(1,1,1,0._r8,0._r8)
+  do idg=idg_beg,idg_NH3
+    call check_close('complete open-snow gas path no duplicate atmosphere',CondGasXSnowM_col(idg,1,1,1),.25_r8/.2_r8)
+  enddo
   write(iulog,*) 'PASS: species molecular components, common aerodynamics, surface patches and substep storage'
 
 contains
@@ -303,6 +352,8 @@ contains
     RIB_col=.01_r8;RawIsoTAtm2CanopySinkZ_col=.03_r8
     RawH2OSoil2CanAir_col=0.004_r8; RawIsoTSoil2CanAir_col=0.004_r8
     RawH2OLitr2CanAir_col=0.0179_r8; RawH2OSnow2CanAir_col=0.01_r8
+    NeutralLitterFilm_col=0.0139_r8 ! explicit synthetic film for historical network fixtures
+    LitterFilmCurrent_col=NeutralLitterFilm_col
     RawTAtm2CanopySinkZ_col=0.03_r8
     FracAsExposedSoil_col=1._r8; FracEffAsLitR_col=0._r8
     FracSurfSnowCovered_col=0._r8; FracSurfByLitR_col=0._r8

@@ -470,6 +470,17 @@ contains
       type2d='pmorphunits',avgflag='A',&
       long_name='C allocation to different morph unit in branch '//trim(fieldname),ptr_patch=data2d_ptr,default='inactive')
   enddo
+  ! Append new fields AFTER all legacy master registrations to preserve hpindex.
+  data1d_ptr => this%h1D_RAeroSnowHeat_col(beg_col:end_col)
+  call hist_addfld1d(fname='RAeroSnowHeat_col',units='s/m',avgflag='A',&
+    long_name='Snow heat air-side resistance to selected air endpoint; timestep-end sample; missing when inactive',&
+    ptr_col=data1d_ptr,default='inactive')
+
+  data1d_ptr => this%h1D_RSnowEvap_col(beg_col:end_col)
+  call hist_addfld1d(fname='RSnowEvap_col',units='s/m',avgflag='A',&
+    long_name='Snow vapor availability resistance excluding aerodynamic transport; zero is valid; missing when inactive',&
+    ptr_col=data1d_ptr,default='inactive')
+
   end procedure register_hist_soil_phys_root
 
 end submodule HistRegisterSoilPhysRoot

@@ -7,6 +7,7 @@ module SurfaceRadiationMod
   use PlantBGCPars,       only: iforward, ibackward
   use PrescribePhenolMod, only: SetCanopyProfile
   use EcoSIMCtrlMod,      only: ldo_sp_mode,ldo_radiation_test,etimer
+  use AirResistanceSchemeMod, only: AirResistanceInput,NeutralAirResistance
   use RadiationDataMod
   use DebugToolMod
   use EcoSimConst
@@ -96,6 +97,7 @@ module SurfaceRadiationMod
   real(r8) :: ZX,ZY,ZE
   REAL(R8) :: ZWind,HZnorm
   real(r8) :: WindH !wind speed at canopy height [m/h]
+  type(AirResistanceInput) :: resistance_input
 !     begin_execution
   call PrintInfo('beg '//subname)
   associate(                                                          &
@@ -166,7 +168,9 @@ module SurfaceRadiationMod
     !   RIB=canopy isothermal Richardson number
     !   here 0.168 = cvonkarman**2
     !eq.(17) from Choudhury and Monteith (1988)
-    RawIsoTAtm2CanopySinkZ_col = AMAX1(RAM,(LOG((ZWind-ZeroPlaneDisplacem_col)/RoughnessLength))**2/(0.168_r8*WindSpeedAtm_col))
+    resistance_input=AirResistanceInput(reference_height=ZWind,displacement=ZeroPlaneDisplacem_col, &
+      roughness=RoughnessLength,wind=WindSpeedAtm_col,minimum=RAM,air_temperature=TairK)
+    RawIsoTAtm2CanopySinkZ_col=NeutralAirResistance(resistance_input)
     HZnorm                     = (CanopyHeight_col-ZeroPlaneDisplacem_col)/RoughnessLength
 
     if(canopy_exposed_col .and. HZnorm.GT.1._r8)then
@@ -174,7 +178,9 @@ module SurfaceRadiationMod
       !eq. (24) from Choudhury and Monteith (1988)  
       RawIsoTSurf2CanopyHScal_col = log((CanopyHeight_col-ZeroPlaneDisplacem_col)/RoughnessLength) &
         /(0.168*(CanopyHeight_col-ZeroPlaneDisplacem_col)*WindH)
-      RawCanopyH2SinkZ_col = AMAX1(RAM,(LOG(HZnorm))**2/(0.168_r8*WindH))
+      resistance_input%reference_height=CanopyHeight_col
+      resistance_input%wind=WindH
+      RawCanopyH2SinkZ_col=NeutralAirResistance(resistance_input)
     else
       RawIsoTSurf2CanopyHScal_col = 0._r8
       WindH                       = WindSpeedAtm_col

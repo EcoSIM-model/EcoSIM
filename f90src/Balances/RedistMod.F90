@@ -2,7 +2,7 @@ module RedistMod
   ! Description:
   ! Redistribute accepted process transfers, close model ledgers and update
   ! diagnostics and the canopy-air feedback for columns with canopy area.
-  use SurfaceAirExchangeMod, only: CanopyFreeSurface
+  use SurfaceAirExchangeMod, only: CanopyFreeSurface,AtmosphereHeatResistance
   use data_kind_mod,     only: r8 => DAT_KIND_R8
   use abortutils,        only: padr, print_info, endrun,  destroy
   use minimathmod,       only: safe_adb, AZMAX1, AZERO, fixEXConsumpFlux, fixnegmass, isclose
@@ -178,7 +178,7 @@ module RedistMod
     dSensHeatdTKQ_col(NY,NX) = 0._r8
     dLatHeatdVPQ_col(NY,NX)  = 0._r8
   else
-    dSensHeatdTKQ_col(NY,NX) = RawTAtm2CanopySinkZ_col(NY,NX)*SurfSensHeatConduct_col(NY,NX)
+    dSensHeatdTKQ_col(NY,NX) = AtmosphereHeatResistance(NY,NX)*SurfSensHeatConduct_col(NY,NX)
     dLatHeatdVPQ_col(NY,NX)  = RawTAtm2CanopySinkZ_col(NY,NX)*SurfLatHeatVapDeriv_col(NY,NX)
   endif
   TKQHeatRef_col(NY,NX)=TKQ_col(NY,NX)
@@ -246,9 +246,9 @@ module RedistMod
   TSHXGrnd_col(NY,NX) = 0._r8
   if(.not.CanopyFreeSurface(NY,NX))then
     Air_Heat_Latent_store_col(NY,NX) = Air_Heat_Latent_store_col(NY,NX)+HeatEvapAir2Surf_col(NY,NX)*RawTAtm2CanopySinkZ_col(NY,NX)
-    Air_Heat_Sens_store_col(NY,NX)   = Air_Heat_Sens_store_col(NY,NX)+HeatSensAir2Surf_col(NY,NX)*RawTAtm2CanopySinkZ_col(NY,NX)
+    Air_Heat_Sens_store_col(NY,NX)   = Air_Heat_Sens_store_col(NY,NX)+HeatSensAir2Surf_col(NY,NX)*AtmosphereHeatResistance(NY,NX)
     TLEXGrnd_col(NY,NX) = HeatEvapAir2Surf_col(NY,NX)*RawTAtm2CanopySinkZ_col(NY,NX)
-    TSHXGrnd_col(NY,NX) = HeatSensAir2Surf_col(NY,NX)*RawTAtm2CanopySinkZ_col(NY,NX)
+    TSHXGrnd_col(NY,NX) = HeatSensAir2Surf_col(NY,NX)*AtmosphereHeatResistance(NY,NX)
   endif
 
   Eco_NEE_col(NY,NX)               = Canopy_NEE_col(NY,NX)+SurfGasEmiss_all_flx_col(idg_CO2,NY,NX)

@@ -1,4 +1,5 @@
 module SurfLitterDataType
+  ! Description:
   ! Own native surface-litter state, transfer coefficients and flux accumulators.
   use data_kind_mod, only : r8 => DAT_KIND_R8
   use GridConsts
@@ -10,6 +11,10 @@ module SurfLitterDataType
   character(len=*), private, parameter :: mod_filename = &
   __FILE__
 
+  ! Aiken film size is a litter material property supplied by each soil-grid unit.
+  ! The fallback supports older inputs; select a measured size for the local litter type.
+  real(r8), parameter :: DefaultLitterElementDimension=0.005_r8 ! effective diameter/width [m]
+  real(r8), allocatable :: LitterElementDimension_col(:,:) ! litter-type size per (row,column) [m]
   real(r8) ,target,allocatable ::   BulkDensLitR(:)                   !surface litter bulk density,	[Mg m-3]
   real(r8) ,target,allocatable ::   GasXferCoeffLitr2Atm_col(:,:,:,:) !litter-area/time-scaled gas coefficient (gas,M,NY,NX) [m3]
   integer  ,target,allocatable ::   iLitrType_col(:,:,:)              !surface litter type:1 = plant, 2 = manure,[-]
@@ -49,11 +54,13 @@ module SurfLitterDataType
 !----------------------------------------------------------------------
 
   subroutine InitAllocate(NumOfLitrCmplxs)
+  ! Description:
   ! Allocate and zero litter state, fluxes and species/substep gas coefficients.
 
   implicit none
   integer, intent(in) :: NumOfLitrCmplxs
 
+  allocate(LitterElementDimension_col(JY,JX)); LitterElementDimension_col=DefaultLitterElementDimension
   allocate(Rain2LitR_col(JY,JX)); Rain2LitR_col=0._r8
   allocate(LitWatMassBeg_col(JY,JX)); LitWatMassBeg_col = 0._r8
   allocate(LitWatMassEnd_col(JY,JX)); LitWatMassEnd_col = 0._r8
@@ -82,10 +89,12 @@ module SurfLitterDataType
 
 !----------------------------------------------------------------------
   subroutine DestructSurfLitter
+  ! Description:
   ! Release native litter state, fluxes and gas-transfer work arrays.
   use abortutils, only : destroy
   implicit none
 
+  call destroy(LitterElementDimension_col)
   call destroy(Rain2LitR_col)
   call destroy(LitWatMassBeg_col)
   call destroy(LitWatMassEnd_col)

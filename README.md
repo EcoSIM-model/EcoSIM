@@ -30,6 +30,165 @@ the old annual false-break evidence because it used a different criterion.
 Focused checks: `tests/check_annual_establishment.py`,
 `tests/check_false_break_seedbank_default.py`, and `tests/check_seedling_failure.py`.
 
+## Litter boundary-film exchange
+
+The default litter air-side film uses Aiken et al. (1997), Eq. 9:
+`rb = 307 * sqrt(d / U10)` in s/m, converted to native h/m. `d` is an
+effective residue-element diameter/width in metres, distinct from litter-layer
+thickness. Supply it in the soil-grid file selected by `grid_file_in`, one value for
+each topographic unit's litter type:
+
+```cdl
+double litter_element_dimension(ntopou) ;
+    litter_element_dimension:units = "m" ;
+// Data section, example for one unit:
+litter_element_dimension = 0.005 ;
+```
+
+Values must be finite and positive, with no fill/missing entries or packed
+scale/offset storage. Each unit's value is assigned to all cells in its
+`NH1:NH2, NV1:NV2` bounds. This is a column property and is not a namelist option.
+An absent variable retains a provisional 5-mm fallback for older soil files.
+Choose a representative size for each unit's litter type; no universal value is
+inferred from the plant species or the existing plant/manure classification.
+The aggregated litter pool uses this prescribed effective size and does not
+dynamically track a mixture of residue-element sizes.
+`U10` is estimated 10 mm above the actual flat-litter layer with a neutral log
+profile and canopy-top-anchored exponential attenuation beneath exposed live or
+standing-dead vegetation. Canopy-free conditions use a ground log profile. This
+profile is an EcoSIM approximation, separate from Aiken's empirical film law.
+A 0.01-m/s local-wind floor regularizes the forced-convection law in calm air;
+it is not a natural-convection model.
+
+The existing bounded stability correction still applies to the combined local
+turbulent-plus-film resistance. Gas transport uses that same correction and
+applies species diffusivity scaling only to the film component. Internal litter
+evaporation resistance, water/ice supply limits, litter-soil transport and the
+energy-balance solution retain their existing formulations. The above-canopy
+atmospheric segment is included once for the selected air endpoint. This is an
+adaptation of the film term, not Aiken's complete residue-sublayer air network.
+Setup output records the resolved element-size range over active cells. New
+checkpoints identify the film formulation, soil-grid parameter source and
+calm-wind floor. The size is reread from the selected soil grid at initialization,
+including restart runs; the film work array is rebuilt rather than restored.
+Reader validation: `tests/check_litter_element_dimension_grid.py --fc <compiler>
+--nf-config <build>/bin/nf-config` exercises fallback, spatial values and invalid
+NetCDF metadata/data using the production reader.
+
+Reference: [Aiken et al., *Agronomy Journal* 89:404–415 (1997)](https://www.ars.usda.gov/ARSUserFiles/30100000/1990-1999documents/334%201997%20Aiken%20Agron%20J.pdf).
+
+## Selecting an air resistance scheme in a driver
+
+`AirResistanceSchemeMod` defines the abstract `AirResistanceScheme`, a default
+`EcoSIMAirResistanceScheme`, scalar `AirResistanceInput` arguments and paired
+`AirResistances%heat` / `%vapor` results. The family supplies neutral transport,
+stability-dependent scalar exchange, litter wind/film, species conversion and a
+separate vapor-only material term. Grid adapters select the air endpoint and add
+the atmospheric segment once. Soil/litter/snow energy coefficients and their
+accepted heat corrections use the heat path; evaporation uses the vapor path
+plus material resistance. Canopy-air heat and vapor feedback use their respective
+paths in both the native and ATS drivers. Existing `RAero*` surface diagnostics
+continue to describe the **vapor air-side** path, excluding material resistance.
+
+An application may extend the abstract type for a complete closure family, or
+extend `EcoSIMAirResistanceScheme` to override selected laws. Install a configured
+object **before initializing EcoSIM**:
+
+```fortran
+use AirResistanceSchemeMod, only: SetAirResistanceScheme
+! my_scheme is an object of an application-defined extension type.
+call SetAirResistanceScheme(my_scheme)
+! Initialize and advance EcoSIM using the normal driver API.
+```
+
+Selection owns a polymorphic configuration copy and is process-wide. A scheme
+must be immutable during a run, with no dependence on mutable external pointers.
+Selection locks on first use or identity query. Between independent runs, call
+`ResetAirResistanceScheme()` explicitly before installing another object; it
+restores the default. The existing standalone driver needs no selection call.
+The standalone `&ecosim` namelist supports `air_resistance_scheme='default'`
+(preserve the application object, otherwise use EcoSIM), `'ecosim'` (explicit
+legacy selection), `'andreas_snow'` (the Earth snow alternative below), and
+`'scalar_consistent'` (heat/vapor separation by one physical rule, below).
+
+`exchange` returns both scalar paths. With `correct_stability=.false.`, its
+`neutral` input is an already accepted vapor anchor: preserve that vapor value
+exactly and reconstruct the corresponding heat path. This supports existing
+iteration damping and feedback without applying stability twice. Native lengths
+are m, temperatures K and resistances h/m; reference wind is m/h, while the
+near-litter wind/film interface explicitly uses m/s. The default retains the
+current Richardson bounds, bulk canopy `.92` conversion, Aiken film and snow
+`RZ`; this refactor adds no outer stability iteration or sources/sinks.
+
+Every custom type must override `signature()` with an identity covering its
+equations **and configured parameters** (maximum 128 characters). Checkpoints
+record this identity and reject a different selection before restoring caches.
+Older checkpoints without this attribute are accepted only by the default.
+`drivers/tools/AirResistanceSchemeTest.F90` demonstrates an alternate closure,
+independent heat/vapor paths, installation and checkpoint checks using synthetic
+values; it is not a physically calibrated scheme.
+
+This interface permits a future Mars resistance implementation to own different
+gas/transport properties and laws. No Mars scheme is supplied here. Atmospheric
+density/heat capacity, forcing, gravity used by other processes, saturation,
+phase thermodynamics, porous constitutive laws and biology still require a
+separate planetary adaptation; selecting a resistance object alone does not
+make the complete EcoSIM model suitable for Mars.
+
+## Alternative Earth snow resistance
+
+Select `air_resistance_scheme='andreas_snow'` for
+`AndreasSnowResistanceScheme`. Soil, litter and canopy laws retain their current
+implementations. Snow heat and vapor use independent scalar roughness lengths:
+`ln(z0s/z0m)=b0+b1*ln(R*)+b2*ln(R*)**2`, `R*=u_star*z0m/nu`, with the
+heat/humidity coefficient sets in Andreas (2002), Eq. 4.1/Table 2. The prescribed
+snow momentum roughness is **1 mm**, an uncalibrated modeling prior. Air viscosity
+uses Sutherland's law and the column's pressure/temperature. Reynolds numbers
+above 1000 use the table's upper limit. A 0.01 m/s wind floor regularizes calm
+forced convection; natural convection and blowing snow are not represented.
+
+For open snow the neutral scalar paths are complete log-profile paths:
+`r_s=ln(z/z0m)*ln(z/z0s)/(kappa**2*U)`, with `kappa=0.4`. These are evaluated in
+s/m and converted to native h/m. No separate molecular film or second
+atmospheric resistance is appended. Scalar roughness may exceed momentum
+roughness in smooth flow; the implementation preserves that behavior.
+
+Under exposed vegetation, a blending node is placed at the smaller of 0.1 m
+above snow and half the available height to the canopy-air sink. The snow log
+path reaches that node using the existing attenuated wind estimate; only the
+remaining fraction of the prescribed CM turbulent path above it is added.
+This sheltered-canopy adaptation is an explicit model approximation, not an
+Andreas validation beneath vegetation. When the canopy-air sink is within
+20 snow roughness lengths of the snow surface, the local air-side law falls
+back to EcoSIM's original path. Snow's material availability resistance remains
+zero in that case. Unit tests exercise the fallback and atmospheric assembly.
+
+The existing bounded Richardson law and iteration schedule remain in use;
+the alternative is **Andreas scalar roughness with EcoSIM stability**, not a
+complete Monin–Obukhov/Andreas stability implementation. The vapor iteration
+anchor is retained and heat follows its neutral scalar-path ratio. Frozen
+resistance derivatives follow the existing energy solver convention. There
+is no new outer stability iteration.
+
+Snow's extra water-availability resistance is **zero**, following the freely
+evaporating snow treatment in JULES; the current liquid/ice donor limits,
+latent heat, vapor enthalpy and energy corrections remain active. The model's
+existing saturation-vapor calculation and snow phase partition are retained.
+Other gases retain the existing H2O-referenced air-path convention; independent
+trace-gas scalar roughness is not supplied by this heat/water-vapor closure.
+
+Optional history fields `RAeroSnowHeat_col` and `RSnowEvap_col` report heat
+air-side and vapor-only availability resistance in s/m. Existing `RAeroSnow_col`
+reports vapor air-side resistance. They are timestep-end samples, missing when
+inactive; zero `RSnowEvap_col` is valid. Add the optional fields to `hist_fincl*`.
+Strict checkpoint identity checks remain: old/default checkpoints cannot be
+silently migrated to this alternative. Use fresh initialization or a checkpoint
+generated by the same scheme; branch cache migration is a separate capability.
+
+References: [Andreas (2002)](https://www.coaps.fsu.edu/pub/bourassa/hilat/2008_06/andreas_scalr_xefer_revgeo_2002_i1525-7541-3-4-417.pdf),
+[Best et al. (2011), Sect. 2.3](https://gmd.copernicus.org/articles/4/677/2011/gmd-4-677-2011.pdf),
+[Sutherland viscosity parameters](https://doc.comsol.com/6.3/doc/com.comsol.help.cfd/cfd_ug_fluidflow_high_mach.08.43.html).
+
 # Pull requests (for contributors & collaborators)
 
 Before submitting your PR:
@@ -45,6 +204,55 @@ Before submitting your PR:
   - Limit your open PRs to 1
   - Do not submit trivial fixes (e.g. typos, formatting changes)
 - submit the PR to next, avoid main
+
+## Scalar-consistent heat/vapor resistance
+
+Select `air_resistance_scheme='scalar_consistent'` for
+`ScalarConsistentResistanceScheme`. It keeps EcoSIM's neutral geometry, wind
+profiles, Aiken film magnitude, material terms and iteration bounds, and applies
+one rule to every surface:
+
+```text
+r_air,H = r_turb + r_int,H      r_air,q = r_turb + r_int,q
+r_int,H = r_int,q * (D_v/alpha)**(2/3)
+```
+
+The turbulent segment is shared by heat and vapor and is the only segment that
+receives the bounded bulk Richardson correction. The molecular ratio is applied
+only to an identified film:
+
+- Litter: the residue-element film is the vapor film (the existing species
+  gas law already scales this film by `(D_v/D_s)**(2/3)`); the heat film is
+  about 10% larger. The bulk Richardson multiplier no longer acts on the film.
+  Buoyancy reaches the film through two physical pathways instead: without
+  exposed canopy, the near-litter wind follows a Businger–Dyer/Paulson
+  stability-adjusted profile (zeta from the gradient-Ri relations); and
+  element natural convection (Churchill and Chu, 1975, horizontal cylinder,
+  virtual-temperature buoyancy) is combined with the Aiken forced film as
+  `Sh**3 = Sh_f**3 + Sh_n**3`. Beneath exposed canopy the near-litter wind stays
+  on the neutral attenuated profile; the stability dependence of in-canopy
+  attenuation is not represented. Litter surface vapor for buoyancy uses the
+  matric potential at the start of the substep.
+- Soil, snow and atmosphere: no film is identified, so heat equals vapor.
+- Canopy: the bulk canopy path is a momentum log-profile path with no identified
+  leaf boundary layer, so heat, vapor and CO2 share it. The default's bulk
+  `.92` heat and `1.34` CO2 factors are not applied.
+
+`D_v` follows Massman (1998) and `alpha` follows Monteith and Unsworth (2013),
+both scaled as `(T/273.15)**1.81 * (101325/P)`, so the film ratio is about 1.10
+and nearly independent of temperature and pressure. Iteration bounds and the
+`RAM` minimum act on the vapor total; heat keeps the same turbulent segment.
+Bare-soil scalar roughness and a separate leaf boundary layer are not
+represented.
+`drivers/tools/ScalarConsistentResistanceTest.F90` checks the properties
+against tabulated values and the decomposition invariants.
+
+For attribution runs, `'scalar_consistent_stability'`,
+`'scalar_consistent_heat_film'` and `'scalar_consistent_canopy'` each add exactly
+one of the three components (film not stability-corrected; litter heat film;
+canopy heat/CO2 sharing the vapor path) to the EcoSIM family. With all three
+components off the type reproduces EcoSIM; each variant has its own restart
+signature.
 
 ## Download
 

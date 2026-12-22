@@ -188,6 +188,8 @@ contains
   allocate(this%h1D_RAeroSoil_col(beg_col:end_col)); this%h1D_RAeroSoil_col(:)=spval
   allocate(this%h1D_RAeroLitter_col(beg_col:end_col)); this%h1D_RAeroLitter_col(:)=spval
   allocate(this%h1D_RAeroSnow_col(beg_col:end_col)); this%h1D_RAeroSnow_col(:)=spval
+  allocate(this%h1D_RAeroSnowHeat_col(beg_col:end_col)); this%h1D_RAeroSnowHeat_col(:)=spval
+  allocate(this%h1D_RSnowEvap_col(beg_col:end_col)); this%h1D_RSnowEvap_col(:)=spval
   allocate(this%h1D_RSoilEvap_col(beg_col:end_col)); this%h1D_RSoilEvap_col(:)=spval
   allocate(this%h1D_RLitterEvap_col(beg_col:end_col)); this%h1D_RLitterEvap_col(:)=spval
   allocate(this%h1D_QSUBLIM_col(beg_col:end_col)); this%h1D_QSUBLIM_col(:)=spval

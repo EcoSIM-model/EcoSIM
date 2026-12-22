@@ -379,3 +379,65 @@ target_include_directories(RootHydraulicGeometryTest.x PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
   ${CMAKE_BINARY_DIR}/f90src/Mesh/)
 add_test(NAME root_hydraulic_geometry COMMAND RootHydraulicGeometryTest.x)
+
+# Polymorphic air exchange and checkpoint identity (all files isolated by mode).
+add_ecosim_executable(AirResistanceSchemeTest.x AirResistanceSchemeTest.F90)
+target_include_directories(AirResistanceSchemeTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/
+  ${CMAKE_BINARY_DIR}/f90src/DebugTools/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/
+  ${CMAKE_BINARY_DIR}/f90src/Minimath/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/
+  ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/IOutils/
+  ${CMAKE_BINARY_DIR}/f90src/HydroTherm/PhysData/)
+foreach(mode matching legacy legacy_custom mismatch malformed locked)
+  set(air_test_dir "${CMAKE_CURRENT_BINARY_DIR}/air_resistance_${mode}")
+  file(MAKE_DIRECTORY "${air_test_dir}")
+  add_test(NAME air_resistance_${mode} COMMAND AirResistanceSchemeTest.x ${mode})
+  set_tests_properties(air_resistance_${mode} PROPERTIES WORKING_DIRECTORY "${air_test_dir}")
+endforeach()
+set_tests_properties(air_resistance_matching air_resistance_legacy
+  PROPERTIES PASS_REGULAR_EXPRESSION "AirResistanceSchemeTest passed")
+set_tests_properties(air_resistance_legacy_custom
+  PROPERTIES PASS_REGULAR_EXPRESSION "Legacy checkpoint requires the default air resistance scheme")
+set_tests_properties(air_resistance_mismatch
+  PROPERTIES PASS_REGULAR_EXPRESSION "Air resistance restart scheme mismatch")
+set_tests_properties(air_resistance_malformed
+  PROPERTIES PASS_REGULAR_EXPRESSION "Invalid air resistance checkpoint metadata")
+set_tests_properties(air_resistance_locked
+  PROPERTIES PASS_REGULAR_EXPRESSION "Reset air resistance scheme before starting a new scheme lifetime")
+
+add_ecosim_executable(SnowResistanceTest.x SnowResistanceTest.F90)
+target_include_directories(SnowResistanceTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/ ${CMAKE_BINARY_DIR}/f90src/DebugTools/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/ ${CMAKE_BINARY_DIR}/f90src/Minimath/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/ ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/IOutils/ ${CMAKE_BINARY_DIR}/f90src/HydroTherm/PhysData/)
+foreach(mode matching unknown bad_geometry bad_viscosity mismatch)
+  set(snow_test_dir "${CMAKE_CURRENT_BINARY_DIR}/snow_resistance_${mode}")
+  file(MAKE_DIRECTORY "${snow_test_dir}")
+  add_test(NAME snow_resistance_${mode} COMMAND SnowResistanceTest.x ${mode})
+  set_tests_properties(snow_resistance_${mode} PROPERTIES WORKING_DIRECTORY "${snow_test_dir}")
+endforeach()
+set_tests_properties(snow_resistance_matching PROPERTIES PASS_REGULAR_EXPRESSION "SnowResistanceTest passed")
+set_tests_properties(snow_resistance_unknown PROPERTIES PASS_REGULAR_EXPRESSION "Unsupported air resistance scheme")
+set_tests_properties(snow_resistance_bad_geometry PROPERTIES PASS_REGULAR_EXPRESSION "Invalid Andreas snow log-profile geometry or forcing")
+set_tests_properties(snow_resistance_bad_viscosity PROPERTIES PASS_REGULAR_EXPRESSION "Invalid Andreas snow roughness inputs")
+set_tests_properties(snow_resistance_mismatch PROPERTIES PASS_REGULAR_EXPRESSION "Air resistance restart scheme mismatch")
+
+add_ecosim_executable(ScalarConsistentResistanceTest.x ScalarConsistentResistanceTest.F90)
+target_include_directories(ScalarConsistentResistanceTest.x PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Utils/ ${CMAKE_BINARY_DIR}/f90src/DebugTools/
+  ${CMAKE_BINARY_DIR}/f90src/Modelconfig/ ${CMAKE_BINARY_DIR}/f90src/Minimath/
+  ${CMAKE_BINARY_DIR}/f90src/Mesh/ ${CMAKE_BINARY_DIR}/f90src/Ecosim_datatype/
+  ${CMAKE_BINARY_DIR}/f90src/IOutils/ ${CMAKE_BINARY_DIR}/f90src/HydroTherm/PhysData/)
+foreach(mode matching bad_film mismatch)
+  set(consistent_test_dir "${CMAKE_CURRENT_BINARY_DIR}/scalar_consistent_${mode}")
+  file(MAKE_DIRECTORY "${consistent_test_dir}")
+  add_test(NAME scalar_consistent_${mode} COMMAND ScalarConsistentResistanceTest.x ${mode})
+  set_tests_properties(scalar_consistent_${mode} PROPERTIES WORKING_DIRECTORY "${consistent_test_dir}")
+endforeach()
+set_tests_properties(scalar_consistent_matching PROPERTIES PASS_REGULAR_EXPRESSION "ScalarConsistentResistanceTest passed")
+set_tests_properties(scalar_consistent_bad_film PROPERTIES PASS_REGULAR_EXPRESSION "Invalid litter interfacial resistance")
+set_tests_properties(scalar_consistent_mismatch PROPERTIES PASS_REGULAR_EXPRESSION "Air resistance restart scheme mismatch")

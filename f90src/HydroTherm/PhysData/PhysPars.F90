@@ -34,6 +34,8 @@ implicit none
   real(r8), parameter :: MinSnowDepth=0.075_r8
   real(r8), parameter :: RAM=1.39E-03_r8   
   real(r8), parameter :: RZ=0.0139_r8  
+  ! Numerical regularization of the forced-convection law, not free convection.
+  real(r8), parameter :: LitterFilmWindFloor=0.01_r8 ! local wind [m s-1]
   real(r8), parameter :: EXPNW=2.07E-04_r8      !parameter used to calculate Nusselt number for water
   real(r8), parameter :: DIFFA=2.01E-05_r8
   real(r8), parameter :: DIFFW=1.45E-07_r8

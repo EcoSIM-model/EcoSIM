@@ -19,7 +19,8 @@ module SnowPhysMod
   use EcoSIMCtrlDataType
   use SoilWaterDataType
   use HydroThermData
-  use SurfaceAirExchangeMod, only: SurfaceExchangeResistance
+  use AirResistanceSchemeMod
+  use SurfaceAirExchangeMod, only: LocalSurfaceExchange,SurfaceExchangePaths
   use data_const_mod, only: SnowResistanceMissing => DAT_CONST_SPVAL
   use LitterHydraulicMod, only: LitterMatricPotential,GetLitterHydraulicParameters
   use SurfLitterDataType
@@ -636,6 +637,10 @@ contains
   D3000: DO MM = 1, NPS
 
     RAeroSnow_col(NY,NX)=SnowResistanceMissing
+    RAeroSnowHeat_col(NY,NX)=SnowResistanceMissing
+    RSnowEvap_col(NY,NX)=SnowResistanceMissing
+    SnowAirIncludesReference_col(NY,NX)=.false.
+    SnowAirCacheValid_col(NY,NX)=.false.
     SnowSensibleDeriv=0._r8
     TopLaySnoVol=(VLDrySnoWE0M_snvr(1,NY,NX)+SnoFallWE)+(VLIceSnow0M_snvr(1,NY,NX)+IceFallVol) &
       +VLWatSnow0M_snvr(1,NY,NX)+Rainfall
@@ -872,11 +877,10 @@ contains
   character(len=*), parameter :: subname='SnowAtmosExchangeMM'
   real(r8) :: SnowAlbedo    !snow surface albedo for reflecting short wave radiation
   real(r8) :: RFLX0         !net radiation (from sun + canopy) on snow surface [MJ]
-  real(r8) :: RI            !Richardson number
   real(r8) :: LWRadSno1     !snow emitted long wave radiation, [MJ]
   real(r8) :: RadNet2Sno2   !net radiation on snow surface [MJ]
-  real(r8) :: RAGX
-  real(r8):: Raa
+  type(AirResistances) :: ExchangePaths ! full air-side scalar paths [h/m]
+  real(r8) :: SnowSurfaceResistance ! vapor-only material term [h/m]
   real(r8) :: CdSnoEvap        !time scaled conductance for snowpack latent heat flux, [m2 h]/[h/m] =[m3],
   real(r8) :: CdSnoHSens       !area/time-scaled snow sensible coefficient [MJ/K]
   real(r8) :: VPSno0           !vapor pressure, kg H2O/m3
@@ -921,12 +925,16 @@ contains
   !     RAGX,RA=snowpack blr, h/m
   !     RAG,RAGW=isothermal blrs at ground,snowpack surfaces
   !
-  RI   = RichardsonNumber(RIB_col(NY,NX),TKQ_col(NY,NX),TKSnow1_snvr(1,NY,NX))
-  RAGX = AMAX1(RAM,0.8_r8*RawH2OSnow2CanAir_col(NY,NX), &
-    AMIN1(1.2_r8*RawH2OSnow2CanAir_col(NY,NX),RawIsoTSoil2CanAir_col(NY,NX)/(1.0_r8-10.0_r8*RI)))
-  RawH2OSnow2CanAir_col(NY,NX) = RAGX
-  RAa = SurfaceExchangeResistance(NY,NX,TKSnow1_snvr(1,NY,NX),RAGX)
-  if(AScaledCdWOverSnow_col(NY,NX)>0._r8)RAeroSnow_col(NY,NX)=RAa
+  ExchangePaths=LocalSurfaceExchange(NY,NX,TKSnow1_snvr(1,NY,NX),AirSnow, &
+    RawIsoTSoil2CanAir_col(NY,NX),RawH2OSnow2CanAir_col(NY,NX),SnowAirCacheValid_col(NY,NX))
+  SnowAirCacheValid_col(NY,NX)=.true.
+  RawH2OSnow2CanAir_col(NY,NX)=ExchangePaths%vapor
+  SnowAirIncludesReference_col(NY,NX)=ExchangePaths%includes_reference
+  ExchangePaths=SurfaceExchangePaths(NY,NX,TKSnow1_snvr(1,NY,NX),ExchangePaths)
+  if(AScaledCdWOverSnow_col(NY,NX)>0._r8)then
+    RAeroSnow_col(NY,NX)=ExchangePaths%vapor
+    RAeroSnowHeat_col(NY,NX)=ExchangePaths%heat
+  endif
   !
   ! PARAMETERS FOR CALCULATING LATENT AND SENSIBLE HEAT FLUXES
   !
@@ -940,12 +948,14 @@ contains
   !     VAP,VAPS=latent heat of evaporation,sublimation
   !     HeatAdvAir2SnoByEvap2=convective heat of evaporation flux
   !
-  CdSnoEvap      = AScaledCdWOverSnow_col(NY,NX)/(RAa+RZ)
-  CdSnoHSens     = AScaledCdHOverSnow_col(NY,NX)/RAa
+  SnowSurfaceResistance=MaterialVaporResistance(AirSnow,RZ)
+  if(AScaledCdWOverSnow_col(NY,NX)>0._r8)RSnowEvap_col(NY,NX)=SnowSurfaceResistance
+  CdSnoEvap      = AScaledCdWOverSnow_col(NY,NX)/(ExchangePaths%vapor+SnowSurfaceResistance)
+  CdSnoHSens     = AScaledCdHOverSnow_col(NY,NX)/ExchangePaths%heat
   SnowSensibleDeriv=CdSnoHSens
   VPSno0         = vapsat(TKSnow1_snvr(1,NY,NX))  !*dssign(VLWatSnow0M_snvr(1,NY,NX))
   MaxVapXAir2Sno = CdSnoEvap*(VPQ_col(NY,NX)-VPSno0)
-  PotVapXAir2Sno = AScaledCdWOverSnow_col(NY,NX)/RAa*(VPQ_col(NY,NX)-VPSno0)
+  PotVapXAir2Sno = AScaledCdWOverSnow_col(NY,NX)/ExchangePaths%vapor*(VPQ_col(NY,NX)-VPSno0)
   ! Conductance includes snow cover and substep duration; retain uncapped demand.
   PotEvapGrnd_col(NY,NX)=PotEvapGrnd_col(NY,NX)+PotVapXAir2Sno
 

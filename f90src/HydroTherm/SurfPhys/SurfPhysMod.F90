@@ -10,7 +10,11 @@ module SurfPhysMod
   use EcoSimConst, only: BndlResistCO2ToH2ORatio
   use abortutils,    only: endrun
   use MiniFuncMod, only: gOC_to_m3_OM
-  use SurfaceAirExchangeMod, only: CanopyFreeSurface,SurfaceExchangeResistance
+  use AirResistanceSchemeMod
+  use SurfaceAirExchangeMod, only: CanopyFreeSurface,SurfaceExchangeResistance, &
+    LocalSurfaceExchange,SurfaceExchangePaths,AtmosphereExchange
+  use SurfaceAirExchangeMod, only: LitterSurfaceWind,NeutralLitterFilmResistance
+  use EcoSIMConfig, only: iFlagRaiseZ0GbyVeg
   use WatsubDataMod, only: VLMicP1_vr,VLMacroPores1_vr,VLairMacP_vr,HydroCondMacP1_vr
   use WatsubDataMod, only: FWatIrrigate2MicP1_vr,HeatIrrigation1_vr,FracLayVolBelowExtWTBL_vr,FracLayVolBelowTileWTBL_vr
   use RootDataType, only: RootMycoMassElm_vr
@@ -71,10 +75,9 @@ implicit none
 
 ! FEnergyImpact4Erosion_col=rate constant for restoring surface Ksat
 ! SoilEmisivity,SnowEmisivity,SurfLitREmisivity=emissivities of surface soil, snow and litter
-! RACX,ResistanceLitrSurf=minimum boundary layer resistances of canopy,litter (h m-1)
+! RACX=upper limit on neutral within-canopy resistance (h m-1)
 
   real(r8), parameter :: FEnergyImpact4Erosion_col = 1.0E-03_r8
-  real(r8), parameter :: ResistanceLitrSurf    = 0.0139_r8    !minimum boundary layer resistances of litter [h m-1]
   real(r8), parameter :: SoilEmisivity         = 0.97_r8      !soil emissivity
   real(r8), parameter :: SnowEmisivity         = 0.97_r8      !snowpack emissivity
   real(r8), parameter :: SurfLitREmisivity     = 0.97_r8      !surfce litter emissivity
@@ -84,7 +87,6 @@ implicit none
   ! All gases share TEFGASDIF(T); the same-temperature ratio cancels that factor.
   real(r8), parameter :: GasPoreResistH2ORatio(idg_beg:idg_NH3) = &
     [WGSG/CGSG,WGSG/CHSG,WGSG/OGSG,WGSG/ZGSG,WGSG/Z2SG,WGSG/HGSG,WGSG/ARSG,WGSG/ZHSG]
-  real(r8), parameter :: GasBoundarySchmidtExponent = 2._r8/3._r8
 
   real(r8) :: HeatSensVapAir2Grnd
   real(r8) :: HeatSensAir2Grnd
@@ -108,6 +110,10 @@ contains
   RAeroSoil_col(NY,NX)        = SurfaceResistanceMissing
   RAeroLitter_col(NY,NX)      = SurfaceResistanceMissing
   RAeroSnow_col(NY,NX)        = SurfaceResistanceMissing
+  RAeroSnowHeat_col(NY,NX)    = SurfaceResistanceMissing
+  RSnowEvap_col(NY,NX)        = SurfaceResistanceMissing
+  SnowAirIncludesReference_col(NY,NX)=.false.
+  SnowAirCacheValid_col(NY,NX)=.false.
   RSoilEvap_col(NY,NX)         = SurfaceResistanceMissing
   RLitterEvap_col(NY,NX)       = SurfaceResistanceMissing
   QSUBLIM_col(NY,NX)          = 0._r8
@@ -496,7 +502,8 @@ contains
   integer, intent(in) :: I,J,NY,NX
   character(len=*), parameter :: subname='SetCanopyProperty'
   real(r8), parameter :: SpecHeatCapAir=1.25E-03_r8    !heat capacity of 1m3 air, [MJ/(m3 K)]
-  real(r8) :: RI,RAGX,AirHeatArea,CanopyAirHeatDenom
+  type(AirResistances) :: paths
+  real(r8) :: AirHeatArea,CanopyAirHeatDenom
   real(r8) :: LatHeatArea,CanopyAirVapDenom
   real(r8) :: SensHeatDeriv,LatHeatDeriv
   ! Compile-time slope multiplier: 0 disables stabilization, 1 uses the
@@ -548,10 +555,8 @@ contains
       TKQ_col(NY,NX)=TairK_col(NY,NX)-TSHX_col(NY,NX)/AirHeatArea
     endif
 
-    RI   = RichardsonNumber(RIB_col(NY,NX),TairK_col(NY,NX),TKQ_col(NY,NX))
-    RAGX = RawIsoTAtm2CanopySinkZ_col(NY,NX)
-
-    RawTAtm2CanopySinkZ_col(NY,NX) = AMAX1(RAM,0.8_r8*RAGX,AMIN1(1.2_r8*RAGX,RawIsoTAtm2CanopySinkZ_col(NY,NX)/(1.0_r8-10.0_r8*RI)))
+    paths=AtmosphereExchange(NY,NX,TKQ_col(NY,NX))
+    RawTAtm2CanopySinkZ_col(NY,NX)=paths%vapor
   endif
   !
   call PrintInfo('end '//subname)
@@ -627,6 +632,7 @@ contains
 
 !------------------------------------------------------------------------------------------
   subroutine SurfaceResistances(I,J,NY,NX,ResistVapThroughLitr)
+  ! Description:
   ! Initialize local surface resistances, litter diffusion and exchange areas.
   implicit none
   integer, intent(in) :: I,J
@@ -639,7 +645,7 @@ contains
   real(r8) :: TFACR
   real(r8) :: PAREX  !area scaled conductances for latent heat fluxes, m^2/h
   real(r8) :: PARSX  !area scaled conductances for sensible heat fluxes, m^2/h
-  real(r8) :: ALFZ,WindSpeedGrnd
+  real(r8) :: ALFZ,WindSpeedGrnd,ZWind,LitterThickness,LitterArea
 
   call PrintInfo('beg '//subname)
   !
@@ -654,13 +660,11 @@ contains
   IF(RawIsoTSurf2CanopyHScal_col(NY,NX).GT.ZERO .AND. CanopyHeight_col(NY,NX).GT.SoilSurfRoughness_col(NY,NX) &
     .AND. ALFZ.GT.ZERO)THEN
     !If there are plants
-    WindSpeedGrnd               = WindSpeedAtm_col(NY,NX)*EXP(-ALFZ)
     !Choudhury and Monteith (1988)
     RawIsoTSurf2SinkZ_col(NY,NX) = AMIN1(RACX,AZMAX1(CanopyHeight_col(NY,NX)*EXP(ALFZ) &
       /(ALFZ/RawIsoTSurf2CanopyHScal_col(NY,NX))*AZMAX1(EXP(-ALFZ*SoilSurfRoughness_col(NY,NX)/CanopyHeight_col(NY,NX)) &
       -EXP(-ALFZ*(ZeroPlaneDisplacem_col(NY,NX)+RoughnessLength_col(NY,NX))/CanopyHeight_col(NY,NX)))))
   ELSE
-    WindSpeedGrnd               = WindSpeedAtm_col(NY,NX)
     RawIsoTSurf2SinkZ_col(NY,NX) = 0.0_r8
   ENDIF
   !
@@ -672,7 +676,7 @@ contains
   !     DLYRR=litter depth
   !     VaporDiffusivityLitR_col=vapor diffusivity in litter
   !     RAG,RAGW,RAGR=isothermal blrs at ground,snowpack,litter surfaces
-  !     ResistanceLitrSurf=boundary layer resistance (blr) of litter surface
+  !     NeutralLitterFilm_col=Aiken neutral residue-element film resistance
   !     FracSoiPAsAir*=air-filled porosity of litter
   !     POROQ=litter tortuosity
   !     ResistVapThroughLitr=porosity-limited vapor diffusion through litter [h/m]
@@ -698,7 +702,26 @@ contains
   RawH2OSoil2CanAir_col(NY,NX)  = RawIsoTSoil2CanAir_col(NY,NX)
 
   RawH2OSnow2CanAir_col(NY,NX)  = RawIsoTSoil2CanAir_col(NY,NX)
-  RawH2OLitr2CanAir_col(NY,NX)  = RawIsoTSoil2CanAir_col(NY,NX)+ResistanceLitrSurf
+  SnowAirIncludesReference_col(NY,NX)=.false.
+  SnowAirCacheValid_col(NY,NX)=.false.
+  ! Match the reference-height convention used by CalcBoundaryLayerProperties.
+  if(iFlagRaiseZ0GbyVeg==iTrue)then
+    ZWind=WindMesureHeight_col(NY,NX)+CanopyHeight_col(NY,NX)
+  else
+    ZWind=MAX(WindMesureHeight_col(NY,NX),ZeroPlaneDisplacem_col(NY,NX)+2._r8)
+  endif
+  LitterThickness=0._r8
+  LitterArea=AREA_3D(3,NUM_col(NY,NX),NY,NX)*FracSurfByLitR_col(NY,NX)
+  if(LitterArea>0._r8)LitterThickness=MAX(0._r8,VLitR_col(NY,NX))/LitterArea
+  WindSpeedGrnd=LitterSurfaceWind(WindSpeedAtm_col(NY,NX),ZWind,CanopyHeight_col(NY,NX), &
+    ZeroPlaneDisplacem_col(NY,NX),RoughnessLength_col(NY,NX),SoilSurfRoughness_col(NY,NX), &
+    LitterThickness,ALFZ,canopy_exposed_col(NY,NX))
+  NeutralLitterFilm_col(NY,NX)=NeutralLitterFilmResistance(LitterElementDimension_col(NY,NX),WindSpeedGrnd)
+  ! Film inputs for families that rebuild the film from the current state.
+  LitterLocalWind_col(NY,NX)   = WindSpeedGrnd
+  LitterWindHeight_col(NY,NX)  = LitterThickness+0.01_r8
+  LitterFilmCurrent_col(NY,NX) = NeutralLitterFilm_col(NY,NX)
+  RawH2OLitr2CanAir_col(NY,NX)  = RawIsoTSoil2CanAir_col(NY,NX)+NeutralLitterFilm_col(NY,NX)
   RawIsoTLitr2CanAir_col(NY,NX) = RawH2OLitr2CanAir_col(NY,NX)
   FracLitrPoreAsAir          = AMAX1(ZERO2,FracAirFilledSoilPore_vr(0,NY,NX))
   VaporTortuosityLitr        = max(ZERO2,FracLitrPoreAsAir*POROQ*FracLitrPoreAsAir/max(ZERO2,POROS_vr(0,NY,NX)))
@@ -742,13 +765,12 @@ contains
   real(r8), intent(out) :: VapXAir2TopLay
   real(r8), intent(out) :: HeatFluxAir2Soi   !total heat flux into soil after surface energy budget [MJ]
   
-  real(r8) :: RAGX           !previous local soil-to-canopy-air resistance [h/m]
-  real(r8) :: ExchangeResistance ! complete resistance to TKQ/VPQ endpoint [h/m]
+  type(AirResistances) :: ExchangePaths ! separate full air-side heat/vapor paths [h/m]
   real(r8) :: VaporSoi1      ! soil vapor pressure [ton water/m3]
   real(r8) :: CdSoiEvap      ! scaled conductance for evaporation   [m^3]
   real(r8) :: RSoilEvap      ! soil surface resistance to evaporation [h/m]
   real(r8) :: tRadIncid      !total incoming radiation to soil or liter surface, short + long [MJ]
-  real(r8) :: RI,WPLX,WPX
+  real(r8) :: WPLX,WPX
   real(r8) :: VLWatGrnd,VLIceGrnd
   real(r8) :: TKX1,THETA1S
   real(r8) :: tHeatAir2Grnd   !residual heat flux into soil from incoming radiation minus sensible and latent heat [MJ]
@@ -841,9 +863,9 @@ contains
 ! TKQ,TK1=canopy air,soil temperature
 ! RawIsoTSoil2CanAir_col,RawH2OSoil2CanAir_col=neutral,stability-corrected soil-to-canopy-air resistance
 !
-  RI   =RichardsonNumber(RIB_col(NY,NX),TKQ_col(NY,NX),TKSoil1_vr(NUM_col(NY,NX),NY,NX))
-  RAGX = RawH2OSoil2CanAir_col(NY,NX)
-  RawH2OSoil2CanAir_col(NY,NX) = AMAX1(RAM,0.8_r8*RAGX,AMIN1(1.2_r8*RAGX, RawIsoTSoil2CanAir_col(NY,NX)/(1.0_r8-10.0_r8*RI)))
+  ExchangePaths=LocalSurfaceExchange(NY,NX,TKSoil1_vr(NUM_col(NY,NX),NY,NX),AirSoil, &
+    RawIsoTSoil2CanAir_col(NY,NX),RawH2OSoil2CanAir_col(NY,NX))
+  RawH2OSoil2CanAir_col(NY,NX)=ExchangePaths%vapor
 
   !
   ! PARAMETERS FOR CALCULATING LATENT AND SENSIBLE HEAT FLUXES
@@ -902,18 +924,19 @@ contains
     ! A pond/lake is an open-water surface, not a porous topsoil control volume.
     RSoilEvap=RZ
   endif
-  ExchangeResistance    = SurfaceExchangeResistance(NY,NX,TKSoil1_vr(NUM_col(NY,NX),NY,NX),RawH2OSoil2CanAir_col(NY,NX))
+  RSoilEvap=MaterialVaporResistance(AirSoil,RSoilEvap)
+  ExchangePaths=SurfaceExchangePaths(NY,NX,TKSoil1_vr(NUM_col(NY,NX),NY,NX),ExchangePaths)
   if(AScaledCdWOverSoil_col(NY,NX)>0._r8)then
     RSoilEvap_col(NY,NX)=RSoilEvap
-    RAeroSoil_col(NY,NX)=ExchangeResistance
+    RAeroSoil_col(NY,NX)=ExchangePaths%vapor
   endif
-  CdSoiEvap             = AScaledCdWOverSoil_col(NY,NX)/(ExchangeResistance+RSoilEvap)
-  CdSoiHSens_col(NY,NX) = AScaledCdHOverSoil_col(NY,NX)/ExchangeResistance
+  CdSoiEvap             = AScaledCdWOverSoil_col(NY,NX)/(ExchangePaths%vapor+RSoilEvap)
+  CdSoiHSens_col(NY,NX) = AScaledCdHOverSoil_col(NY,NX)/ExchangePaths%heat
 
   ! One merged-resistance demand, partitioned by physical liquid/ice volume.
   if(TopLayWatVol<1.0e-30_r8)TopLayWatVol=0._r8
   VaporDemand    = CdSoiEvap*(VPQ_col(NY,NX)-VaporSoi1)
-  PotVaporDemand = AScaledCdWOverSoil_col(NY,NX)/ExchangeResistance*(VPQ_col(NY,NX)-VaporSoi1)
+  PotVaporDemand = AScaledCdWOverSoil_col(NY,NX)/ExchangePaths%vapor*(VPQ_col(NY,NX)-VaporSoi1)
   ! Conductance already includes the exposed area and substep duration.
   PotEvapGrnd_col(NY,NX)=PotEvapGrnd_col(NY,NX)+PotVaporDemand
   if(.not.ats_cpl_mode)then
@@ -2082,6 +2105,10 @@ contains
       RAeroSoil_col(NY,NX)=SurfaceResistanceMissing
       RAeroLitter_col(NY,NX)=SurfaceResistanceMissing
       RAeroSnow_col(NY,NX)=SurfaceResistanceMissing
+      RAeroSnowHeat_col(NY,NX)=SurfaceResistanceMissing
+      RSnowEvap_col(NY,NX)=SurfaceResistanceMissing
+      SnowAirIncludesReference_col(NY,NX)=.false.
+      SnowAirCacheValid_col(NY,NX)=.false.
       RSoilEvap_col(NY,NX)=SurfaceResistanceMissing
       RLitterEvap_col(NY,NX)=SurfaceResistanceMissing
       IceVaporMicPM_vr(:,NY,NX)=0._r8
@@ -2377,24 +2404,27 @@ contains
   real(r8), intent(in) :: ResistVapThroughLitr !H2O diffusion through litter pores only, [h/m]
   real(r8), intent(in) :: SnowGasResistance    !H2O snow-pore resistance using column-mean depth, [h/m]
   character(len=*), parameter :: subname='UpdateSurfaceGasConductancesM'
-  real(r8) :: BareResistance,LitterResistance,LitterTurbResistance,LitterFilmResistance
+  real(r8) :: BareResistance,LitterResistance,LitterFilmResistance
   real(r8) :: SnowFilmResistance,AtmosResistance,GroundConductance,LitterConductance
-  real(r8) :: AreaTime,FilmRatio,PoreRatio
+  real(r8) :: AreaTime,PoreRatio,BareGas,LitterGas,SnowGas,AtmosGas
   integer :: idg
+  logical :: SnowIncludesReference ! current accepted snow cache includes atmosphere [-]
 
   call PrintInfo('beg '//subname)
 
-  BareResistance     = max(RAM,RawH2OSoil2CanAir_col(NY,NX))
-  LitterResistance   = max(RAM,RawH2OLitr2CanAir_col(NY,NX))
-  SnowFilmResistance = max(RAM,RawH2OSnow2CanAir_col(NY,NX))
-  ! The H2O litter solver corrects a neutral sum of aerodynamic resistance
-  ! and ResistanceLitrSurf by one bounded stability multiplier. Split the
-  ! current total in those neutral proportions, preserving its H2O value.
-  ! Bare/snow local resistances (including RAM) are aerodynamic; this model
-  ! contains no additional explicit molecular film for those two surfaces.
-  LitterFilmResistance = LitterResistance*ResistanceLitrSurf &
-    /(max(RAM,RawIsoTSoil2CanAir_col(NY,NX))+ResistanceLitrSurf)
-  LitterTurbResistance = LitterResistance-LitterFilmResistance
+  SnowIncludesReference=.false.
+  if(allocated(SnowAirIncludesReference_col))SnowIncludesReference=SnowAirIncludesReference_col(NY,NX)
+  BareResistance     = RawH2OSoil2CanAir_col(NY,NX)
+  LitterResistance   = RawH2OLitr2CanAir_col(NY,NX)
+  SnowFilmResistance = RawH2OSnow2CanAir_col(NY,NX)
+  ! The selected family reports how much of the accepted H2O litter path is
+  ! the Aiken film: the default keeps the neutral proportion (one stability
+  ! multiplier on the whole local path); a family that corrects only the
+  ! turbulent segment returns the neutral film. Bare/snow local resistances
+  ! (including RAM) are aerodynamic and contain no explicit molecular film.
+  LitterFilmResistance = CurrentLitterFilm(LitterResistance, &
+    max(RAM,RawIsoTSoil2CanAir_col(NY,NX))+NeutralLitterFilm_col(NY,NX),NeutralLitterFilm_col(NY,NX), &
+    LitterFilmCurrent_col(NY,NX))
   AtmosResistance      = RawTAtm2CanopySinkZ_col(NY,NX)
   if(CanopyFreeSurface(NY,NX))then
     ! Each exposed patch now connects directly to reference air. Add its
@@ -2402,8 +2432,7 @@ contains
     ! Extract the molecular litter film above, before adding any atmosphere.
     BareResistance       = SurfaceExchangeResistance(NY,NX,TKSoil1_vr(NUM_col(NY,NX),NY,NX),BareResistance)
     LitterResistance     = SurfaceExchangeResistance(NY,NX,TKSoil1_vr(0,NY,NX),LitterResistance)
-    LitterTurbResistance = LitterResistance-LitterFilmResistance
-    if(FracSurfSnowCovered_col(NY,NX)>0._r8) &
+    if(FracSurfSnowCovered_col(NY,NX)>0._r8.and..not.SnowIncludesReference) &
       SnowFilmResistance=SurfaceExchangeResistance(NY,NX,TKSnow1_snvr(1,NY,NX),SnowFilmResistance)
     AtmosResistance=0._r8
   endif
@@ -2419,19 +2448,20 @@ contains
 
   do idg=idg_beg,idg_NH3
     PoreRatio = GasPoreResistH2ORatio(idg)
-    ! Schmidt-number (2/3 power) scaling applies only to the explicit
-    ! molecular litter film. Retain the user's prescribed CO2/H2O ratio.
-    FilmRatio = PoreRatio**GasBoundarySchmidtExponent
-    if(idg.EQ.idg_CO2)FilmRatio=BndlResistCO2ToH2ORatio
-
-    call SurfaceGasPathConductances(NY,NX,BareResistance, &
-      LitterTurbResistance+LitterFilmResistance*FilmRatio,SnowFilmResistance, &
+    BareGas=GasAirResistance(AirSoil,BareResistance,RawIsoTSoil2CanAir_col(NY,NX),0._r8,PoreRatio,idg==idg_CO2)
+    ! The film passed here is the already stability-scaled LOCAL film; never scale atmosphere as film.
+    LitterGas=GasAirResistance(AirLitter,LitterResistance,max(RAM,RawIsoTSoil2CanAir_col(NY,NX))+NeutralLitterFilm_col(NY,NX), &
+      LitterFilmResistance,PoreRatio,idg==idg_CO2)
+    SnowGas=GasAirResistance(AirSnow,SnowFilmResistance,RawIsoTSoil2CanAir_col(NY,NX),0._r8,PoreRatio,idg==idg_CO2)
+    AtmosGas=GasAirResistance(AirAtmosphere,AtmosResistance,RawIsoTAtm2CanopySinkZ_col(NY,NX),0._r8, &
+      PoreRatio,idg==idg_CO2)
+    call SurfaceGasPathConductances(NY,NX,BareGas,LitterGas,SnowGas, &
       ResistVapThroughLitr*PoreRatio,SnowGasResistance*PoreRatio,GroundConductance,LitterConductance)
 
-    CondGasXSnowM_col(idg,M,NY,NX) = AreaTime/(AtmosResistance+1._r8/GroundConductance)
+    CondGasXSnowM_col(idg,M,NY,NX)=AreaTime/(AtmosGas+1._r8/GroundConductance)
     ! Litter water supplies its own liquid-film resistance in the consumer.
     GasXferCoeffLitr2Atm_col(idg,M,NY,NX) = AreaTime*FracSurfByLitRM_col(M,NY,NX) &
-      /(AtmosResistance+1._r8/LitterConductance)
+      /(AtmosGas+1._r8/LitterConductance)
   enddo
 
   call PrintInfo('end '//subname)

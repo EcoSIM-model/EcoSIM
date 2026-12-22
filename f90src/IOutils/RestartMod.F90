@@ -14,8 +14,9 @@ module RestartMod
   use TracerIDMod       , only : trc_confs
   use EcoSIMCtrlMod     , only : etimer,do_budgets,plant_model,ldo_sp_mode,ldo_radiation_test,ATS_cpl_mode, &
     use_ecosys_drainage,DefaultSoilHydraulicScheme
-  use PhysPars, only: soil_bet_c,litter_bet_c
+  use PhysPars, only: soil_bet_c,litter_bet_c,LitterFilmWindFloor
   use BETResistanceMod, only: SoilBETCutoffFCFraction,LitterBETCutoffFCFraction
+  use AirResistanceSchemeMod, only: GetAirResistanceSignature,DefaultAirResistanceSignature
   use SoilHydraulicSchemeMod, only: GetSoilHydraulicSchemeName,GetSoilHydraulicSchemeRevision
   use ecosim_log_mod   , only : errMsg => shr_log_errMsg
   use abortutils        , only : endrun,destroy,iulog
@@ -70,7 +71,7 @@ implicit none
   character(len=16), parameter :: namep  = 'pft'          ! name of patches
 
   public :: restFile
-  public :: restartnc_soil_hydraulic_scheme
+  public :: restartnc_soil_hydraulic_scheme,restartnc_air_resistance_scheme
   public :: get_restart_date
   contains
 
@@ -5283,7 +5284,9 @@ implicit none
   if(has_heat_resistance)then
     call restart_pft_memory(ncid,flag,'RawHeatCanopy2Atm_pft',RawHeatCanopy2Atm_pft,'h m-1')
   else
-    ! Heat resistance is derived; preserve inactive/missing entries unchanged.
+    if(GetAirResistanceSignature()/=DefaultAirResistanceSignature) &
+      call endrun('Custom air resistance checkpoint is missing its canopy heat cache')
+    ! Legacy-only conversion; preserve inactive/missing entries unchanged.
     RawHeatCanopy2Atm_pft=RawH2OCanopy2Atm_pft
     where(RawH2OCanopy2Atm_pft/=spval) &
       RawHeatCanopy2Atm_pft=RawH2OCanopy2Atm_pft/BndlResistH2OToHeatRatio
@@ -5435,6 +5438,39 @@ implicit none
 
   end subroutine restartnc
 !------------------------------------------------------------------------------------------
+  subroutine restartnc_air_resistance_scheme(ncid,flag)
+  ! Description:
+  ! Keep cached heat/vapor feedback tied to its closure/configuration identity.
+  ! Attribute-free older checkpoints are accepted only by the legacy scheme.
+  use netcdf, only: nf90_global,nf90_noerr,nf90_enotatt,nf90_char,nf90_inquire_attribute,nf90_get_att
+  type(file_desc_t),intent(inout) :: ncid ! open checkpoint descriptor [-]
+  character(len=*),intent(in) :: flag ! define or read operation [-]
+  character(len=128) :: current,saved
+  integer :: status,xtype,length
+  character(len=*),parameter :: subname='restartnc_air_resistance_scheme'
+  call PrintInfo('beg '//subname)
+  current=GetAirResistanceSignature()
+  if(flag=='define')then
+    call check_ret(ncd_putatt(ncid,nf90_global,'air_resistance_scheme',trim(current)),subname)
+  elseif(flag=='read')then
+    status=nf90_inquire_attribute(ncid%fh,nf90_global,'air_resistance_scheme',xtype=xtype,len=length)
+    if(status==nf90_enotatt)then
+      if(current/=DefaultAirResistanceSignature) &
+        call endrun('Legacy checkpoint requires the default air resistance scheme')
+    else
+      call check_ret(status,subname)
+      if(xtype/=nf90_char.or.length<1.or.length>len(saved)) &
+        call endrun('Invalid air resistance checkpoint metadata')
+      call check_ret(nf90_get_att(ncid%fh,nf90_global,'air_resistance_scheme',saved),subname)
+      if(saved/=current)then
+        write(iulog,*)'Checkpoint air resistance=',trim(saved),' selected=',trim(current)
+        call endrun('Air resistance restart scheme mismatch')
+      endif
+    endif
+  endif
+  call PrintInfo('end '//subname)
+  end subroutine restartnc_air_resistance_scheme
+!------------------------------------------------------------------------------------------
   subroutine restartnc_soil_hydraulic_scheme(ncid,flag)
   ! Description:
   ! Write scheme identity/revision and separate drainage policy as global attributes.
@@ -5451,6 +5487,7 @@ implicit none
   character(len=*), parameter :: subname='restartnc_soil_hydraulic_scheme'
 
   call PrintInfo('beg '//subname)
+  call restartnc_air_resistance_scheme(ncid,flag)
   selected_name=GetSoilHydraulicSchemeName()
   selected_revision=GetSoilHydraulicSchemeRevision()
   associate(handle => ncid%fh)
@@ -5463,6 +5500,12 @@ implicit none
       call check_ret(ncd_putatt(ncid,nf90_global,'surface_resistance_retention','cubic_bet_v1'),subname)
       call check_ret(ncd_putatt(ncid,nf90_global,'soil_bet_c',soil_bet_c,nf90_double),subname)
       call check_ret(ncd_putatt(ncid,nf90_global,'litter_bet_c',litter_bet_c,nf90_double),subname)
+      ! Reconstructed from current forcing/geometry; these attributes document
+      ! the film model and soil-grid source rather than storing prognostic state.
+      if(GetAirResistanceSignature()==DefaultAirResistanceSignature) &
+        call check_ret(ncd_putatt(ncid,nf90_global,'litter_boundary_film','aiken_1997_eq9'),subname)
+      call check_ret(ncd_putatt(ncid,nf90_global,'litter_element_dimension_source','soil_grid_or_5mm_fallback'),subname)
+      call check_ret(ncd_putatt(ncid,nf90_global,'litter_film_wind_floor_m_s',LitterFilmWindFloor,nf90_double),subname)
       call check_ret(ncd_putatt(ncid,nf90_global,'soil_bet_cutoff_fc_fraction',SoilBETCutoffFCFraction,nf90_double),subname)
       call check_ret(ncd_putatt(ncid,nf90_global,'litter_bet_cutoff_fc_fraction',LitterBETCutoffFCFraction,nf90_double),subname)
     elseif(flag=='read')then

@@ -1,4 +1,8 @@
 set(SOIL_HYDRAULIC_SOURCES
+  AirResistanceSchemeMod.F90
+  AndreasSnowResistanceMod.F90
+  ScalarConsistentResistanceMod.F90
+  AirResistanceSelectionMod.F90
   PorousSurfaceResistanceMod.F90
   BETResistanceMod.F90
   SoilHydraulicModelMod.F90
@@ -10,6 +14,7 @@ set(SOIL_HYDRAULIC_SOURCES
 include(add_ecosim_library)
 add_ecosim_library(SoilHydraulics ${SOIL_HYDRAULIC_SOURCES})
 target_include_directories(SoilHydraulics PRIVATE
+  ${CMAKE_BINARY_DIR}/f90src/Minimath/
   ${CMAKE_BINARY_DIR}/f90src/Utils/
   ${CMAKE_BINARY_DIR}/f90src/DebugTools/
   ${CMAKE_BINARY_DIR}/f90src/Modelconfig/

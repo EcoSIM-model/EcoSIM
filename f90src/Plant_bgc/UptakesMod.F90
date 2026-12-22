@@ -6,6 +6,7 @@ module UptakesMod
   use abortutils, only : endrun, iulog
   use data_kind_mod , only : r8 => DAT_KIND_R8,yearIJ_type
   use data_const_mod, only: GravAcceleration=>DAT_CONST_G
+  use AirResistanceSchemeMod
   use RootMod, only: RefreshRootHydraulicGeometry
   use StomatesMod,    only: StomatalDynamics, PhotosynsDiag
   use EcoSIMCtrlMod,  only: etimer, ldo_sp_mode, ats_cpl_mode
@@ -472,22 +473,25 @@ module UptakesMod
   end function CanopyExchangeAreaFraction
 
 !------------------------------------------------------------------------------------------
-  function CanopyVaporResistance(NeutralResistance,Rib,AirTemperature,CanopyTemperature) result(Resistance)
+  function CanopyVaporResistance(NeutralResistance,Rib,AirTemperature,CanopyTemperature,PreviousResistance) result(Resistance)
   !
   ! Description:
   ! Apply the common Richardson correction and physical minimum to canopy
-  ! vapor transport. Iteration damping belongs to the caller, not this law.
+  ! vapor transport through the selected scheme. Optional bounds retain the
+  ! existing live-canopy iteration schedule.
   !
   real(r8), intent(in) :: NeutralResistance ! neutral canopy-to-air resistance [h/m]
   real(r8), intent(in) :: Rib               ! Richardson-number prefactor [1/K]
   real(r8), intent(in) :: AirTemperature,CanopyTemperature ! air and canopy temperatures [K]
+  real(r8),optional,intent(in) :: PreviousResistance ! preceding trial, for existing 10% bounds [h/m]
   real(r8) :: Resistance           ! stability-corrected vapor resistance [h/m]
-  real(r8) :: Ri
+  type(AirResistances) :: paths
   character(len=*), parameter :: subname='CanopyVaporResistance'
 
   call PrintInfo('beg '//subname)
-  Ri         = RichardsonNumber(Rib,AirTemperature,CanopyTemperature)
-  Resistance = MAX(RawMinH2OCanopy2Atm_pft,NeutralResistance/(1._r8-10._r8*Ri))
+  paths=CanopyAirExchange(NeutralResistance,Rib,AirTemperature,CanopyTemperature,RawMinH2OCanopy2Atm_pft, &
+    PreviousResistance)
+  Resistance=paths%vapor
 
   call PrintInfo('end '//subname)
   end function CanopyVaporResistance
@@ -590,7 +594,7 @@ module UptakesMod
       Sout      = S0+Snowfall+dSout
       Tout      = T
       Cout      = Cdry+cpw*(Wtissue+Wout)+cps*Sout
-      Hout      = 1.25e-3_r8*Area/(Rout/BndlResistH2OToHeatRatio)*(Ta-T)
+      Hout=1.25e-3_r8*Area/AcceptedAirHeatResistance(Rout,AirCanopy,Ta,T)*(Ta-T)
       LEout     = EvapLHTC*dWout+SublmHTC*dSout
 
       DonorTemperature = T
@@ -701,7 +705,7 @@ module UptakesMod
       Offset(NZ)         = Tc(NZ)-Ta
       Capacity(NZ)       = AcceptedCapacity
       Rwater(NZ)         = AcceptedResistance
-      Rheat(NZ)          = Rwater(NZ)/BndlResistH2OToHeatRatio
+      Rheat(NZ)          = AcceptedAirHeatResistance(Rwater(NZ),AirCanopy,Ta,Tc(NZ))
       Rn(NZ)             = AcceptedRn
       LWout(NZ)          = F*Tc(NZ)**4
       H(NZ)              = AcceptedH
@@ -1158,7 +1162,7 @@ module UptakesMod
         PSICanopyOsmo_pft(NZ),PSICanopyTurg_pft(NZ),FDMP)
 
       RawH2OCanopy2Atm_pft(NZ)      = RawIsoTCanopy2Atm_pft(NZ)
-      RawHeatCanopy2Atm_pft(NZ) = RawH2OCanopy2Atm_pft(NZ)/BndlResistH2OToHeatRatio
+      RawHeatCanopy2Atm_pft(NZ) = AcceptedAirHeatResistance(RawH2OCanopy2Atm_pft(NZ),AirCanopy,TairK,TKC_pft(NZ))
       VHeatCapCanopy_pft(NZ)     = cpw*(ShootElms_pft(ielmc,NZ)*10.0E-06_r8)
       DeltaTKC_pft(NZ)           = 0.0_r8
       CanPStomaResistH2O_pft(NZ) = CalcStomataResist4H2O(NZ)
@@ -1356,10 +1360,9 @@ module UptakesMod
     !     EvapConductCanopy,CdHeatCanopyAir=canopy latent,sensible heat conductance
     !
     ! Relax toward the same resistance used by the passive scalar solve.
-    RawH2OCanopy2Atm_pft(NZ)  = MAX(RawMinH2OCanopy2Atm_pft,0.9_r8*RA1, &
-      MIN(1.1_r8*RA1,CanopyVaporResistance(RawIsoTCanopy2Atm_pft(NZ),RIB,TairK,TKC1)))
+    RawH2OCanopy2Atm_pft(NZ)=CanopyVaporResistance(RawIsoTCanopy2Atm_pft(NZ),RIB,TairK,TKC1,RA1)
     RA1                       = RawH2OCanopy2Atm_pft(NZ)
-    RawHeatCanopy2Atm_pft(NZ) = RawH2OCanopy2Atm_pft(NZ)/BndlResistH2OToHeatRatio
+    RawHeatCanopy2Atm_pft(NZ) = AcceptedAirHeatResistance(RawH2OCanopy2Atm_pft(NZ),AirCanopy,TairK,TKC1)
     CdVapCanopyAir            = EffPFTGridArea4H2O/RawH2OCanopy2Atm_pft(NZ)
     CdHeatCanopyAir           = EffPFTGridArea4Heat/RawHeatCanopy2Atm_pft(NZ) !canopy-air heat conductance for sensible heat
     !
@@ -2018,7 +2021,7 @@ module UptakesMod
   CanPStomaResistH2O_pft(NZ) = CalcStomataResist4H2O(NZ)
   !
   RawH2OCanopy2Atm_pft(NZ)  = RawIsoTCanopy2Atm_pft(NZ)
-  RawHeatCanopy2Atm_pft(NZ) = RawH2OCanopy2Atm_pft(NZ)/BndlResistH2OToHeatRatio
+  RawHeatCanopy2Atm_pft(NZ) = AcceptedAirHeatResistance(RawH2OCanopy2Atm_pft(NZ),AirCanopy,TairK,TKC_pft(NZ))
   VHeatCapCanopy_pft(NZ)    = CanopyHeatCapacity
   DeltaTKC_pft(NZ)          = TKC_pft(NZ)-TairK
 
