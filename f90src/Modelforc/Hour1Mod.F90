@@ -74,6 +74,9 @@ module Hour1Mod
   public :: GetSoluteConcentrations
   public :: Prep4PlantMicrobeUptake
   public :: CalGasSolubility
+  public :: UpdateLiterPropertz      ! used by the coupled model, which does not run hour1
+  public :: GetSurfResidualProperties
+  public :: SetTracerPropertyInLiterAir   ! used by the coupled model with a microbial surface litter
 
   real(r8), pointer :: THETRX(:)
 !

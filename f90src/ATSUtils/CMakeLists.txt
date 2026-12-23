@@ -3,6 +3,7 @@ set(ATSUTILS_MOD_SOURCES
   ATSUtilsMod.F90
   ATSCPLMod.F90
   ATSTracerMapMod.F90
+  ATSLitterMod.F90
   ATSEcoSIMInitMod.F90
   ATSEcoSIMAdvanceMod.F90
   ATSStateRegistryMod.F90

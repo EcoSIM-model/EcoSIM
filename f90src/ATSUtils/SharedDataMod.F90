@@ -75,6 +75,24 @@ Module SharedDataMod
   real(r8), allocatable, target :: a_EvapSnow(:)     !water evaporation from snow
   real(r8), allocatable, target :: a_Sublim(:)       !water sublimation from snow
   real(r8), allocatable, target :: a_PlantInit(:,:)  !prescribed phenology: 1 once the plant state of the column is initialized, else 0
+  ! surface litter layer outputs and ledger (per grid cell area d-2; see ATSLitterMod)
+  real(r8), allocatable, target :: a_LitterC(:)         !litter carbon, all litter complexes of layer 0 [g C d-2]
+  real(r8), allocatable, target :: a_LitterWaterStore(:)!litter water as liquid + ice (ice as its water) [m3 d-2]
+  real(r8), allocatable, target :: a_LitterRain(:)      !precipitation (rain, melt) reaching the litter this hour [m3 d-2 h-1]
+  real(r8), allocatable, target :: a_LitterDrain(:)     !litter water drained to the ATS surface this hour [m3 d-2 h-1]
+  real(r8), allocatable, target :: a_LitterNetFlux(:)   !net water transfer to the litter this hour, all pathways [m3 d-2 h-1]
+  real(r8), allocatable, target :: a_LitterInputC(:)    !litterfall carbon added this hour [g C d-2 h-1]
+  real(r8), allocatable, target :: a_LitterRespC(:)     !litter carbon respired to CO2 this hour [g C d-2 h-1]
+  real(r8), allocatable, target :: a_LitterLeachC(:)    !dissolved organic carbon leached to the top soil layer this hour [g C d-2 h-1]
+  real(r8), allocatable, target :: a_LitterToSoilC(:)   !litter carbon handed to the top soil layer this hour (residue, mixing) [g C d-2 h-1]
+  ! state of the litter layer carried between hours, ATS keeps it for EcoSIM (see ATSLitterMod)
+  integer, parameter, public :: nLitterDOMSpecies = 4  !dissolved organic matter species (DOC, DON, DOP, acetate); checked against TracerIDMod when the registry binds
+  real(r8), allocatable, target :: a_LAIPrev(:,:,:)     !prescribed leaf area index of the previous hour (num_pfts,ncol,1) [m2 m-2]; <0 before the first hour
+  real(r8), allocatable, target :: a_SAIPrev(:,:,:)     !prescribed stem area index of the previous hour (num_pfts,ncol,1) [m2 m-2]; <0 before the first hour
+  real(r8), allocatable, target :: a_LitterOM(:,:,:)    !organic matter of the litter layer (C,N,P x kinetic fraction x complex, ncol, 1) [g d-2]
+  real(r8), allocatable, target :: a_LitterOMAct(:,:,:) !colonized (active) organic matter of the litter layer (kinetic fraction x complex, ncol, 1) [g d-2]
+  real(r8), allocatable, target :: a_LitterResdu(:,:,:) !microbial residue of the litter layer (element x residue fraction x complex, ncol, 1) [g d-2]
+  real(r8), allocatable, target :: a_LitterDOM(:,:,:)   !dissolved (micropore, then macropore) and sorbed organic matter of the litter layer (phase x DOM species x complex, ncol, 1) [g d-2]
   real(r8), allocatable :: a_TS(:,:)         !snow temperature (LS,L dimensions)
   real(r8), allocatable :: tairc(:)       !air temperature oC
   real(r8), allocatable :: uwind(:)       !wind speed, m/s
@@ -111,16 +129,24 @@ Module SharedDataMod
   real(r8) :: soil_sand = 400._r8           !sand of the mineral soil [g kg-1]
   real(r8) :: soil_silt = 400._r8           !silt of the mineral soil [g kg-1]
   real(r8) :: mean_annual_soil_T = -1._r8   !mean annual soil temperature [K]; <=0: the initial temperature of the top soil layer
+  ! surface litter layer (EcoSIM layer 0), from the PK parameters (see ATSLitterMod)
+  integer  :: litter_mode = 0               !0 none, 1 static litter, 2 litterfall + first-order decay, 3 litterfall + microbial decomposition
+  real(r8) :: litter_carbon = 0._r8         !initial litter carbon [g C m-2]
+  real(r8) :: litter_background_rate = 0.2_r8 !background foliar litterfall, fraction of the leaf carbon [yr-1]
+  real(r8) :: litter_decay_rate = 0.5_r8    !first-order litter decay at 15 C without the microbial model [yr-1]
   integer :: num_pfts, num_components
   logical :: p_bool, a_bool, pheno_bool, microbe_bool
   character(len=512), public :: ecosim_pft_file_path = ""
   contains
 
-  subroutine InitSharedData(ncells_per_col_,ncol)
+  subroutine InitSharedData(ncells_per_col_,ncol,npft)
     use GridConsts, only : JX,JY,JZ
+    use ElmIDMod,   only : NumPlantChemElms
+    use EcoSIMConfig, only : jcplxc, jskenc, NumDeadMicrbCompts
     implicit none
     integer, intent(in) :: ncells_per_col_   !number of vertical layers
     integer, intent(in) :: ncol  !NUMBER of cols
+    integer, intent(in) :: npft  !number of plant functional types per column
     !set # of soil layers
     !JZSOI=JZs
 
@@ -155,6 +181,21 @@ Module SharedDataMod
     allocate(a_PlantInit(ncol,1)); a_PlantInit=0._r8
     a_Transpiration=0._r8; a_EvapCan=0._r8; a_EvapGrnd=0._r8
     a_EvapLitr=0._r8; a_EvapSnow=0._r8; a_Sublim=0._r8
+    allocate(a_LitterC(ncol));          a_LitterC=0._r8
+    allocate(a_LitterWaterStore(ncol)); a_LitterWaterStore=0._r8
+    allocate(a_LitterRain(ncol));       a_LitterRain=0._r8
+    allocate(a_LitterDrain(ncol));      a_LitterDrain=0._r8
+    allocate(a_LitterNetFlux(ncol));    a_LitterNetFlux=0._r8
+    allocate(a_LitterInputC(ncol));     a_LitterInputC=0._r8
+    allocate(a_LitterRespC(ncol));      a_LitterRespC=0._r8
+    allocate(a_LitterLeachC(ncol));     a_LitterLeachC=0._r8
+    allocate(a_LitterToSoilC(ncol));    a_LitterToSoilC=0._r8
+    allocate(a_LAIPrev(npft,ncol,1));   a_LAIPrev=-1._r8
+    allocate(a_SAIPrev(npft,ncol,1));   a_SAIPrev=-1._r8
+    allocate(a_LitterOM(NumPlantChemElms*jskenc*jcplxc,ncol,1)); a_LitterOM=0._r8
+    allocate(a_LitterOMAct(jskenc*jcplxc,ncol,1));               a_LitterOMAct=0._r8
+    allocate(a_LitterResdu(NumPlantChemElms*NumDeadMicrbCompts*jcplxc,ncol,1)); a_LitterResdu=0._r8
+    allocate(a_LitterDOM(3*nLitterDOMSpecies*jcplxc,ncol,1));                  a_LitterDOM=0._r8
     allocate(a_NU(ncol))
     allocate(a_NL(ncol))
     !allocate(a_ASP(ncells_per_col_))

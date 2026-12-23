@@ -146,6 +146,7 @@ module SoilBGCNLayMod
   real(r8) :: OMEXS,ORMXS
   real(r8) :: OQMXS,OQMHXS,OHMXS
   real(r8) :: OSMXS,OSAXS
+  real(r8) :: dCmix            !carbon moved from layer L to layer LL [g C d-2]
   integer :: K,M,N,NGL,MID,NE,L1
   character(len=*), parameter :: subname='ApplyVerticalMix'
 !     begin_execution
@@ -161,6 +162,7 @@ module SoilBGCNLayMod
 ! upward mixing is yet to be considered, even though FracLitrMix could be negative
 
   IF(FracLitrMix.GT.ZERO)THEN
+    dCmix=0._r8
     !mix microbial biomass
     D7971: DO K=1,micpar%NumOfLitrCmplxs
       if(.not.micpar%is_finelitter(K))cycle
@@ -172,6 +174,7 @@ module SoilBGCNLayMod
               OMEXS                             = FracLitrMix*AZMAX1(mBiomeHeter_vr(NE,MID,K,L1,NY,NX))
               mBiomeHeter_vr(NE,MID,K,L,NY,NX)  = mBiomeHeter_vr(NE,MID,K,L,NY,NX)-OMEXS
               mBiomeHeter_vr(NE,MID,K,LL,NY,NX) = mBiomeHeter_vr(NE,MID,K,LL,NY,NX)+OMEXS
+              if(NE.eq.ielmc)dCmix=dCmix+OMEXS
             ENDDO
           ENDDO D7962
         ENDDO
@@ -188,6 +191,7 @@ module SoilBGCNLayMod
           ORMXS                          = FracLitrMix*AZMAX1(OMBioResdu_vr(NE,M,K,L1,NY,NX))
           OMBioResdu_vr(NE,M,K,L,NY,NX)  = OMBioResdu_vr(NE,M,K,L,NY,NX)-ORMXS
           OMBioResdu_vr(NE,M,K,LL,NY,NX) = OMBioResdu_vr(NE,M,K,LL,NY,NX)+ORMXS
+          if(NE.eq.ielmc)dCmix=dCmix+ORMXS
         ENDDO
       ENDDO D7941
 
@@ -205,6 +209,7 @@ module SoilBGCNLayMod
         DOM_MicP_vr(NE,K,LL,NY,NX) = DOM_MicP_vr(NE,K,LL,NY,NX)+OQMXS
         DOM_MacP_vr(NE,K,LL,NY,NX) = DOM_MacP_vr(NE,K,LL,NY,NX)+OQMHXS
         SorbedOM_vr(NE,K,LL,NY,NX) = SorbedOM_vr(NE,K,LL,NY,NX)+OHMXS
+        if(NE.eq.idom_doc .or. NE.eq.idom_acetate)dCmix=dCmix+OQMXS+OQMHXS+OHMXS
 
       ENDDO
 
@@ -214,12 +219,15 @@ module SoilBGCNLayMod
           OSMXS                       = FracLitrMix*AZMAX1(SolidOM_vr(NE,M,K,L1,NY,NX))
           SolidOM_vr(NE,M,K,L,NY,NX)  = SolidOM_vr(NE,M,K,L,NY,NX)-OSMXS
           SolidOM_vr(NE,M,K,LL,NY,NX) = SolidOM_vr(NE,M,K,LL,NY,NX)+OSMXS
+          if(NE.eq.ielmc)dCmix=dCmix+OSMXS
         ENDDO
         OSAXS                       = FracLitrMix*AZMAX1(SolidOMAct_vr(M,K,L1,NY,NX))
         SolidOMAct_vr(M,K,L,NY,NX)  = SolidOMAct_vr(M,K,L,NY,NX)-OSAXS
         SolidOMAct_vr(M,K,LL,NY,NX) = SolidOMAct_vr(M,K,LL,NY,NX)+OSAXS
       ENDDO D7931
     ENDDO D7901
+    !the carbon the surface litter hands down (the litter ledger of the coupled model reads it)
+    IF(L.EQ.0)LitrC2Soil_col(NY,NX)=LitrC2Soil_col(NY,NX)+dCmix
   ENDIF
   call PrintInfo('end '//subname)
 

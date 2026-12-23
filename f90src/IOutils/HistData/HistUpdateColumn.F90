@@ -1,7 +1,7 @@
 submodule (HistDataType) HistUpdateColumn
   use GridConsts, only: JZ
   use ElmIDMod, only: ielmc, ielmn, ielmp, NumPlantChemElms
-  use EcosimConst, only: natomw, patomw
+  use EcosimConst, only: natomw, patomw, DENSICE
   use data_const_mod, only: spval  => DAT_CONST_SPVAL
   use MicrobialDiagMod, only: SumMicbGroup, sumDOML, sumMicBiomLayL
   use MiniMathMod, only: safe_adb, AZMAX1, VapMass2KPa,AZERO
@@ -319,6 +319,7 @@ contains
       endif
       this%h1D_SURF_WTR_col(ncol)         = ThetaH2OZ_vr(0,NY,NX)
       this%h1D_SURF_ICE_col(ncol)         = ThetaICEZ_vr(0,NY,NX)
+      this%h1D_LITR_H2O_col(ncol)         = m2mm*(VLWatMicP_vr(0,NY,NX)+DENSICE*VLiceMicP_vr(0,NY,NX))/AREA_3D(3,NU_col(NY,NX),NY,NX)
       this%h1D_ThetaW_litr_col(ncol)      = safe_adb(VLWatMicP_vr(0,NY,NX),VLitR_col(NY,NX))
       this%h1D_ThetaI_litr_col(ncol)      = safe_adb(VLiceMicP_vr(0,NY,NX),VLitR_col(NY,NX))
       this%h1D_ACTV_LYR_col(ncol)         = -(ActiveLayDepZ_col(NY,NX)-CumDepz2LayBottom_vr(NU_col(NY,NX)-1,NY,NX))

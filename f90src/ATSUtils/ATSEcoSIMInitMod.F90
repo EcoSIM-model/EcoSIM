@@ -25,14 +25,13 @@ module ATSEcoSIMInitMod
   use MicBGCAPI,        only : MicAPI_Init
   use MicBGCMod,        only : initNitro1Layer
   use ATSTracerMapMod,  only : InitSpeciesMap, UnpackMoleFracToEcoSIM, SetPHFromATS
+  use ATSLitterMod,     only : ConfigureLitter, InitLitterLayers
+  use Hour1Mod,         only : InitHour1
   use MicrobialDataType, only : mBiomeHeter_vr, mBiomeAutor_vr
   use ElmIDMod,          only : ielmc, ielmn, ielmp
 implicit none
   character(len=*), private, parameter :: mod_filename=&
   __FILE__
-
-  public :: THETRX
-  real(r8), pointer :: THETRX(:)
 
   public :: Init_EcoSIM_Soil
   contains
@@ -43,7 +42,6 @@ implicit none
   use InitAllocMod
   !use InitEcoSIM
   use UptakesMod
-  !use Hour1Mod,         only: InitHour1
   use PlantBGCPars
   use PlantInfoMod
   use StartsMod, only : startsim, set_ecosim_solver, InitControlParms
@@ -56,7 +54,6 @@ implicit none
   real(r8) :: TXCO2(JY,JX),DORGE(JY,JX)
   real(r8) :: VOLISO,VOLPT,VOLTT
   real(r8) :: TFLWT
-  real(r8) :: dzLayer,SoilMassPerArea   !layer thickness [m] and soil mass per horizontal area [Mg m-2]
   real(r8) :: corrector                 !texture conversion of the standalone's reader
   real(r8) :: VPS(JY,JX)
 
@@ -88,8 +85,8 @@ implicit none
   call InitAlloc()
   if(ldo_sp_mode)call ReadPlantTraitTable()
   call InitUptake
-  allocate(THETRX(1:micpar%NumOfLitrCmplxs))
-  THETRX=real((/4.0E-06,8.0E-06,8.0E-06/),r8)
+  ! litter water retention capacities of the complexes (Hour1Mod), which the coupled model reads to update the litter layer
+  call InitHour1(micpar%NumOfLitrCmplxs)
 
   !setting a few variables
   FlowDirIndicator_col = 3 !Basically a switch, setting to 3 removes lateral flow
@@ -217,32 +214,10 @@ implicit none
   if (microbial_model) call initNitroPars()
   call InitControlParms
 
-  ! Seed litter complexes with a fraction of bulk SOM so that
-  ! decomposition of woody, fine litter, and manure pools is active.
-  ! RSC/N/P_vr units: g m-2 (the fractions of CSoilOrgM_vr, g Mg-1, times the layer soil mass per area).
-  ! InitLitterProfile in startsim converts these to per-complex
-  ! concentrations (CORGCX) which then populate SolidOM_vr.
-  do NY=1,NYS
-    do L=NU_col(NY,NX),NL_col(NY,NX)
-      ! the seeds are per horizontal area: the fraction of the layer's concentration [g Mg-1] times the
-      ! soil mass of the layer per area [Mg m-2] (VLSoilMicPMass_vr/area), so that InitLitterProfile recovers the same fraction
-      dzLayer = a_CumDepz2LayBottom_vr(L,NY)
-      if (L > NU_col(NY,NX)) dzLayer = dzLayer - a_CumDepz2LayBottom_vr(L-1,NY)
-      SoilMassPerArea = SoilBulkDensity_vr(L,NY,NX)*FracSoiAsMicP_vr(L,NY,NX)*dzLayer
-
-      RSC_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmc, L, NY, NX) * SoilMassPerArea
-      RSN_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmn, L, NY, NX) * SoilMassPerArea
-      RSP_vr(micpar%k_woody_comp, L, NY, NX) = 0.05_r8 * CSoilOrgM_vr(ielmp, L, NY, NX) * SoilMassPerArea
-
-      RSC_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmc, L, NY, NX) * SoilMassPerArea
-      RSN_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmn, L, NY, NX) * SoilMassPerArea
-      RSP_vr(micpar%k_fine_comp, L, NY, NX)  = 0.10_r8 * CSoilOrgM_vr(ielmp, L, NY, NX) * SoilMassPerArea
-
-      RSC_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmc, L, NY, NX) * SoilMassPerArea
-      RSN_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmn, L, NY, NX) * SoilMassPerArea
-      RSP_vr(micpar%k_manure, L, NY, NX)     = 0.02_r8 * CSoilOrgM_vr(ielmp, L, NY, NX) * SoilMassPerArea
-    enddo
-  enddo
+  ! Surface litter layer mode, then the seeding of the litter complexes: the bulk SOM of the soil layers
+  ! and the surface litter carbon of the PK parameters.
+  call ConfigureLitter()
+  call InitLitterLayers(NYS,NX)
 
   ! pH from ATS before the start-up chemistry reads PH_vr (microbe model only: the other runs keep their pH)
   if (microbial_model) call SetPHFromATS(NYS)

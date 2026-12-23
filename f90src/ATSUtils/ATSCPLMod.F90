@@ -68,6 +68,10 @@ contains
   soil_sand = config%sand_content
   soil_silt = config%silt_content
   mean_annual_soil_T = config%mean_annual_soil_temperature
+  litter_mode = config%litter_mode
+  litter_carbon = config%litter_carbon
+  litter_background_rate = config%litter_background_rate
+  litter_decay_rate = config%litter_decay_rate
 
   end subroutine CopyConfigFromATS
 !------------------------------------------------------------------------------------------
@@ -368,7 +372,7 @@ contains
   size_col = sizes%ncells_per_col_
   num_cols = sizes%num_columns
 
-  call InitSharedData(size_col,num_cols)
+  call InitSharedData(size_col,num_cols,sizes%num_pfts)
 
   call Init_EcoSIM_Soil(num_cols)
   end subroutine Init_EcoSIM

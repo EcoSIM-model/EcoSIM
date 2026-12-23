@@ -62,7 +62,7 @@ module RedistMod
 
   real(r8), pointer :: ThetaCX(:)   !water concentration in litter
 
-  public :: redist, InitRedist, UpdateCanopyAirDerivatives, SumMicBGCFluxes
+  public :: redist, InitRedist, UpdateCanopyAirDerivatives, SumMicBGCFluxes, SumSurfMicBGCFluxes
   contains
 
   subroutine InitRedist

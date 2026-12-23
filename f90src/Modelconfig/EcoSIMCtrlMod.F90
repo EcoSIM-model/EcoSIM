@@ -79,6 +79,7 @@ implicit none
   logical :: fixWaterLevel        = .false.
   logical :: lsoilCompaction      = .false.
   logical :: ldo_sp_mode          = .false.   !do satellite phenology mode
+  logical :: lsp_microbes         = .false.   !keep the microbial model on in satellite phenology mode (standalone driver)
   logical :: mod_snow_albedo      = .false.
   logical :: ldo_radiation_test   = .false.   !flag to turn on radiation test for prescribed phenolgoy
   logical :: ldo_transpt_bubbling = .true.   !flag to turn on/off ebullition during transport

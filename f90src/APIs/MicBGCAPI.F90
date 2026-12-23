@@ -118,7 +118,8 @@ implicit none
       PAR_RAD_incident = RadPAR2LitR_lyr+RadPAR2Soil_lyr
       PAR_RAD_incident = PAR_RAD_incident/AREA_3D(3,NU_col(NY,NX),NY,NX)
       D998: DO L=0,NL_col(NY,NX)        
-        IF(VLSoilPoreMicP_vr(L,NY,NX).GT.ZEROS2(NY,NX))THEN
+        ! the surface litter layer (L=0) is skipped when the coupled run decomposes its litter without the microbial model
+        IF(VLSoilPoreMicP_vr(L,NY,NX).GT.ZEROS2(NY,NX) .AND. (L.GT.0 .OR. ats_litter_microbes))THEN
           IF(L.EQ.0 .OR. L.GE.NU_col(NY,NX))THEN             
             PAR_RAD_vr(L,NY,NX) = AZMAX1(PAR_RAD_incident)
             call sumMicBiomLayL(L,NY,NX,OrGM_beg)
@@ -635,6 +636,11 @@ implicit none
     RH1PO4UptkLitrAutor_col(1:NumMicrobAutoTrophCmplx,NY,NX) = micflx%RH1PO4UptkLitrAutor(1:NumMicrobAutoTrophCmplx)
     RH1PO4UptkLitrBandAutor_col(1:NumMicrobAutoTrophCmplx,NY,NX) = micflx%RH1PO4UptkLitrBandAutor(1:NumMicrobAutoTrophCmplx)
 
+    ! the carbon handed to the top soil layer, for the carbon ledger of the surface litter of the coupled model
+    LitrC2Soil_col(NY,NX) = LitrC2Soil_col(NY,NX) &
+      +micstt%SOMPomProtein(ielmc)-SolidOM_vr(ielmc,micpar%iprotein,micpar%k_POM,NU_col(NY,NX),NY,NX) &
+      +micstt%SOMHumProtein(ielmc)-SolidOM_vr(ielmc,micpar%iprotein,micpar%k_humus,NU_col(NY,NX),NY,NX) &
+      +micstt%SOMHumCarbohyd(ielmc)-SolidOM_vr(ielmc,micpar%icarbhyro,micpar%k_humus,NU_col(NY,NX),NY,NX)
     DO NE=1,NumPlantChemElms
       SolidOM_vr(NE,micpar%iprotein,micpar%k_POM,NU_col(NY,NX),NY,NX)    = micstt%SOMPomProtein(NE)
       SolidOM_vr(NE,micpar%iprotein,micpar%k_humus,NU_col(NY,NX),NY,NX)  = micstt%SOMHumProtein(NE)

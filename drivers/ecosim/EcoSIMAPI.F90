@@ -195,7 +195,7 @@ contains
 !     guard_floor_dying_stand = .true.
   namelist /ecosim/hist_nhtfrq,hist_mfilt,hist_fincl1,hist_fincl2,hist_fincl3,hist_yrclose, lmicrobeMLdiag,&
     do_budgets,ref_date,start_date,do_timing,do_timing_detail,warming_exp,fixClime,FireEvents,oscal_test,&
-    lcoarseroot,guard_floor_dying_stand
+    lcoarseroot,guard_floor_dying_stand,lsp_microbes
 
   logical :: laddband
   namelist /bbgcforc/do_bgcforc_write,do_year,do_doy,laddband,do_layer,&
@@ -326,10 +326,10 @@ contains
   !radiation test can only be on for sp mode
   if(ldo_radiation_test)ldo_sp_mode=.true.
   if(ldo_sp_mode)then
-    ! when using prescribed phenolgoy, turn on plant model for memory allocation, turn off soil chemistry model and microbial bgc
+    ! when using prescribed phenolgoy, turn on plant model for memory allocation, turn off soil chemistry model and microbial bgc (unless lsp_microbes)
     plant_model           = .true.
     soichem_model         = .false.
-    microbial_model       = .false.
+    if(.not.lsp_microbes)microbial_model       = .false.   !lsp_microbes keeps it on, as the ATS coupling does
   endif
   if(.not.plant_model)plantOM4Heat=.false.
   

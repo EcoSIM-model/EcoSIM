@@ -920,6 +920,10 @@ contains
   call hist_addfld1d(fname='SURF_ICE_col',units='m3/m3',avgflag='A',&
     long_name='Volumetric ice content in surface litter layer',ptr_col=data1d_ptr)
 
+  data1d_ptr => this%h1D_LITR_H2O_col(beg_col:end_col)
+  call hist_addfld1d(fname='LITR_H2O_col',units='mm H2O',avgflag='A',&
+    long_name='Water stored in the surface litter layer, liquid and ice as water equivalent',ptr_col=data1d_ptr)
+
   data1d_ptr => this%h1D_ACTV_LYR_col(beg_col:end_col)
   call hist_addfld1d(fname='ACTV_LYR_col',units='m',avgflag='A',&
     long_name='active layer depth',ptr_col=data1d_ptr,default='inactive')

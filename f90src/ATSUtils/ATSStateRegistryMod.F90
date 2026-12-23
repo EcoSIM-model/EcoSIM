@@ -19,7 +19,8 @@ module ATSStateRegistryMod
   use data_kind_mod, only : r8 => DAT_KIND_R8
   use, intrinsic :: iso_c_binding
   use EcoContainers_module, only : EcoSizes, EcoInternalState
-  use abortutils, only : endrun
+  use abortutils, only : endrun, iulog
+  use ATSLitterMod, only : StageLitterState, RestoreLitterState
   implicit none
   private
 
@@ -28,7 +29,7 @@ module ATSStateRegistryMod
 
   integer, parameter, public :: kRolePrivate = 0
   integer, parameter, public :: kRoleOutput = 1
-  integer, parameter, public :: kLayoutVersion = 2
+  integer, parameter, public :: kLayoutVersion = 3
 
   integer, parameter, public :: kNameLen = 64
   integer, parameter, public :: kUnitsLen = 32
@@ -74,18 +75,29 @@ contains
     ENGYX_pft, DeltaTKC_pft, CanopyBiomWater_pft, Transpiration_pft
   use ClimForcDataType,   only : TLEX_col, TSHX_col
   use SharedDataMod,      only : a_Transpiration, a_EvapCan, a_EvapGrnd, a_EvapLitr, &
-    a_EvapSnow, a_Sublim, a_PlantInit
+    a_EvapSnow, a_Sublim, a_PlantInit, a_LitterC, a_LitterWaterStore, a_LitterRain, a_LitterDrain, a_LitterNetFlux, &
+    a_LitterInputC, a_LitterRespC, a_LitterLeachC, a_LitterToSoilC, a_LAIPrev, a_SAIPrev, a_LitterOM, a_LitterOMAct, a_LitterResdu, a_LitterDOM, nLitterDOMSpecies
   use MicrobialDataType,  only : mBiomeHeter_vr, mBiomeAutor_vr
+  use EcoSIMConfig,       only : jskenc, NumDeadMicrbCompts
+  use TracerIDMod,        only : idom_beg, idom_end
   implicit none
   type(EcoSizes), intent(in) :: sizes
   logical, intent(in) :: bind
-  integer :: npft, nHeterBioms, nAutorBioms, nlay
+  integer :: npft, nHeterBioms, nAutorBioms, nlay, nLitterOM, nLitterResdu, nLitterDOM
 
   npft = min(sizes%num_pfts, JP)
   nHeterBioms = NumLiveMicrbCompts * sizes%num_heter_guilds
   nAutorBioms = NumLiveMicrbCompts * sizes%num_autor_guilds
   nlay = sizes%ncells_per_col_ + 1  ! +1 for the surface litter layer (index 0)
+  nLitterOM = NumPlantChemElms * jskenc * jcplx
+  nLitterResdu = NumPlantChemElms * NumDeadMicrbCompts * jcplx
+  nLitterDOM = 3 * nLitterDOMSpecies * jcplx
   bind_arrays = bind
+  if (bind .and. idom_end-idom_beg+1 /= nLitterDOMSpecies) then
+    write(iulog,*) trim(mod_filename)//': the litter checkpoint assumes ',nLitterDOMSpecies,' dissolved organic matter species, got ', &
+      idom_end-idom_beg+1
+    call endrun(trim(mod_filename)//' at line', __LINE__)
+  endif
   ncol_bind = sizes%num_columns
   if (allocated(entries)) deallocate(entries)
   allocate(entries(80))   ! capacity; new_entry stops the run if exceeded
@@ -154,6 +166,27 @@ contains
     'carry-over, not a heat flux: sensible heat flux x boundary-layer resistance, summed over previous step', &
     TSHX_col)
 
+  ! Surface litter layer (layer 0): the organic matter that litterfall and decay change from hour to hour, and
+  ! the canopy areas of the previous hour that the litterfall of the areas lost is computed from.
+  call add3('litter_organic_matter', 'SolidOM_vr(:,:,:,0)', 'g d-2', kRolePrivate, &
+    'surface litter organic matter: element x kinetic fraction x litter complex', &
+    a_LitterOM, 1, nLitterOM)
+  call add3('litter_organic_matter_active', 'SolidOMAct_vr(:,:,0)', 'g d-2', kRolePrivate, &
+    'surface litter colonized organic matter: kinetic fraction x litter complex', &
+    a_LitterOMAct, 1, jskenc*jcplx)
+  call add3('litter_microbial_residue', 'OMBioResdu_vr(:,:,:,0)', 'g d-2', kRolePrivate, &
+    'surface litter microbial residue: element x residue fraction x litter complex', &
+    a_LitterResdu, 1, nLitterResdu)
+  call add3('litter_dissolved_organic_matter', 'DOM_MicP_vr, DOM_MacP_vr, SorbedOM_vr (:,:,0)', 'g d-2', kRolePrivate, &
+    'surface litter dissolved (micropore, macropore) and sorbed organic matter: phase x DOM species x litter complex', &
+    a_LitterDOM, 1, nLitterDOM)
+  call add3('leaf_area_index_previous', 'a_LAIPrev', 'm2 m-2', kRolePrivate, &
+    'prescribed leaf area index of the previous hour per PFT (<0 before the first hour), for the litterfall', &
+    a_LAIPrev, 1, sizes%num_pfts)
+  call add3('stem_area_index_previous', 'a_SAIPrev', 'm2 m-2', kRolePrivate, &
+    'prescribed stem area index of the previous hour per PFT (<0 before the first hour), for the litterfall', &
+    a_SAIPrev, 1, sizes%num_pfts)
+
   ! Microbe biomass state (only when microbe model is active)
   if (sizes%microbe_model > 0) then
     call add6('heter_biomass', 'mBiomeHeter_vr', 'g d-2', kRolePrivate, &
@@ -182,6 +215,27 @@ contains
     'sublimation from snow, this hour; <0 = water to air (EVAPS_col added over substeps)', a_Sublim)
   call add2('canopy_surface_water', 'WatHeldOnCanopy_col', 'm3 d-2', kRoleOutput, &
     'water held on the canopy, column total, this hour', WatHeldOnCanopy_col)
+  ! surface litter layer ledger (litter modes >= 1; zero without a litter layer). Water terms are per grid cell
+  ! area and positive into (rain) or out of (drain) the litter.
+  call add1('litter_carbon', 'a_LitterC', 'g C d-2', kRoleOutput, &
+    'carbon of the surface litter layer, end of this hour: litter, and with the microbial model its biomass, residue, dissolved and sorbed organic carbon', a_LitterC)
+  call add1('litter_water_store', 'a_LitterWaterStore', 'm3 d-2', kRoleOutput, &
+    'water held by the surface litter layer, liquid plus ice as water, end of this hour', a_LitterWaterStore)
+  call add1('litter_rain', 'a_LitterRain', 'm3 d-2 h-1', kRoleOutput, &
+    'precipitation (rain and melt) that reached the surface litter layer this hour', a_LitterRain)
+  call add1('litter_drain', 'a_LitterDrain', 'm3 d-2 h-1', kRoleOutput, &
+    'water drained from the surface litter layer to the ATS surface this hour', a_LitterDrain)
+  call add1('litter_net_water_flux', 'WatFLo2LitR_col', 'm3 d-2 h-1', kRoleOutput, &
+    'net water transfer to the surface litter layer this hour, positive into the litter: precipitation, melt, '// &
+    'litterfall water, vapor exchange with the air and the soil, less the drainage', a_LitterNetFlux)
+  call add1('litter_input_carbon', 'a_LitterInputC', 'g C d-2 h-1', kRoleOutput, &
+    'litterfall carbon added to the surface litter layer this hour', a_LitterInputC)
+  call add1('litter_respiration_carbon', 'a_LitterRespC', 'g C d-2 h-1', kRoleOutput, &
+    'surface litter carbon respired to CO2 (and emitted as CH4, net) this hour, to the air', a_LitterRespC)
+  call add1('litter_leachate_carbon', 'a_LitterLeachC', 'g C d-2 h-1', kRoleOutput, &
+    'dissolved organic carbon (DOC and acetate) the litter drainage carries to the top soil layer this hour', a_LitterLeachC)
+  call add1('litter_to_soil_carbon', 'a_LitterToSoilC', 'g C d-2 h-1', kRoleOutput, &
+    'surface litter carbon handed to the top soil layer this hour as particulate matter: microbial residue and mixing', a_LitterToSoilC)
 
   end subroutine DefineEntries
 
@@ -361,6 +415,7 @@ contains
 
   call DefineEntries(sizes, .true.)
   call CheckLayout(istate, sizes)
+  call StageLitterState(sizes%num_columns)
   call c_f_pointer(istate%values%data, v, [istate%values_per_column, istate%num_columns])
   off = 0
   do i = 1, nentries
@@ -394,6 +449,7 @@ contains
   enddo
 
   call RecomputeSnowTotals(sizes%num_columns)
+  call RestoreLitterState(sizes%num_columns)
   end subroutine UnpackInternalState
 
 !------------------------------------------------------------------------------------------

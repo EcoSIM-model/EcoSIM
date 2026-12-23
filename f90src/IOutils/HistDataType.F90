@@ -231,6 +231,7 @@ module HistDataType
   real(r8),pointer   :: h1D_ThetaW_litr_col(:)  
   real(r8),pointer   :: h1D_ThetaI_litr_col(:)    
   real(r8),pointer   :: h1D_SURF_ICE_col(:)     
+  real(r8),pointer   :: h1D_LITR_H2O_col(:)
   real(r8),pointer   :: h1D_ACTV_LYR_col(:)     
   real(r8),pointer   :: h1D_WTR_TBL_col(:)      
   real(r8),pointer   :: h1D_CO2_WetDep_FLX_col(:)

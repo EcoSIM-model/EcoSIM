@@ -1200,7 +1200,7 @@ contains
   AvailableMicPSpace=AZMAX1(VLairMicP1_vr(NUM_col(NY,NX),NY,NX) &
     -WaterFlow2Micpt_3D(3,NUM_col(NY,NX),NY,NX))
 
-  IF(SoilBulkDensity_vr(NUM_col(NY,NX),NY,NX).GT.ZERO)THEN
+  IF(SoilBulkDensity_vr(NUM_col(NY,NX),NY,NX).GT.ZERO .AND. .NOT.ats_litter_drains)THEN
     !top layer is soil
     IF(VWatLitRHoldCapcity_col(NY,NX).GT.ZEROS2(NY,NX))THEN
       !surface litter holds water
@@ -1273,7 +1273,10 @@ contains
 
     !soil to litter
   ELSE
-    !top layer is water
+    !top layer is water, or the coupled model (ats_litter_drains): the litter water is not exchanged with the soil layer of
+    !the model by Darcy flow, but the water above the holding capacity of the litter, the mobile water, drains in steps of dts_wat
+    !to the surface. Its destination is the ATS surface (no limit by the air space of the top soil layer): through
+    !WaterFlow2Micpt_3D and HeatFlow2Soili_3D it leaves EcoSIM as the surface water and energy source of ATS.
     TotalLitRWaterIce=AvailableLitRWater+MAX(0._r8,VLiceMicP1_vr(0,NY,NX)+IceVaporMicPM_vr(0,NY,NX)/DENSICE)
     MobileLitRWater=0._r8
     IF(TotalLitRWaterIce.GT.ZEROS(NY,NX))MobileLitRWater=AvailableLitRWater &

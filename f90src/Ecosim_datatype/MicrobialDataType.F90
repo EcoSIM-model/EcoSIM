@@ -43,6 +43,7 @@ implicit none
   real(r8),target,allocatable :: RNO3UptkSoilAutor_vr(:,:,:,:)         !autotrophic microbial NO3 demand in soil, [g d-2 h-1]
   real(r8),target,allocatable :: RH2PO4UptkSoilAutor_vr(:,:,:,:)       !autotrophic microbes H2PO4 demand in soil, [g d-2 h-1]
   real(r8),target,allocatable :: RNH4UptkLitrAutor_col(:,:,:)        !autotrophic microbial NH4 demand in surface litter, [g d-2 h-1]
+  real(r8),target,allocatable :: LitrC2Soil_col(:,:)                   !carbon the surface litter hands to the top soil layer (microbial residue to POM and humus, mixing of the fine litter), accumulated; the caller resets it, [g C d-2]
   real(r8),target,allocatable :: RNH4UptkLitrBandAutor_col(:,:,:)        !Litter-microbial demand on underlying fertilizer-band soil
   real(r8),target,allocatable :: RH2PO4UptkLitrAutor_col(:,:,:)      !autotrophic microbial H2PO4 demand in surface litter, [g d-2 h-1]
   real(r8),target,allocatable :: RH2PO4UptkLitrBandAutor_col(:,:,:)      !Litter-microbial demand on underlying fertilizer-band soil
@@ -115,6 +116,7 @@ implicit none
   allocate(RNO3UptkSoilAutor_vr(NumMicrobAutoTrophCmplx,0:JZ,JY,JX));RNO3UptkSoilAutor_vr=0._r8
   allocate(RH2PO4UptkSoilAutor_vr(NumMicrobAutoTrophCmplx,0:JZ,JY,JX));RH2PO4UptkSoilAutor_vr=0._r8
   allocate(RNH4UptkLitrAutor_col(NumMicrobAutoTrophCmplx,JY,JX));RNH4UptkLitrAutor_col=0._r8
+  allocate(LitrC2Soil_col(JY,JX));LitrC2Soil_col=0._r8
   allocate(RNH4UptkLitrBandAutor_col(NumMicrobAutoTrophCmplx,JY,JX));RNH4UptkLitrBandAutor_col=0._r8
   allocate(RH2PO4UptkLitrAutor_col(NumMicrobAutoTrophCmplx,JY,JX));RH2PO4UptkLitrAutor_col=0._r8
   allocate(RH2PO4UptkLitrBandAutor_col(NumMicrobAutoTrophCmplx,JY,JX));RH2PO4UptkLitrBandAutor_col=0._r8
@@ -179,6 +181,7 @@ implicit none
   call destroy(RNO3UptkSoilAutor_vr)
   call destroy(RH2PO4UptkSoilAutor_vr)
   call destroy(RNH4UptkLitrAutor_col)
+  call destroy(LitrC2Soil_col)
   call destroy(RNH4UptkLitrBandAutor_col)
   call destroy(RH2PO4UptkLitrAutor_col)
   call destroy(RH2PO4UptkLitrBandAutor_col)

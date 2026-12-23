@@ -143,6 +143,10 @@ module EcoContainers_module
      real (c_double) :: sand_content
      real (c_double) :: silt_content
      real (c_double) :: mean_annual_soil_temperature
+     real (c_double) :: litter_carbon           ! initial surface litter carbon [g C m-2]
+     real (c_double) :: litter_background_rate  ! background foliar litterfall, fraction of the leaf carbon [yr-1]
+     real (c_double) :: litter_decay_rate       ! first-order litter decay at 15 C without the microbial model [yr-1]
+     integer (c_int) :: litter_mode             ! 0 none, 1 static, 2 litterfall + first-order decay, 3 litterfall + microbes
      type (c_ptr) :: pft_file
   end type EcoConfig
 

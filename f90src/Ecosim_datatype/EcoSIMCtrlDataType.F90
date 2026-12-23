@@ -5,6 +5,8 @@ module EcoSIMCtrlDataType
   use GridConsts
   implicit none
   logical :: ats_shared_surface_layer=.false. ! ATS owns combined pond/litter inventories
+  logical :: ats_litter_microbes=.true.       ! the microbial model processes the surface litter layer; .false. when ATS runs a static or first-order-decay litter
+  logical :: ats_litter_drains=.false.         ! coupled model with a surface litter layer: EcoSIM owns the litter water and drains what exceeds its holding capacity to the ATS surface
 
   character(len=*), private, parameter :: mod_filename = &
   __FILE__
