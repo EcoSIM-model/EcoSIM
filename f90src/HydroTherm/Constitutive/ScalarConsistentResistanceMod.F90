@@ -16,13 +16,19 @@ module ScalarConsistentResistanceMod
   !    (2) element-scale natural convection (Churchill and Chu, 1975, horizontal
   !    cylinder) is combined with the Aiken forced film as Sh**3 = Sh_f**3 + Sh_n**3,
   !    with buoyancy from the virtual-temperature difference;
-  !  - soil, snow, atmosphere: no film is identified, so heat equals vapor;
+  !  - snow: the interfacial sublayer of Andreas (1987; 2002, Eq. 4.1/Table 2)
+  !    scalar roughness, r_sub,s = ln(z0m/z_s)/(k u*), added unstability-corrected
+  !    to the inherited EcoSIM turbulent snow path. u*, z0m (1 mm) and the node
+  !    come from the Andreas closure; z_h<z_q, so heat exceeds vapor. The Andreas
+  !    complete-path geometry and its rs=0 material change are NOT adopted;
+  !  - soil, atmosphere: no film is identified, so heat equals vapor;
   !  - canopy: the bulk canopy path is a momentum log-profile path with no
   !    identified leaf boundary layer, so heat, vapor and CO2 share it.
   ! Neutral geometry, wind profiles, the Aiken film magnitude, material terms
   ! and iteration bounds are inherited from the EcoSIM family unchanged.
   use data_kind_mod, only: r8=>DAT_KIND_R8
   use AirResistanceSchemeMod
+  use AndreasSnowResistanceMod, only: AndreasSnowSublayers,AndreasSnowNode
   use MiniMathMod, only: RichardsonNumber
   use DebugToolMod, only: PrintInfo
   use abortutils, only: endrun
@@ -42,16 +48,20 @@ module ScalarConsistentResistanceMod
   real(r8),parameter :: dry_air_gas_constant  = 287.05_r8   ! specific gas constant of dry air [J/(kg K)]
   real(r8),parameter :: pi                    = 3.141592653589793_r8
   character(len=*),parameter,public :: ScalarConsistentSignature= &
+    'ecosim_scalar_consistent_v3_turb_shared_mixedconv_film_stabwind_canopy_equal_snow_andreas_sublayer'
+  ! Configurations without the snow sublayer keep their v2 identities (unchanged physics).
+  character(len=*),parameter :: ScalarConsistentV2Signature= &
     'ecosim_scalar_consistent_v2_turb_shared_mixedconv_film_stabwind_canopy_equal'
 
   type,extends(EcoSIMAirResistanceScheme),public :: ScalarConsistentResistanceScheme
     ! Description:
     ! EcoSIM geometry with heat/vapor/gas separation restricted to identified films.
-    ! The three components can be switched off individually for attribution
-    ! (sensitivity) runs; with all three off the family reproduces EcoSIM.
+    ! The four components can be switched off individually for attribution
+    ! (sensitivity) runs; with all four off the family reproduces EcoSIM.
     logical :: turbulent_stability = .true. ! Richardson law on turbulence only; film buoyancy via wind profile and convection [-]
     logical :: heat_film           = .true. ! give litter heat the (D_v/alpha)**(2/3) film [-]
     logical :: canopy_shared       = .true. ! canopy heat and CO2 share the bulk vapor path [-]
+    logical :: snow_roughness      = .true. ! add the Andreas scalar-roughness sublayer to snow [-]
   contains
     procedure :: signature    => ConsistentSignature
     procedure :: exchange     => ConsistentExchange
@@ -69,10 +79,17 @@ contains
     character(len=128) :: signature ! checkpoint identity [-]
     character(len=*),parameter :: subname='ConsistentSignature'
     call PrintInfo('beg '//subname)
-    signature=ScalarConsistentSignature
-    if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared)) &
-      write(signature,'(A,3L1)')'ecosim_scalar_consistent_v2_ablation_stab_film_canopy=', &
-        this%turbulent_stability,this%heat_film,this%canopy_shared
+    if(this%snow_roughness)then
+      signature=ScalarConsistentSignature
+      if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared)) &
+        write(signature,'(A,4L1)')'ecosim_scalar_consistent_v3_ablation_stab_film_canopy_snow=', &
+          this%turbulent_stability,this%heat_film,this%canopy_shared,this%snow_roughness
+    else
+      signature=ScalarConsistentV2Signature
+      if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared)) &
+        write(signature,'(A,3L1)')'ecosim_scalar_consistent_v2_ablation_stab_film_canopy=', &
+          this%turbulent_stability,this%heat_film,this%canopy_shared
+    endif
     call PrintInfo('end '//subname)
   end function ConsistentSignature
 !------------------------------------------------------------------------------------------
@@ -253,13 +270,19 @@ contains
     ! parts, stability-correct the turbulent part only, replace the film by the
     ! current mixed-convection film when film inputs are supplied, apply
     ! iteration bounds and the minimum to the vapor total, and give heat the
-    ! same turbulent part plus the heat film. Other surfaces: inherited vapor
-    ! law with heat equal to vapor. With correct_stability=.false. the accepted
-    ! vapor anchor is preserved and the film keeps its neutral value.
+    ! same turbulent part plus the heat film. Snow: stability-correct the
+    ! inherited turbulent path, add the Andreas vapor sublayer, bound the vapor
+    ! total, and give heat the same total plus the heat-vapor sublayer
+    ! difference; where no near-snow log layer exists (buried canopy sink) the
+    ! inherited path is kept. Other surfaces: inherited vapor law with heat
+    ! equal to vapor. With correct_stability=.false. the accepted vapor anchor
+    ! is preserved and litter/snow films keep their neutral values.
     class(ScalarConsistentResistanceScheme),intent(in) :: this ! immutable closure [-]
     type(AirResistanceInput),intent(in) :: input ! neutral total and interfacial film [h/m], state
     type(AirResistances) :: paths ! heat/vapor air-side paths [h/m]
-    real(r8) :: film,current,ri,film_temperature
+    type(AirResistances) :: sublayer ! Andreas snow sublayers [h/m]
+    real(r8) :: film,current,ri,film_temperature,height,wind
+    logical :: valid
     character(len=*),parameter :: subname='ConsistentExchange'
 
     call PrintInfo('beg '//subname)
@@ -289,6 +312,23 @@ contains
       if(this%heat_film)then
         film_temperature=0.5_r8*(input%air_temperature+input%surface_temperature)
         paths%heat=paths%vapor+film*(HeatToVaporFilmRatio(film_temperature,input%pressure)-1._r8)
+      endif
+    elseif(input%surface==AirSnow.and.this%snow_roughness)then
+      paths=this%EcoSIMAirResistanceScheme%exchange(input)
+      paths%heat=paths%vapor
+      if(input%correct_stability)then
+        call AndreasSnowNode(this,input,height,wind,valid)
+        if(valid)then
+          sublayer=AndreasSnowSublayers(height,wind,input%air_temperature,input%pressure)
+          ri=RichardsonNumber(input%rib,input%air_temperature,input%surface_temperature)
+          paths%vapor=input%neutral/(1._r8-10._r8*ri)+sublayer%vapor
+          if(input%bounded.and.input%previous_valid)paths%vapor=max(input%lower*input%previous, &
+            min(input%upper*input%previous,paths%vapor))
+          paths%vapor=max(input%minimum,paths%vapor)
+          paths%heat=paths%vapor+(sublayer%heat-sublayer%vapor)
+        else
+          paths%legacy_fallback=.true.
+        endif
       endif
     else
       paths=this%EcoSIMAirResistanceScheme%exchange(input)

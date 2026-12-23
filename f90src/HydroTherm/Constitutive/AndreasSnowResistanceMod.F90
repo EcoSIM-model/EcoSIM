@@ -28,7 +28,7 @@ module AndreasSnowResistanceMod
     procedure :: exchange  => SnowExchange
     procedure :: material  => SnowMaterial
   end type AndreasSnowResistanceScheme
-  public :: AndreasScalarRoughness,AndreasNeutralSnowPaths
+  public :: AndreasScalarRoughness,AndreasNeutralSnowPaths,AndreasSnowSublayers,AndreasSnowNode
 contains
 !------------------------------------------------------------------------------------------
   function SnowSignature(this) result(signature)
@@ -105,6 +105,72 @@ contains
     call PrintInfo('end '//subname)
   end function AndreasNeutralSnowPaths
 !------------------------------------------------------------------------------------------
+  function AndreasSnowSublayers(height,wind,temperature,pressure) result(paths)
+    ! Description:
+    ! Scalar-roughness (interfacial sublayer) part of the Andreas snow paths:
+    ! r_sub,s = ln(z0m/z_s)/(k u*), u*=k U/ln(z/z0m). It is the complete
+    ! Andreas path minus its momentum path ln(z/z0m)**2/(k**2 U). It is
+    ! negative in smooth flow (R*<~1.8), where z_s exceeds z0m, and heat
+    ! always exceeds vapor (z_h<z_q for every R*).
+    real(r8),intent(in) :: height ! log-layer node height above snow [m], at least 10*z0m
+    real(r8),intent(in) :: wind ! wind at that node [m/s]
+    real(r8),intent(in) :: temperature ! air temperature [K]
+    real(r8),intent(in) :: pressure ! air pressure [Pa]
+    type(AirResistances) :: paths ! heat and vapor sublayer resistances [h/m]
+    real(r8) :: u,ustar,mu,nu,zh,zq
+    character(len=*),parameter :: subname='AndreasSnowSublayers'
+
+    call PrintInfo('beg '//subname)
+    if(.not.all(ieee_is_finite([height,wind,temperature,pressure])).or. &
+      height<10._r8*AndreasSnowZ0M.or.wind<0._r8.or.min(temperature,pressure)<=0._r8) &
+      call endrun('Invalid Andreas snow sublayer geometry or forcing')
+    u     = max(wind_floor,wind)
+    ustar = kappa*u/log(height/AndreasSnowZ0M)
+    mu    = 1.716e-5_r8*(temperature/273._r8)**1.5_r8*(273._r8+111._r8)/(temperature+111._r8)
+    nu    = mu*287.05_r8*temperature/pressure
+    call AndreasScalarRoughness(ustar,AndreasSnowZ0M,nu,zh,zq)
+    paths%heat  = log(AndreasSnowZ0M/zh)/(kappa*ustar)/3600._r8
+    paths%vapor = log(AndreasSnowZ0M/zq)/(kappa*ustar)/3600._r8
+    call PrintInfo('end '//subname)
+  end function AndreasSnowSublayers
+!------------------------------------------------------------------------------------------
+  subroutine AndreasSnowNode(scheme,input,height,wind,valid)
+    ! Description:
+    ! Near-snow log-layer node of the Andreas closure. Open snow: the reference
+    ! height above snow and the atmospheric wind. Beneath exposed canopy: a
+    ! blending height min(0.1 m, half the clearance below the canopy-air sink)
+    ! with the scheme's attenuated litter wind. valid=.false. where the sink is
+    ! almost buried and no near-snow log layer can be imposed.
+    class(AirResistanceScheme),intent(in) :: scheme ! closure supplying litter_wind [-]
+    type(AirResistanceInput),intent(in) :: input ! geometry, snow depth and wind (m/h)
+    real(r8),intent(out) :: height ! node height above snow [m]
+    real(r8),intent(out) :: wind ! wind at the node [m/s]
+    logical,intent(out) :: valid ! node geometry is usable [-]
+    type(AirResistanceInput) :: wind_input
+    real(r8) :: clearance
+    character(len=*),parameter :: subname='AndreasSnowNode'
+
+    call PrintInfo('beg '//subname)
+    valid  = .true.
+    height = 0._r8
+    wind   = 0._r8
+    if(input%canopy_exposed)then
+      clearance = input%displacement+input%roughness-input%snow_depth
+      if(clearance<=20._r8*AndreasSnowZ0M.or.input%canopy_height<=0._r8)then
+        valid=.false.
+      else
+        height                  = min(blend_limit,0.5_r8*clearance)
+        wind_input              = input
+        wind_input%litter_depth = input%snow_depth+height-0.01_r8
+        wind                    = scheme%litter_wind(wind_input)
+      endif
+    else
+      height = input%reference_height-input%snow_depth
+      wind   = input%wind/3600._r8
+    endif
+    call PrintInfo('end '//subname)
+  end subroutine AndreasSnowNode
+!------------------------------------------------------------------------------------------
   function SnowExchange(this,input) result(paths)
     ! Description:
     ! Open snow uses a COMPLETE reference-air path; assembly must not append
@@ -116,8 +182,8 @@ contains
     class(AndreasSnowResistanceScheme),intent(in) :: this ! immutable closure [-]
     type(AirResistanceInput),intent(in) :: input ! current geometry, wind, temperatures and vapor anchor
     type(AirResistances) :: paths,neutral ! accepted and neutral scalar paths [h/m]
-    type(AirResistanceInput) :: wind_input
-    real(r8) :: height,wind,sink,clearance,above,denom,numerator,ri,vapor
+    real(r8) :: height,wind,sink,above,denom,numerator,ri,vapor
+    logical :: valid
     character(len=*),parameter :: subname='SnowExchange'
 
     call PrintInfo('beg '//subname)
@@ -125,20 +191,15 @@ contains
       paths=this%EcoSIMAirResistanceScheme%exchange(input)
     else
       above=0._r8
+      call AndreasSnowNode(this,input,height,wind,valid)
+      if(.not.valid)then
+        paths                 = this%EcoSIMAirResistanceScheme%exchange(input)
+        paths%legacy_fallback = .true.
+        call PrintInfo('end '//subname)
+        return
+      endif
       if(input%canopy_exposed)then
-        sink      = input%displacement+input%roughness
-        clearance = sink-input%snow_depth
-
-        if(clearance<=20._r8*AndreasSnowZ0M.or.input%canopy_height<=0._r8)then
-          paths                 = this%EcoSIMAirResistanceScheme%exchange(input)
-          paths%legacy_fallback = .true.
-          call PrintInfo('end '//subname)
-          return
-        endif
-        height                  = min(blend_limit,0.5_r8*clearance)
-        wind_input              = input
-        wind_input%litter_depth = input%snow_depth+height-0.01_r8
-        wind                    = this%EcoSIMAirResistanceScheme%litter_wind(wind_input)
+        sink=input%displacement+input%roughness
         if(input%attenuation>0._r8.and.input%turbulent_neutral>0._r8)then
           denom=exp(-input%attenuation*input%ground_roughness/input%canopy_height) &
             -exp(-input%attenuation*sink/input%canopy_height)
@@ -146,9 +207,6 @@ contains
             -exp(-input%attenuation*sink/input%canopy_height)
           if(denom>tiny(1._r8))above=input%turbulent_neutral*max(0._r8,min(1._r8,numerator/denom))
         endif
-      else
-        height=input%reference_height-input%snow_depth
-        wind=input%wind/3600._r8
       endif
 
       neutral       = AndreasNeutralSnowPaths(height,wind,input%air_temperature,input%pressure)

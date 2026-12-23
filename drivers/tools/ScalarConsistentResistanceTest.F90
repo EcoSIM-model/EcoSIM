@@ -3,12 +3,14 @@ program ScalarConsistentResistanceTest
   ! Reference and invariant checks for the scalar-consistent air-resistance
   ! family: molecular properties against tabulated values, a shared turbulent
   ! segment, stability on the turbulent segment only, heat/vapor differing only
-  ! by the film rule, equal paths where no film exists, species gas paths,
-  ! selection, restart identity, and the unchanged default film share.
+  ! by the film rule, equal paths where no film exists, the Andreas snow
+  ! sublayer, species gas paths, selection, restart identity, and the
+  ! unchanged default film share.
   use data_kind_mod,only: r8=>DAT_KIND_R8
   use, intrinsic :: ieee_arithmetic,only: ieee_is_finite
   use AirResistanceSchemeMod
   use ScalarConsistentResistanceMod
+  use AndreasSnowResistanceMod,only: AndreasSnowSublayers,AndreasNeutralSnowPaths,AndreasSnowZ0M
   use AirResistanceSelectionMod,only: SelectAirResistanceScheme
   use EcoSIMCtrlMod,only: lverb
   use DebugToolMod,only: PrintInfo
@@ -18,13 +20,14 @@ program ScalarConsistentResistanceTest
   implicit none
   type(EcoSIMAirResistanceScheme) :: original
   type(ScalarConsistentResistanceScheme) :: variant
-  character(len=128) :: signatures(4)
-  character(len=40),parameter :: variants(4)=[character(len=40) :: 'scalar_consistent', &
-    'scalar_consistent_stability','scalar_consistent_heat_film','scalar_consistent_canopy']
+  character(len=128) :: signatures(5)
+  character(len=40),parameter :: variants(5)=[character(len=40) :: 'scalar_consistent', &
+    'scalar_consistent_stability','scalar_consistent_heat_film','scalar_consistent_canopy', &
+    'scalar_consistent_snow']
   type(AirResistanceInput) :: input
-  type(AirResistances) :: paths,legacy_paths
+  type(AirResistances) :: paths,legacy_paths,sublayer,complete
   type(file_desc_t) :: checkpoint
-  real(r8) :: film,neutral,ratio,ri,expected,tfilm,aiken,mixed,calm_stable,calm_unstable
+  real(r8) :: film,neutral,ratio,ri,expected,tfilm,aiken,mixed,calm_stable,calm_unstable,momentum
   integer :: surface,it
   character(len=32) :: mode
   character(len=128) :: filename
@@ -38,7 +41,8 @@ program ScalarConsistentResistanceTest
 
   ! All attribution switches off: the family reproduces EcoSIM exactly.
   call ResetAirResistanceScheme()
-  variant=ScalarConsistentResistanceScheme(turbulent_stability=.false.,heat_film=.false.,canopy_shared=.false.)
+  variant=ScalarConsistentResistanceScheme(turbulent_stability=.false.,heat_film=.false.,canopy_shared=.false., &
+    snow_roughness=.false.)
   call SetAirResistanceScheme(variant)
   input=AirResistanceInput(neutral=.03_r8,interfacial=.02_r8,previous=.05_r8,minimum=.00139_r8,rib=.01_r8, &
     air_temperature=280._r8,surface_temperature=272._r8)
@@ -54,13 +58,16 @@ program ScalarConsistentResistanceTest
   call check('switches off: canopy CO2 equals EcoSIM',GasAirResistance(AirCanopy,.04_r8,.03_r8,0._r8,1.7_r8,.true.), &
     original%gas(AirCanopy,.04_r8,.03_r8,0._r8,1.7_r8,.true.),0._r8)
   ! Each attribution variant carries its own checkpoint identity.
-  do it=1,4
+  do it=1,5
     call ResetAirResistanceScheme()
     call SelectAirResistanceScheme(trim(variants(it)))
     signatures(it)=GetAirResistanceSignature()
     if(any(signatures(1:it-1)==signatures(it)).or.signatures(it)==DefaultAirResistanceSignature) &
       error stop 'attribution variants share a signature'
   enddo
+  ! Variants without the snow sublayer keep their v2 checkpoint identities.
+  if(signatures(2)/='ecosim_scalar_consistent_v2_ablation_stab_film_canopy=TFF')error stop 'stability variant identity changed'
+  if(signatures(4)/='ecosim_scalar_consistent_v2_ablation_stab_film_canopy=FFT')error stop 'canopy variant identity changed'
 
   call ResetAirResistanceScheme()
   call SelectAirResistanceScheme('scalar_consistent')
@@ -125,7 +132,7 @@ program ScalarConsistentResistanceTest
   input=AirResistanceInput(neutral=.01_r8,previous=.02_r8,minimum=.00139_r8,rib=.01_r8, &
     air_temperature=280._r8,surface_temperature=270._r8)
   do surface=AirAtmosphere,AirCanopy
-    if(surface==AirLitter)cycle
+    if(surface==AirLitter.or.surface==AirSnow)cycle
     input%surface=surface
     paths=EvaluateAirResistance(input)
     legacy_paths=original%exchange(input)
@@ -133,6 +140,56 @@ program ScalarConsistentResistanceTest
     call check('equal heat and vapor without a film',paths%heat,paths%vapor,0._r8)
   enddo
   call check('canopy accepted heat equals vapor',AcceptedAirHeatResistance(.03_r8,AirCanopy),.03_r8,0._r8)
+
+  ! Snow: inherited turbulent path, stability on it only, plus the Andreas sublayer.
+  input=AirResistanceInput(surface=AirSnow,neutral=.01_r8,minimum=.00139_r8,rib=.01_r8, &
+    air_temperature=270._r8,wind=3._r8*3600._r8,reference_height=10._r8,snow_depth=.2_r8,bounded=.false.)
+  sublayer=AndreasSnowSublayers(9.8_r8,3._r8,270._r8,input%pressure)
+  ! The sublayer is the Andreas complete path minus its momentum log path.
+  complete=AndreasNeutralSnowPaths(9.8_r8,3._r8,270._r8,input%pressure)
+  momentum=log(9.8_r8/AndreasSnowZ0M)**2/(0.16_r8*3._r8)/3600._r8
+  call check('snow vapor sublayer is the Andreas scalar excess',sublayer%vapor,complete%vapor-momentum,1.e-14_r8)
+  call check('snow heat sublayer is the Andreas scalar excess',sublayer%heat,complete%heat-momentum,1.e-14_r8)
+  if(.not.(sublayer%vapor>0._r8.and.sublayer%heat>sublayer%vapor))error stop 'rough-flow snow sublayer ordering'
+  do it=1,5
+    input%surface_temperature=255._r8+5._r8*it
+    ri=max(-.3_r8,min(.075_r8,input%rib*(input%air_temperature-input%surface_temperature)))
+    paths=EvaluateAirResistance(input)
+    call check('snow vapor: stability on turbulent part only',paths%vapor, &
+      max(.00139_r8,.01_r8/(1._r8-10._r8*ri)+sublayer%vapor),1.e-15_r8)
+    call check('snow heat minus vapor is the sublayer difference',paths%heat-paths%vapor, &
+      sublayer%heat-sublayer%vapor,1.e-15_r8)
+  enddo
+  ! Smooth flow (calm): scalar roughness exceeds z0m, the vapor sublayer is
+  ! negative, heat still exceeds vapor and the path stays positive.
+  sublayer=AndreasSnowSublayers(9.8_r8,.05_r8,270._r8,input%pressure)
+  if(.not.(sublayer%vapor<0._r8.and.sublayer%heat>sublayer%vapor))error stop 'smooth-flow snow sublayer ordering'
+  input%wind=.05_r8*3600._r8
+  paths=EvaluateAirResistance(input)
+  if(.not.(paths%vapor>=.00139_r8.and.paths%heat>paths%vapor))error stop 'smooth-flow snow paths'
+  ! Iteration bounds act on the vapor total only with a valid previous value.
+  input%wind=3._r8*3600._r8
+  input%bounded=.true.
+  input%previous=.005_r8
+  paths=EvaluateAirResistance(input)
+  call check('bounded snow vapor',paths%vapor,1.2_r8*.005_r8,1.e-15_r8)
+  input%previous_valid=.false.
+  paths=EvaluateAirResistance(input)
+  if(paths%vapor==1.2_r8*.005_r8)error stop 'snow bounds applied to an invalid previous value'
+  ! Buried canopy sink: no near-snow log layer, inherited path with equal heat.
+  input=AirResistanceInput(surface=AirSnow,neutral=.01_r8,previous=.02_r8,minimum=.00139_r8,rib=.01_r8, &
+    air_temperature=270._r8,surface_temperature=265._r8,wind=3._r8*3600._r8,reference_height=10._r8, &
+    snow_depth=.5_r8,canopy_exposed=.true.,canopy_height=.6_r8,displacement=.45_r8,roughness=.06_r8)
+  paths=EvaluateAirResistance(input)
+  legacy_paths=original%exchange(input)
+  call check('buried snow keeps inherited vapor',paths%vapor,legacy_paths%vapor,0._r8)
+  call check('buried snow has equal paths',paths%heat,paths%vapor,0._r8)
+  if(.not.paths%legacy_fallback)error stop 'buried snow fallback not reported'
+  ! Accepted vapor anchor is preserved in reconstruction.
+  input%canopy_exposed=.false.
+  input%correct_stability=.false.
+  paths=EvaluateAirResistance(input)
+  call check('snow reconstruction preserves vapor anchor',paths%vapor,.01_r8,0._r8)
 
   ! Species paths: canopy CO2 shares the bulk path; litter scales only the film.
   call check('canopy CO2 shares bulk path',GasAirResistance(AirCanopy,.04_r8,.03_r8,0._r8,1.7_r8,.true.), &

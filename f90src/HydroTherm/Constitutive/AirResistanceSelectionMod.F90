@@ -34,13 +34,20 @@ contains
       call SetAirResistanceScheme(consistent)
     ! Attribution variants: EcoSIM plus exactly one scalar-consistent component.
     case('scalar_consistent_stability')
-      consistent=ScalarConsistentResistanceScheme(turbulent_stability=.true.,heat_film=.false.,canopy_shared=.false.)
+      consistent=ScalarConsistentResistanceScheme(turbulent_stability=.true.,heat_film=.false.,canopy_shared=.false., &
+        snow_roughness=.false.)
       call SetAirResistanceScheme(consistent)
     case('scalar_consistent_heat_film')
-      consistent=ScalarConsistentResistanceScheme(turbulent_stability=.false.,heat_film=.true.,canopy_shared=.false.)
+      consistent=ScalarConsistentResistanceScheme(turbulent_stability=.false.,heat_film=.true.,canopy_shared=.false., &
+        snow_roughness=.false.)
       call SetAirResistanceScheme(consistent)
     case('scalar_consistent_canopy')
-      consistent=ScalarConsistentResistanceScheme(turbulent_stability=.false.,heat_film=.false.,canopy_shared=.true.)
+      consistent=ScalarConsistentResistanceScheme(turbulent_stability=.false.,heat_film=.false.,canopy_shared=.true., &
+        snow_roughness=.false.)
+      call SetAirResistanceScheme(consistent)
+    case('scalar_consistent_snow')
+      consistent=ScalarConsistentResistanceScheme(turbulent_stability=.false.,heat_film=.false.,canopy_shared=.false., &
+        snow_roughness=.true.)
       call SetAirResistanceScheme(consistent)
     case default
       write(iulog,*)'Unsupported air_resistance_scheme: ',trim(name)

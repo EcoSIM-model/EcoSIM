@@ -233,7 +233,18 @@ only to an identified film:
   on the neutral attenuated profile; the stability dependence of in-canopy
   attenuation is not represented. Litter surface vapor for buoyancy uses the
   matric potential at the start of the substep.
-- Soil, snow and atmosphere: no film is identified, so heat equals vapor.
+- Snow: the interfacial sublayer of the Andreas (1987; 2002, Eq. 4.1/Table 2)
+  scalar roughness, `r_sub,s = ln(z0m/z_s)/(k u*)`, is added without stability
+  correction to EcoSIM's turbulent snow path. `u*`, `z0m = 1 mm` and the
+  log-layer node (open snow: reference height and wind; beneath exposed canopy:
+  a blending height of at most 0.1 m with the attenuated wind) come from the
+  `andreas_snow` closure. Because `z_h < z_q`, the snow heat path exceeds the
+  vapor path. In smooth flow (calm, `R* < ~1.8`) `z_s > z0m` and the sublayer is
+  negative; the `RAM` minimum still bounds the vapor total. Where the canopy-air
+  sink is almost buried, no log layer is imposed and the EcoSIM path is kept.
+  The Andreas complete-path geometry and its zero snow surface resistance are
+  not adopted; the `RZ` term and species paths (equal to vapor) are unchanged.
+- Soil and atmosphere: no film is identified, so heat equals vapor.
 - Canopy: the bulk canopy path is a momentum log-profile path with no identified
   leaf boundary layer, so heat, vapor and CO2 share it. The default's bulk
   `.92` heat and `1.34` CO2 factors are not applied.
@@ -248,11 +259,13 @@ represented.
 against tabulated values and the decomposition invariants.
 
 For attribution runs, `'scalar_consistent_stability'`,
-`'scalar_consistent_heat_film'` and `'scalar_consistent_canopy'` each add exactly
-one of the three components (film not stability-corrected; litter heat film;
-canopy heat/CO2 sharing the vapor path) to the EcoSIM family. With all three
-components off the type reproduces EcoSIM; each variant has its own restart
-signature.
+`'scalar_consistent_heat_film'`, `'scalar_consistent_canopy'` and
+`'scalar_consistent_snow'` each add exactly one of the four components (film not
+stability-corrected; litter heat film; canopy heat/CO2 sharing the vapor path;
+Andreas snow sublayer) to the EcoSIM family. With all four components off the
+type reproduces EcoSIM; each variant has its own restart signature. The snow
+sublayer was added in v3 of the family; configurations without it keep their v2
+signatures, so v2 checkpoints of `'scalar_consistent'` itself are rejected.
 
 ## Download
 
