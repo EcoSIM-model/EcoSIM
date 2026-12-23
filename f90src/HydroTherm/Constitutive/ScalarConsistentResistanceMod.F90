@@ -48,10 +48,12 @@ module ScalarConsistentResistanceMod
   real(r8),parameter :: dry_air_gas_constant  = 287.05_r8   ! specific gas constant of dry air [J/(kg K)]
   real(r8),parameter :: pi                    = 3.141592653589793_r8
   character(len=*),parameter,public :: ScalarConsistentSignature= &
-    'ecosim_scalar_consistent_v3_turb_shared_mixedconv_film_stabwind_canopy_equal_snow_andreas_sublayer'
-  ! Configurations without the snow sublayer keep their v2 identities (unchanged physics).
+    'ecosim_scalar_consistent_v4_turb_shared_mixedconv_film_stabwind_bulkri_canopy_equal_snow_andreas_sublayer'
+  ! Configurations without the snow sublayer keep the v2 family name; stability-wind
+  ! configurations carry bulkri since the bulk-Ri wind-profile inversion (v4).
   character(len=*),parameter :: ScalarConsistentV2Signature= &
-    'ecosim_scalar_consistent_v2_turb_shared_mixedconv_film_stabwind_canopy_equal'
+    'ecosim_scalar_consistent_v2_turb_shared_mixedconv_film_stabwind_bulkri_canopy_equal'
+  character(len=*),parameter :: BulkRiTag='_bulkri' ! stability-wind identity suffix for ablations [-]
 
   type,extends(EcoSIMAirResistanceScheme),public :: ScalarConsistentResistanceScheme
     ! Description:
@@ -70,6 +72,7 @@ module ScalarConsistentResistanceMod
   end type ScalarConsistentResistanceScheme
   public :: AirThermalDiffusivity,AirVaporDiffusivity,AirKinematicViscosity,HeatToVaporFilmRatio
   public :: StabilityWindRatio,ChurchillChuCylinder,MixedConvectionFilm
+  public :: BulkRichardsonStability,ProfileBulkRichardson
 contains
 !------------------------------------------------------------------------------------------
   function ConsistentSignature(this) result(signature)
@@ -84,11 +87,15 @@ contains
       if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared)) &
         write(signature,'(A,4L1)')'ecosim_scalar_consistent_v3_ablation_stab_film_canopy_snow=', &
           this%turbulent_stability,this%heat_film,this%canopy_shared,this%snow_roughness
+      if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared).and.this%turbulent_stability) &
+        signature=trim(signature)//BulkRiTag
     else
       signature=ScalarConsistentV2Signature
       if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared)) &
         write(signature,'(A,3L1)')'ecosim_scalar_consistent_v2_ablation_stab_film_canopy=', &
           this%turbulent_stability,this%heat_film,this%canopy_shared
+      if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared).and.this%turbulent_stability) &
+        signature=trim(signature)//BulkRiTag
     endif
     call PrintInfo('end '//subname)
   end function ConsistentSignature
@@ -160,12 +167,132 @@ contains
     call PrintInfo('end '//subname)
   end function MomentumStabilityFunction
 !------------------------------------------------------------------------------------------
+  function HeatStabilityFunction(zeta) result(psi)
+    ! Description:
+    ! Integrated heat stability function: Paulson (1970) for unstable zeta<0,
+    ! and -5*zeta (Businger-Dyer) for stable zeta>=0.
+    real(r8),intent(in) :: zeta ! height over Obukhov length [-]
+    real(r8) :: psi             ! integrated stability correction [-]
+    real(r8) :: x
+    character(len=*),parameter :: subname='HeatStabilityFunction'
+    call PrintInfo('beg '//subname)
+    if(zeta<0._r8)then
+      x=(1._r8-16._r8*zeta)**0.25_r8
+      psi=2._r8*log(0.5_r8*(1._r8+x*x))
+    else
+      psi=-5._r8*zeta
+    endif
+    call PrintInfo('end '//subname)
+  end function HeatStabilityFunction
+!------------------------------------------------------------------------------------------
+  function ProfileBulkRichardson(zeta,ln_reference) result(ri)
+    ! Description:
+    ! Bulk Richardson number of the shifted log profile at stability zeta,
+    ! Ri_b = zeta*(L-psi_h)/(L-psi_m)**2 with L = ln(1+z_ref/z0) and equal
+    ! scalar and momentum roughness.
+    real(r8),intent(in) :: zeta         ! reference height over Obukhov length [-]
+    real(r8),intent(in) :: ln_reference ! L = ln(1+z_ref/z0) [-]
+    real(r8) :: ri                      ! bulk Richardson number [-]
+    character(len=*),parameter :: subname='ProfileBulkRichardson'
+    call PrintInfo('beg '//subname)
+    ri=zeta*(ln_reference-HeatStabilityFunction(zeta))/(ln_reference-MomentumStabilityFunction(zeta))**2
+    call PrintInfo('end '//subname)
+  end function ProfileBulkRichardson
+!------------------------------------------------------------------------------------------
+  function BulkRichardsonStability(ri,ln_reference) result(zeta)
+    ! Description:
+    ! Invert the bulk Richardson number on the shifted log profile for zeta at
+    ! the reference height. Stable: closed form zeta = Ri*L/(1-5Ri) from the
+    ! Businger-Dyer forms. Unstable: on the branch where L-psi_h > 0, Ri_b
+    ! decreases monotonically from 0 to a minimum; zeta is found by bisection
+    ! between 0 and that minimum, and a Ri below the reachable minimum saturates
+    ! at the minimum (free-convection limit of the profile). Both searches stop
+    ! at a bracket width of 1e-4*|zeta|, which keeps the wind ratio within ~1e-5.
+    real(r8),intent(in) :: ri           ! bounded bulk Richardson number, >0 stable [-]
+    real(r8),intent(in) :: ln_reference ! L = ln(1+z_ref/z0) [-]
+    real(r8) :: zeta                    ! reference height over Obukhov length [-]
+    real(r8) :: lower,upper,middle,left,right
+    real(r8) :: bisect_upper            ! upper end of the root bracket kept during the minimum search [-]
+    real(r8) :: rib_left,rib_right      ! profile bulk Ri at the golden-section points [-]
+    real(r8),parameter :: golden=0.618033988749895_r8 ! golden-section ratio [-]
+    real(r8),parameter :: zeta_tolerance=1.e-4_r8     ! relative bracket width at which zeta is accepted [-]
+    integer :: it
+    character(len=*),parameter :: subname='BulkRichardsonStability'
+    call PrintInfo('beg '//subname)
+    if(ri>=0._r8)then
+      zeta=ri*ln_reference/(1._r8-5._r8*ri)
+    else
+      ! Bracket: expand downward while Ri_b keeps decreasing on the valid branch.
+      upper=0._r8
+      lower=-1.e-3_r8
+      do it=1,60
+        if(ProfileBulkRichardson(lower,ln_reference)<=ri)exit
+        if(ln_reference-HeatStabilityFunction(2._r8*lower)<=0._r8 .or. &
+          ProfileBulkRichardson(2._r8*lower,ln_reference)>=ProfileBulkRichardson(lower,ln_reference))exit
+        upper=lower
+        lower=2._r8*lower
+      enddo
+      zeta=lower
+      if(ProfileBulkRichardson(lower,ln_reference)>ri)then
+        ! Expansion stopped at a turn of Ri_b before reaching ri: the minimum lies
+        ! in [2*lower,upper] (clipped to the valid branch). Locate it by
+        ! golden-section search, reusing the surviving interior point each step.
+        bisect_upper=upper
+        left=lower
+        lower=2._r8*lower
+        do while(ln_reference-HeatStabilityFunction(lower)<=0._r8)
+          lower=0.5_r8*(lower+left)
+        enddo
+        left =upper-golden*(upper-lower)
+        right=lower+golden*(upper-lower)
+        rib_left =ProfileBulkRichardson(left,ln_reference)
+        rib_right=ProfileBulkRichardson(right,ln_reference)
+        do it=1,80
+          if(upper-lower<=zeta_tolerance*abs(lower))exit
+          if(rib_left<rib_right)then
+            upper=right
+            right=left
+            rib_right=rib_left
+            left=upper-golden*(upper-lower)
+            rib_left=ProfileBulkRichardson(left,ln_reference)
+          else
+            lower=left
+            left=right
+            rib_left=rib_right
+            right=lower+golden*(upper-lower)
+            rib_right=ProfileBulkRichardson(right,ln_reference)
+          endif
+        enddo
+        zeta=0.5_r8*(lower+upper)
+        ! Ri reachable below the turn: bisect between the minimum and the last
+        ! point above ri; otherwise saturate at the minimum (free-convection limit).
+        lower=zeta
+        upper=bisect_upper
+      endif
+      if(ProfileBulkRichardson(zeta,ln_reference)<=ri)then
+        ! Ri_b decreases monotonically on [lower,upper], Ri_b(lower)<=ri<Ri_b(upper).
+        do it=1,64
+          if(upper-lower<=zeta_tolerance*abs(lower))exit
+          middle=0.5_r8*(lower+upper)
+          if(ProfileBulkRichardson(middle,ln_reference)>ri)then
+            upper=middle
+          else
+            lower=middle
+          endif
+        enddo
+        zeta=0.5_r8*(lower+upper)
+      endif
+    endif
+    call PrintInfo('end '//subname)
+  end function BulkRichardsonStability
+!------------------------------------------------------------------------------------------
   function StabilityWindRatio(height,reference_height,roughness,ri) result(ratio)
     ! Description:
     ! Ratio of stability-adjusted to neutral wind at height for a fixed wind at
     ! reference_height, on EcoSIM's shifted ground log profile ln(1+z/z0).
-    ! zeta at the reference height follows the Businger-Dyer gradient-Ri
-    ! relations: zeta=Ri (unstable), zeta=Ri/(1-5Ri) (stable, Ri<0.2).
+    ! zeta at the reference height is obtained by inverting the bulk Richardson
+    ! number on the same profile (BulkRichardsonStability), consistent with the
+    ! bulk Ri computed from the reference-height wind and temperature difference.
     real(r8),intent(in) :: height           ! wind height above soil [m]
     real(r8),intent(in) :: reference_height ! reference wind height [m]
     real(r8),intent(in) :: roughness        ! ground momentum roughness [m]
@@ -177,13 +304,9 @@ contains
     if(.not.all(ieee_is_finite([height,reference_height,roughness,ri])).or.height<=0._r8 &
       .or.reference_height<=height.or.roughness<=0._r8.or.ri>=0.2_r8) &
       call endrun('Invalid stability wind-profile input')
-    if(ri<0._r8)then
-      zeta=ri
-    else
-      zeta=ri/(1._r8-5._r8*ri)
-    endif
     ln_local     = log(1._r8+height/roughness)
     ln_reference = log(1._r8+reference_height/roughness)
+    zeta         = BulkRichardsonStability(ri,ln_reference)
     ratio=(ln_local-MomentumStabilityFunction(zeta*height/reference_height))/ln_local &
       *ln_reference/(ln_reference-MomentumStabilityFunction(zeta))
     call PrintInfo('end '//subname)

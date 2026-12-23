@@ -232,7 +232,10 @@ only to an identified film:
   about 10% larger. The bulk Richardson multiplier no longer acts on the film.
   Buoyancy reaches the film through two physical pathways instead: without
   exposed canopy, the near-litter wind follows a Businger–Dyer/Paulson
-  stability-adjusted profile (zeta from the gradient-Ri relations); and
+  stability-adjusted profile, with zeta obtained by inverting the bulk
+  Richardson number on the same shifted log profile (equal scalar and momentum
+  roughness; unstable Ri beyond the profile's reachable minimum saturates at
+  that free-convection limit); and
   element natural convection (Churchill and Chu, 1975, horizontal cylinder,
   virtual-temperature buoyancy) is combined with the Aiken forced film as
   `Sh**3 = Sh_f**3 + Sh_n**3`. Beneath exposed canopy the near-litter wind stays
@@ -271,7 +274,10 @@ stability-corrected; litter heat film; canopy heat/CO2 sharing the vapor path;
 Andreas snow sublayer) to the EcoSIM family. With all four components off the
 type reproduces EcoSIM; each variant has its own restart signature. The snow
 sublayer was added in v3 of the family; configurations without it keep their v2
-signatures, so v2 checkpoints of `'scalar_consistent'` itself are rejected.
+signatures, so v2 checkpoints of `'scalar_consistent'` itself are rejected. v4
+replaced the gradient-Ri conversion of the near-litter stability wind by the
+bulk-Ri inversion; every configuration that uses the stability wind carries
+`bulkri` in its signature, so v3 checkpoints are rejected by v4.
 
 ## Download
 

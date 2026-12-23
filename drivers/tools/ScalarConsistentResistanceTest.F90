@@ -66,7 +66,7 @@ program ScalarConsistentResistanceTest
       error stop 'attribution variants share a signature'
   enddo
   ! Variants without the snow sublayer keep their v2 checkpoint identities.
-  if(signatures(2)/='ecosim_scalar_consistent_v2_ablation_stab_film_canopy=TFF')error stop 'stability variant identity changed'
+  if(signatures(2)/='ecosim_scalar_consistent_v2_ablation_stab_film_canopy=TFF_bulkri')error stop 'stability variant identity changed'
   if(signatures(4)/='ecosim_scalar_consistent_v2_ablation_stab_film_canopy=FFT')error stop 'canopy variant identity changed'
 
   call ResetAirResistanceScheme()
@@ -202,8 +202,19 @@ program ScalarConsistentResistanceTest
   ! Stability-adjusted near-litter wind on the shifted ground log profile.
   ! References from an independent evaluation of Businger-Dyer/Paulson forms.
   call check('neutral wind ratio',StabilityWindRatio(.02_r8,2._r8,.02_r8,0._r8),1._r8,1.e-15_r8)
-  call check('stable wind ratio',StabilityWindRatio(.02_r8,2._r8,.02_r8,.075_r8),0.8926102034852486_r8,1.e-12_r8)
-  call check('unstable wind ratio',StabilityWindRatio(.02_r8,2._r8,.02_r8,-.3_r8),1.1282730911289724_r8,1.e-12_r8)
+  ! zeta from the bulk Ri on the same profile (independent scipy brentq/bounded solution).
+  call check('stable wind ratio',StabilityWindRatio(.02_r8,2._r8,.02_r8,.075_r8),0.6499682930603192_r8,1.e-12_r8)
+  call check('unstable wind ratio',StabilityWindRatio(.02_r8,2._r8,.02_r8,-.3_r8),1.2792242341334137_r8,1.e-4_r8)
+  call check('rough stable wind ratio',StabilityWindRatio(.02_r8,2._r8,.5_r8,.075_r8),0.7788827748501289_r8,1.e-12_r8)
+  ! Unstable zeta is accepted at a bracket width of 1e-4*|zeta|: unstable checks use 1e-4.
+  call check('saturated unstable wind ratio',StabilityWindRatio(.02_r8,2._r8,.5_r8,-.3_r8),1.0519001660664671_r8,1.e-4_r8)
+  ! Ri reachable only beyond the turn where bracket doubling stops (min Ri_b=-0.2454 at zeta=-0.735).
+  call check('rough reachable unstable wind ratio',StabilityWindRatio(.02_r8,2._r8,.3_r8,-.22_r8), &
+    1.1346274769751927_r8,1.e-4_r8)
+  call check('stable bulk Ri round trip',ProfileBulkRichardson(BulkRichardsonStability(.075_r8,log(101._r8)),log(101._r8)), &
+    .075_r8,1.e-14_r8)
+  call check('unstable bulk Ri round trip',ProfileBulkRichardson(BulkRichardsonStability(-.3_r8,log(101._r8)),log(101._r8)), &
+    -.3_r8,1.e-4_r8)
   ! Churchill-Chu: diffusive limit 0.36; within 10% of Morgan (1975), Nu=0.48 Ra**0.25, 1e4-1e7.
   call check('Churchill-Chu diffusive limit',ChurchillChuCylinder(0._r8,.71_r8),.36_r8,1.e-15_r8)
   call check('Churchill-Chu vs Morgan 1e4',ChurchillChuCylinder(1.e4_r8,.71_r8),4.8_r8,.48_r8)
