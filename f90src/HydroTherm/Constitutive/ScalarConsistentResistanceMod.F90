@@ -48,9 +48,10 @@ module ScalarConsistentResistanceMod
   real(r8),parameter :: dry_air_gas_constant  = 287.05_r8   ! specific gas constant of dry air [J/(kg K)]
   real(r8),parameter :: pi                    = 3.141592653589793_r8
   character(len=*),parameter,public :: ScalarConsistentSignature= &
-    'ecosim_scalar_consistent_v4_turb_shared_mixedconv_film_stabwind_bulkri_canopy_equal_snow_andreas_sublayer'
+    'ecosim_scalar_consistent_v5_turb_shared_mixedconv_film_stabwind_bulkri_canopy_equal_snow_andreas_sublayer'
   ! Configurations without the snow sublayer keep the v2 family name; stability-wind
-  ! configurations carry bulkri since the bulk-Ri wind-profile inversion (v4).
+  ! configurations carry bulkri since the bulk-Ri wind-profile inversion (v4); v5
+  ! floors the open-snow path once, as a complete reference-air path.
   character(len=*),parameter :: ScalarConsistentV2Signature= &
     'ecosim_scalar_consistent_v2_turb_shared_mixedconv_film_stabwind_bulkri_canopy_equal'
   character(len=*),parameter :: BulkRiTag='_bulkri' ! stability-wind identity suffix for ablations [-]
@@ -85,7 +86,7 @@ contains
     if(this%snow_roughness)then
       signature=ScalarConsistentSignature
       if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared)) &
-        write(signature,'(A,4L1)')'ecosim_scalar_consistent_v3_ablation_stab_film_canopy_snow=', &
+        write(signature,'(A,4L1)')'ecosim_scalar_consistent_v5_ablation_stab_film_canopy_snow=', &
           this%turbulent_stability,this%heat_film,this%canopy_shared,this%snow_roughness
       if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared).and.this%turbulent_stability) &
         signature=trim(signature)//BulkRiTag
@@ -396,7 +397,13 @@ contains
     ! same turbulent part plus the heat film. Snow: stability-correct the
     ! inherited turbulent path, add the Andreas vapor sublayer, bound the vapor
     ! total, and give heat the same total plus the heat-vapor sublayer
-    ! difference; where no near-snow log layer exists (buried canopy sink) the
+    ! difference. On open snow the sublayer node is the reference height, so the
+    ! sublayer corrects the whole surface-to-reference path: the local segment
+    ! (floored at the minimum as inherited), the atmospheric segment and the
+    ! signed sublayer form one complete path, bounded and floored once, so a
+    ! negative smooth-flow sublayer is not clipped at the local segment. Beneath
+    ! canopy the node lies below the canopy-air sink and the local path is
+    ! floored. Where no near-snow log layer exists (buried canopy sink) the
     ! inherited path is kept. Other surfaces: inherited vapor law with heat
     ! equal to vapor. With correct_stability=.false. the accepted vapor anchor
     ! is preserved and litter/snow films keep their neutral values.
@@ -404,6 +411,8 @@ contains
     type(AirResistanceInput),intent(in) :: input ! neutral total and interfacial film [h/m], state
     type(AirResistances) :: paths ! heat/vapor air-side paths [h/m]
     type(AirResistances) :: sublayer ! Andreas snow sublayers [h/m]
+    type(AirResistances) :: atmosphere ! atmospheric segment of an open-snow path [h/m]
+    type(AirResistanceInput) :: atmosphere_input ! reference-air segment request [-]
     real(r8) :: film,current,ri,film_temperature,height,wind
     logical :: valid
     character(len=*),parameter :: subname='ConsistentExchange'
@@ -444,7 +453,18 @@ contains
         if(valid)then
           sublayer=AndreasSnowSublayers(height,wind,input%air_temperature,input%pressure)
           ri=RichardsonNumber(input%rib,input%air_temperature,input%surface_temperature)
-          paths%vapor=input%neutral/(1._r8-10._r8*ri)+sublayer%vapor
+          paths%vapor=input%neutral/(1._r8-10._r8*ri)
+          if(.not.input%canopy_exposed)then
+            ! Same atmospheric segment as the column assembly adds (inherited law
+            ! with default bounds against its neutral value, heat equal to vapor).
+            atmosphere_input=AirResistanceInput(surface=AirAtmosphere,neutral=input%atmosphere_neutral, &
+              previous=input%atmosphere_neutral,minimum=input%minimum,rib=input%rib, &
+              air_temperature=input%reference_air_temperature,surface_temperature=input%surface_temperature)
+            atmosphere=this%EcoSIMAirResistanceScheme%exchange(atmosphere_input)
+            paths%vapor=max(input%minimum,paths%vapor)+atmosphere%vapor
+            paths%includes_reference=.true.
+          endif
+          paths%vapor=paths%vapor+sublayer%vapor
           if(input%bounded.and.input%previous_valid)paths%vapor=max(input%lower*input%previous, &
             min(input%upper*input%previous,paths%vapor))
           paths%vapor=max(input%minimum,paths%vapor)

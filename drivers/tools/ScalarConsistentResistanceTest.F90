@@ -27,7 +27,7 @@ program ScalarConsistentResistanceTest
   type(AirResistanceInput) :: input
   type(AirResistances) :: paths,legacy_paths,sublayer,complete
   type(file_desc_t) :: checkpoint
-  real(r8) :: film,neutral,ratio,ri,expected,tfilm,aiken,mixed,calm_stable,calm_unstable,momentum
+  real(r8) :: film,neutral,ratio,ri,expected,tfilm,aiken,mixed,calm_stable,calm_unstable,momentum,atmosphere_ri
   integer :: surface,it
   character(len=32) :: mode
   character(len=128) :: filename
@@ -141,9 +141,11 @@ program ScalarConsistentResistanceTest
   enddo
   call check('canopy accepted heat equals vapor',AcceptedAirHeatResistance(.03_r8,AirCanopy),.03_r8,0._r8)
 
-  ! Snow: inherited turbulent path, stability on it only, plus the Andreas sublayer.
+  ! Open snow: complete reference-air path = inherited local turbulent segment
+  ! (stability on it only, floored) + atmospheric segment + Andreas sublayer.
   input=AirResistanceInput(surface=AirSnow,neutral=.01_r8,minimum=.00139_r8,rib=.01_r8, &
-    air_temperature=270._r8,wind=3._r8*3600._r8,reference_height=10._r8,snow_depth=.2_r8,bounded=.false.)
+    air_temperature=270._r8,wind=3._r8*3600._r8,reference_height=10._r8,snow_depth=.2_r8,bounded=.false., &
+    atmosphere_neutral=.02_r8,reference_air_temperature=268._r8)
   sublayer=AndreasSnowSublayers(9.8_r8,3._r8,270._r8,input%pressure)
   ! The sublayer is the Andreas complete path minus its momentum log path.
   complete=AndreasNeutralSnowPaths(9.8_r8,3._r8,270._r8,input%pressure)
@@ -154,9 +156,12 @@ program ScalarConsistentResistanceTest
   do it=1,5
     input%surface_temperature=255._r8+5._r8*it
     ri=max(-.3_r8,min(.075_r8,input%rib*(input%air_temperature-input%surface_temperature)))
+    atmosphere_ri=max(-.3_r8,min(.075_r8,input%rib*(268._r8-input%surface_temperature)))
     paths=EvaluateAirResistance(input)
-    call check('snow vapor: stability on turbulent part only',paths%vapor, &
-      max(.00139_r8,.01_r8/(1._r8-10._r8*ri)+sublayer%vapor),1.e-15_r8)
+    call check('open snow vapor: complete path, stability on turbulent parts only',paths%vapor, &
+      max(.00139_r8,.01_r8/(1._r8-10._r8*ri))+max(.00139_r8,.8_r8*.02_r8,min(1.2_r8*.02_r8, &
+      .02_r8/(1._r8-10._r8*atmosphere_ri)))+sublayer%vapor,1.e-15_r8)
+    if(.not.paths%includes_reference)error stop 'open snow path not marked complete'
     call check('snow heat minus vapor is the sublayer difference',paths%heat-paths%vapor, &
       sublayer%heat-sublayer%vapor,1.e-15_r8)
   enddo
@@ -167,6 +172,21 @@ program ScalarConsistentResistanceTest
   input%wind=.05_r8*3600._r8
   paths=EvaluateAirResistance(input)
   if(.not.(paths%vapor>=.00139_r8.and.paths%heat>paths%vapor))error stop 'smooth-flow snow paths'
+  ! Calm, neutral air with a small local segment, and local+atmospheric neutral
+  ! paths summing to the Andreas momentum log path: local plus the negative
+  ! sublayer falls far below the minimum, yet the complete path must equal the
+  ! Andreas complete vapor path, unclipped.
+  momentum=log(9.8_r8/AndreasSnowZ0M)**2/(0.16_r8*.05_r8)/3600._r8
+  complete=AndreasNeutralSnowPaths(9.8_r8,.05_r8,270._r8,input%pressure)
+  input%rib=0._r8
+  input%neutral=.002_r8
+  input%atmosphere_neutral=momentum-.002_r8
+  if(.not.(.002_r8+sublayer%vapor<.00139_r8))error stop 'calm snow case does not exercise the floor'
+  paths=EvaluateAirResistance(input)
+  call check('calm open snow keeps the negative sublayer',paths%vapor,complete%vapor,1.e-12_r8)
+  input%rib=.01_r8
+  input%neutral=.01_r8
+  input%atmosphere_neutral=.02_r8
   ! Iteration bounds act on the vapor total only with a valid previous value.
   input%wind=3._r8*3600._r8
   input%bounded=.true.
@@ -185,6 +205,7 @@ program ScalarConsistentResistanceTest
   call check('buried snow keeps inherited vapor',paths%vapor,legacy_paths%vapor,0._r8)
   call check('buried snow has equal paths',paths%heat,paths%vapor,0._r8)
   if(.not.paths%legacy_fallback)error stop 'buried snow fallback not reported'
+  if(paths%includes_reference)error stop 'buried snow path marked complete'
   ! Accepted vapor anchor is preserved in reconstruction.
   input%canopy_exposed=.false.
   input%correct_stability=.false.

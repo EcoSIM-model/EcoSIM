@@ -52,6 +52,8 @@ module AirResistanceSchemeMod
     real(r8) :: litter_height=0.01_r8 ! height of local_wind above soil [m]
     real(r8) :: surface_vapor=-1._r8 ! surface vapor density; negative when unavailable [ton H2O m-3]
     real(r8) :: air_vapor=-1._r8 ! air vapor density; negative when unavailable [ton H2O m-3]
+    real(r8) :: atmosphere_neutral=0._r8 ! neutral canopy-sink-to-reference path, for complete open-snow paths [h/m]
+    real(r8) :: reference_air_temperature=273.15_r8 ! reference-height air temperature for that segment [K]
   end type AirResistanceInput
 
   type,public :: AirResistances

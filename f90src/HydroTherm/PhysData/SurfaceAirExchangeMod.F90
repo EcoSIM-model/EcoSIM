@@ -114,6 +114,8 @@ contains
     call PrintInfo('beg '//subname)
     input%rib=RIB_col(NY,NX)
     if(allocated(TKQ_col))input%air_temperature=TKQ_col(NY,NX)
+    if(allocated(TairK_col))input%reference_air_temperature=TairK_col(NY,NX)
+    if(allocated(RawIsoTAtm2CanopySinkZ_col))input%atmosphere_neutral=RawIsoTAtm2CanopySinkZ_col(NY,NX)
     input%surface_temperature=temperature
     if(allocated(PBOT_col))then
       if(PBOT_col(NY,NX)>0._r8)input%pressure=PBOT_col(NY,NX)*1000._r8

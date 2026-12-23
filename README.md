@@ -249,7 +249,12 @@ only to an identified film:
   a blending height of at most 0.1 m with the attenuated wind) come from the
   `andreas_snow` closure. Because `z_h < z_q`, the snow heat path exceeds the
   vapor path. In smooth flow (calm, `R* < ~1.8`) `z_s > z0m` and the sublayer is
-  negative; the `RAM` minimum still bounds the vapor total. Where the canopy-air
+  negative. On open snow the node is the reference height, so the sublayer
+  corrects the whole surface-to-reference path: the local segment (floored at
+  `RAM` as in EcoSIM), the atmospheric segment and the signed sublayer form one
+  complete path, bounded and floored at `RAM` once, and the atmospheric segment
+  is not appended again. Beneath canopy the sublayer stays in the local path,
+  which the `RAM` minimum bounds. Where the canopy-air
   sink is almost buried, no log layer is imposed and the EcoSIM path is kept.
   The Andreas complete-path geometry and its zero snow surface resistance are
   not adopted; the `RZ` term and species paths (equal to vapor) are unchanged.
@@ -277,7 +282,9 @@ sublayer was added in v3 of the family; configurations without it keep their v2
 signatures, so v2 checkpoints of `'scalar_consistent'` itself are rejected. v4
 replaced the gradient-Ri conversion of the near-litter stability wind by the
 bulk-Ri inversion; every configuration that uses the stability wind carries
-`bulkri` in its signature, so v3 checkpoints are rejected by v4.
+`bulkri` in its signature, so v3 checkpoints are rejected by v4. v5 assembles
+the open-snow path as one complete path, so snow-sublayer configurations reject
+v4 checkpoints.
 
 ## Download
 
