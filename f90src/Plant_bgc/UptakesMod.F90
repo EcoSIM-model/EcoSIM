@@ -1040,9 +1040,11 @@ module UptakesMod
   subroutine RestoreCanopyWaterPressure(NZ,SoilPressure,FDMP)
     ! Description:
     ! Restore a live canopy pressure from its retained inventory after a rejected or disconnected solve.
-    ! Unemerged seedlings use the seed environment. Newly emerged axes with no
-    ! accepted tissue-water inventory retain their previous initialized pressure
-    ! until their first root-water uptake, rather than inventing water or a dry state.
+    ! Unemerged seedlings use the seed environment. Emerged canopies with leaf area
+    ! and a tissue-water inventory take the inventory pressure. Newly emerged axes
+    ! with tissue C but no accepted water inventory retain their previous initialized
+    ! pressure until their first root-water uptake. Canopies with no tissue C, or
+    ! leafless ones (e.g. overwintering perennials), equilibrate with the seed-layer soil.
     ! Select the seed layer here so passive standing-dead exchange cannot
     ! overwrite a buried seedling's pressure with the dry surface pressure.
     integer, intent(in) :: NZ ! PFT slot [-]
@@ -1066,6 +1068,8 @@ module UptakesMod
       Nonst => plt_biom%CanopyNonstOMConc_pft, & ! input: nonstructural concentration [g/gC]
       Main => plt_morph%MainBranchNum_pft, & ! input: main branch index [-]
       SeedLayer => plt_morph%NGTopRootLayer_pft, & ! input: seed soil-layer index [-], PFT
+      LeafArea => plt_morph%CanopyLeafArea_pft, & ! input: plant canopy leaf area [m2 d-2], PFT
+      ZERO => plt_site%ZERO, & ! input: threshold zero for numerical stability [-]
       Calendar => plt_pheno%iPlantCalendar_brch) ! input: branch phenology calendar [-]
       StorageC=MAX(0._r8,LeafC(NZ)+CanopyStemThermalCarbon(SapwoodC(NZ),StemArea(NZ),StemVolume(NZ)))
       Emerged=ldo_sp_mode
@@ -1074,8 +1078,13 @@ module UptakesMod
       endif
       if(.not.Emerged)then
         Psi(NZ)=SoilPressure(SeedLayer(NZ))
-      elseif(StorageC>0._r8.and.Water(NZ)>0._r8)then
+      elseif(StorageC>0._r8 .and. Water(NZ)>0._r8 .and. LeafArea(NZ)>ZERO)then
         Psi(NZ)=CanopyPressureFromWater(StorageC,Water(NZ))
+      elseif(StorageC<=0._r8 .or. Water(NZ)>0._r8)then
+        ! A canopy with no tissue C, or a leafless one, has no transpiring reservoir
+        ! to hold its own pressure: equilibrate with the soil so leaf-out regrowth
+        ! is not frozen at a stale pressure from autumn die-back.
+        Psi(NZ)=SoilPressure(SeedLayer(NZ))
       endif
       call update_osmo_turg_pressure(Psi(NZ),Nonst(NZ),Osmo0(NZ),Temperature(NZ),Osmo(NZ),Turgor(NZ),FDMP)
     end associate
