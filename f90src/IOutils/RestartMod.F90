@@ -5455,8 +5455,11 @@ implicit none
   elseif(flag=='read')then
     status=nf90_inquire_attribute(ncid%fh,nf90_global,'air_resistance_scheme',xtype=xtype,len=length)
     if(status==nf90_enotatt)then
-      if(current/=DefaultAirResistanceSignature) &
+      if(current/=DefaultAirResistanceSignature)then
+        write(iulog,*)'Checkpoint has no air resistance identity; selected=',trim(current)
+        write(iulog,*)"Continue it with air_resistance_scheme='ecosim' in the &ecosim namelist"
         call endrun('Legacy checkpoint requires the default air resistance scheme')
+      endif
     else
       call check_ret(status,subname)
       if(xtype/=nf90_char.or.length<1.or.length>len(saved)) &
@@ -5464,6 +5467,8 @@ implicit none
       call check_ret(nf90_get_att(ncid%fh,nf90_global,'air_resistance_scheme',saved),subname)
       if(saved/=current)then
         write(iulog,*)'Checkpoint air resistance=',trim(saved),' selected=',trim(current)
+        if(trim(saved)==DefaultAirResistanceSignature) &
+          write(iulog,*)"Continue it with air_resistance_scheme='ecosim' in the &ecosim namelist"
         call endrun('Air resistance restart scheme mismatch')
       endif
     endif

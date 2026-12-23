@@ -246,7 +246,7 @@ contains
   LMacPoreOff          = .false.
   use_ecosys_drainage  = .false.
   soil_hydraulic_scheme = DefaultSoilHydraulicScheme
-  air_resistance_scheme = 'default'
+  air_resistance_scheme = 'scalar_consistent'
   salt_model           = .false.
   laddband             = .false.
   do_regression_test   = .false.

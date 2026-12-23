@@ -106,10 +106,16 @@ must be immutable during a run, with no dependence on mutable external pointers.
 Selection locks on first use or identity query. Between independent runs, call
 `ResetAirResistanceScheme()` explicitly before installing another object; it
 restores the default. The existing standalone driver needs no selection call.
-The standalone `&ecosim` namelist supports `air_resistance_scheme='default'`
-(preserve the application object, otherwise use EcoSIM), `'ecosim'` (explicit
-legacy selection), `'andreas_snow'` (the Earth snow alternative below), and
-`'scalar_consistent'` (heat/vapor separation by one physical rule, below).
+The standalone `&ecosim` namelist uses `air_resistance_scheme='scalar_consistent'`
+(heat/vapor separation by one physical rule, below) when the entry is omitted.
+It also supports `'default'` (preserve the application object, otherwise use
+EcoSIM), `'ecosim'` (explicit legacy selection) and `'andreas_snow'` (the Earth
+snow alternative below). Applications that install a scheme through
+`SetAirResistanceScheme`, such as ATS coupling, keep their own default.
+
+Checkpoints written by the EcoSIM closure, including all checkpoints from before
+this default changed, continue only with `air_resistance_scheme='ecosim'`; the
+model stops with a scheme mismatch otherwise.
 
 `exchange` returns both scalar paths. With `correct_stability=.false.`, its
 `neutral` input is an already accepted vapor anchor: preserve that vapor value
@@ -123,7 +129,7 @@ current Richardson bounds, bulk canopy `.92` conversion, Aiken film and snow
 Every custom type must override `signature()` with an identity covering its
 equations **and configured parameters** (maximum 128 characters). Checkpoints
 record this identity and reject a different selection before restoring caches.
-Older checkpoints without this attribute are accepted only by the default.
+Older checkpoints without this attribute are accepted only by the EcoSIM closure.
 `drivers/tools/AirResistanceSchemeTest.F90` demonstrates an alternate closure,
 independent heat/vapor paths, installation and checkpoint checks using synthetic
 values; it is not a physically calibrated scheme.
@@ -207,7 +213,7 @@ Before submitting your PR:
 
 ## Scalar-consistent heat/vapor resistance
 
-Select `air_resistance_scheme='scalar_consistent'` for
+`air_resistance_scheme='scalar_consistent'` (the standalone default) selects
 `ScalarConsistentResistanceScheme`. It keeps EcoSIM's neutral geometry, wind
 profiles, Aiken film magnitude, material terms and iteration bounds, and applies
 one rule to every surface:

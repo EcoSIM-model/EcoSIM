@@ -68,7 +68,7 @@ implicit none
   character(len=*), parameter :: DefaultSoilHydraulicScheme='ecosim'
   character(len=*), parameter :: VanGenuchtenSchemeName='van_genuchten'
   character(len=32) :: soil_hydraulic_scheme=DefaultSoilHydraulicScheme
-  character(len=32) :: air_resistance_scheme='default' ! retain built-in or application-installed family
+  character(len=32) :: air_resistance_scheme='scalar_consistent' ! standalone selector; 'default' keeps the built-in or application-installed family
   logical :: plant_model          = .true.
   logical :: microbial_model      = .true.
   logical :: soichem_model        = .true.
