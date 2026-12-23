@@ -220,7 +220,7 @@ one rule to every surface:
 
 ```text
 r_air,H = r_turb + r_int,H      r_air,q = r_turb + r_int,q
-r_int,H = r_int,q * (D_v/alpha)**(2/3)
+r_int,H = r_int,q * (D_v/alpha)**(2/3)      (forced film)
 ```
 
 The turbulent segment is shared by heat and vapor and is the only segment that
@@ -238,7 +238,16 @@ only to an identified film:
   that free-convection limit); and
   element natural convection (Churchill and Chu, 1975, horizontal cylinder,
   virtual-temperature buoyancy) is combined with the Aiken forced film as
-  `Sh**3 = Sh_f**3 + Sh_n**3`. Beneath exposed canopy the near-litter wind stays
+  `Sh**3 = Sh_f**3 + Sh_n**3`. With this mixed film, heat and every species
+  (CO2 included) get their own film from the same state:
+  `Sh_f,x = Sh_f,v*(Sc_x/Sc_v)**(1/3)`, `Sh_n,x` from Churchill-Chu at
+  `Ra_x = Gr*Sc_x` (heat: `Sc_x = Pr`), `Sh_x**3 = Sh_f,x**3 + Sh_n,x**3` and
+  `r_int,x = r_int,q*(D_v/D_x)*Sh_v/Sh_x`. This recovers `(D_v/D_x)**(2/3)` in
+  forced flow and approaches `D_v/D_x` in the diffusive limit (calm air, small
+  elements: about 1.6% more heat film and 5% more CO2 film than the forced
+  conversion; the fixed CO2 factor 1.34 is not applied). The forced conversion
+  and the inherited species law remain only for the neutral Aiken film. Beneath
+  exposed canopy the near-litter wind stays
   on the neutral attenuated profile; the stability dependence of in-canopy
   attenuation is not represented. Litter surface vapor for buoyancy uses the
   matric potential at the start of the substep.
@@ -284,7 +293,9 @@ replaced the gradient-Ri conversion of the near-litter stability wind by the
 bulk-Ri inversion; every configuration that uses the stability wind carries
 `bulkri` in its signature, so v3 checkpoints are rejected by v4. v5 assembles
 the open-snow path as one complete path, so snow-sublayer configurations reject
-v4 checkpoints.
+v4 checkpoints. v6 rebuilds the litter heat and species films from their own
+mixed-convection numbers; configurations with the mixed film carry `natfilm`
+in their signature and reject earlier checkpoints.
 
 ## Download
 

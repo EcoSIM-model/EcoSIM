@@ -48,13 +48,15 @@ module ScalarConsistentResistanceMod
   real(r8),parameter :: dry_air_gas_constant  = 287.05_r8   ! specific gas constant of dry air [J/(kg K)]
   real(r8),parameter :: pi                    = 3.141592653589793_r8
   character(len=*),parameter,public :: ScalarConsistentSignature= &
-    'ecosim_scalar_consistent_v5_turb_shared_mixedconv_film_stabwind_bulkri_canopy_equal_snow_andreas_sublayer'
+    'ecosim_scalar_consistent_v6_turb_shared_mixedconv_natfilm_stabwind_bulkri_canopy_equal_snow_andreas_sublayer'
   ! Configurations without the snow sublayer keep the v2 family name; stability-wind
   ! configurations carry bulkri since the bulk-Ri wind-profile inversion (v4); v5
-  ! floors the open-snow path once, as a complete reference-air path.
+  ! floors the open-snow path once, as a complete reference-air path; mixed-film
+  ! configurations carry natfilm since heat and species films are rebuilt from
+  ! their own mixed-convection numbers (v6).
   character(len=*),parameter :: ScalarConsistentV2Signature= &
-    'ecosim_scalar_consistent_v2_turb_shared_mixedconv_film_stabwind_bulkri_canopy_equal'
-  character(len=*),parameter :: BulkRiTag='_bulkri' ! stability-wind identity suffix for ablations [-]
+    'ecosim_scalar_consistent_v2_turb_shared_mixedconv_natfilm_stabwind_bulkri_canopy_equal'
+  character(len=*),parameter :: BulkRiTag='_bulkri_natfilm' ! stability-wind and mixed-film identity suffix for ablations [-]
 
   type,extends(EcoSIMAirResistanceScheme),public :: ScalarConsistentResistanceScheme
     ! Description:
@@ -73,7 +75,7 @@ module ScalarConsistentResistanceMod
   end type ScalarConsistentResistanceScheme
   public :: AirThermalDiffusivity,AirVaporDiffusivity,AirKinematicViscosity,HeatToVaporFilmRatio
   public :: StabilityWindRatio,ChurchillChuCylinder,MixedConvectionFilm
-  public :: BulkRichardsonStability,ProfileBulkRichardson
+  public :: BulkRichardsonStability,ProfileBulkRichardson,MixedFilmRatio
 contains
 !------------------------------------------------------------------------------------------
   function ConsistentSignature(this) result(signature)
@@ -86,7 +88,7 @@ contains
     if(this%snow_roughness)then
       signature=ScalarConsistentSignature
       if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared)) &
-        write(signature,'(A,4L1)')'ecosim_scalar_consistent_v5_ablation_stab_film_canopy_snow=', &
+        write(signature,'(A,4L1)')'ecosim_scalar_consistent_v6_ablation_stab_film_canopy_snow=', &
           this%turbulent_stability,this%heat_film,this%canopy_shared,this%snow_roughness
       if(.not.(this%turbulent_stability.and.this%heat_film.and.this%canopy_shared).and.this%turbulent_stability) &
         signature=trim(signature)//BulkRiTag
@@ -330,15 +332,18 @@ contains
     call PrintInfo('end '//subname)
   end function ChurchillChuCylinder
 !------------------------------------------------------------------------------------------
-  function MixedConvectionFilm(this,input,ri) result(film)
+  function MixedConvectionFilm(this,input,ri,state) result(film)
     ! Description:
     ! Residue-element vapor film from the current state: the Aiken forced film
     ! at the stability-adjusted local wind, combined with element natural
     ! convection as Sh**3 = Sh_f**3 + Sh_n**3. Buoyancy uses the virtual
     ! temperature difference; without vapor inputs it is temperature only.
+    ! state returns the forced Sherwood, Grashof and Schmidt numbers, from which
+    ! MixedFilmRatio rebuilds the film of heat or another species.
     class(ScalarConsistentResistanceScheme),intent(in) :: this ! immutable closure [-]
     type(AirResistanceInput),intent(in) :: input ! state, geometry and film inputs
     real(r8),intent(in) :: ri ! bounded bulk Richardson number, >0 stable [-]
+    type(AirFilmState),optional,intent(out) :: state ! mixed-convection state of the vapor film [-]
     real(r8) :: film ! vapor film resistance [h/m]
     type(AirResistanceInput) :: forced_input
     real(r8) :: temperature,nu,dv,schmidt,d,forced,sh_forced,sh_natural,sherwood
@@ -372,8 +377,36 @@ contains
     sh_natural = ChurchillChuCylinder(grashof*schmidt,schmidt)
     sherwood   = (sh_forced**3+sh_natural**3)**(1._r8/3._r8)
     film       = d/(dv*sherwood)/3600._r8
+    if(present(state))state=AirFilmState(forced_sherwood=sh_forced,grashof=grashof,schmidt=schmidt)
     call PrintInfo('end '//subname)
   end function MixedConvectionFilm
+!------------------------------------------------------------------------------------------
+  function MixedFilmRatio(state,diffusivity_ratio) result(ratio)
+    ! Description:
+    ! Film resistance of a scalar with diffusivity D_x relative to the vapor
+    ! film in the same mixed-convection state: r_x/r_v = (D_v/D_x)*Sh_v/Sh_x,
+    ! with Sh_f,x = Sh_f,v*(Sc_x/Sc_v)**(1/3) (laminar forced film), natural
+    ! convection from Churchill-Chu at Ra_x = Gr*Sc_x and Sc_x, and
+    ! Sh**3 = Sh_f**3 + Sh_n**3 for each scalar. Heat uses D_x = alpha
+    ! (Sc_x = Pr). The forced limit recovers (D_v/D_x)**(2/3); the diffusive
+    ! limit approaches D_v/D_x.
+    type(AirFilmState),intent(in) :: state ! vapor-film forced Sherwood, Grashof and Schmidt numbers [-]
+    real(r8),intent(in) :: diffusivity_ratio ! D_v/D_x [-]
+    real(r8) :: ratio ! r_x/r_v film resistance ratio [-]
+    real(r8) :: schmidt_x,sherwood_v,sherwood_x
+    character(len=*),parameter :: subname='MixedFilmRatio'
+    call PrintInfo('beg '//subname)
+    if(.not.all(ieee_is_finite([state%forced_sherwood,state%grashof,state%schmidt,diffusivity_ratio])) &
+      .or.state%forced_sherwood<=0._r8.or.state%grashof<0._r8.or.state%schmidt<=0._r8.or.diffusivity_ratio<=0._r8) &
+      call endrun('Invalid mixed-convection film state')
+    schmidt_x  = state%schmidt*diffusivity_ratio
+    sherwood_v = (state%forced_sherwood**3+ChurchillChuCylinder(state%grashof*state%schmidt,state%schmidt)**3) &
+      **(1._r8/3._r8)
+    sherwood_x = ((state%forced_sherwood*diffusivity_ratio**(1._r8/3._r8))**3 &
+      +ChurchillChuCylinder(state%grashof*schmidt_x,schmidt_x)**3)**(1._r8/3._r8)
+    ratio      = diffusivity_ratio*sherwood_v/sherwood_x
+    call PrintInfo('end '//subname)
+  end function MixedFilmRatio
 !------------------------------------------------------------------------------------------
   function HeatToVaporFilmRatio(temperature,pressure) result(ratio)
     ! Description:
@@ -413,6 +446,7 @@ contains
     type(AirResistances) :: sublayer ! Andreas snow sublayers [h/m]
     type(AirResistances) :: atmosphere ! atmospheric segment of an open-snow path [h/m]
     type(AirResistanceInput) :: atmosphere_input ! reference-air segment request [-]
+    type(AirFilmState) :: film_state ! mixed-convection state of the current litter film [-]
     real(r8) :: film,current,ri,film_temperature,height,wind
     logical :: valid
     character(len=*),parameter :: subname='ConsistentExchange'
@@ -427,7 +461,7 @@ contains
         current=film
         if(input%correct_stability)then
           ri=RichardsonNumber(input%rib,input%air_temperature,input%surface_temperature)
-          if(input%film_inputs)current=MixedConvectionFilm(this,input,ri)
+          if(input%film_inputs)current=MixedConvectionFilm(this,input,ri,film_state)
           paths%vapor=(input%neutral-film)/(1._r8-10._r8*ri)+current
           if(input%bounded.and.input%previous_valid)paths%vapor=max(input%lower*input%previous, &
             min(input%upper*input%previous,paths%vapor))
@@ -440,10 +474,19 @@ contains
         if(input%neutral>0._r8)film=paths%vapor*film/input%neutral
       endif
       paths%vapor_film=film
+      paths%film_state=film_state
       paths%heat=paths%vapor
       if(this%heat_film)then
         film_temperature=0.5_r8*(input%air_temperature+input%surface_temperature)
-        paths%heat=paths%vapor+film*(HeatToVaporFilmRatio(film_temperature,input%pressure)-1._r8)
+        if(film_state%schmidt>0._r8)then
+          ! Heat film from its own mixed-convection Nusselt number (Sc -> Pr).
+          paths%heat=paths%vapor+film*(MixedFilmRatio(film_state, &
+            AirVaporDiffusivity(film_temperature,input%pressure) &
+            /AirThermalDiffusivity(film_temperature,input%pressure))-1._r8)
+        else
+          ! Neutral Aiken (forced) film: laminar forced-convection conversion.
+          paths%heat=paths%vapor+film*(HeatToVaporFilmRatio(film_temperature,input%pressure)-1._r8)
+        endif
       endif
     elseif(input%surface==AirSnow.and.this%snow_roughness)then
       paths=this%EcoSIMAirResistanceScheme%exchange(input)
@@ -480,21 +523,29 @@ contains
     call PrintInfo('end '//subname)
   end function ConsistentExchange
 !------------------------------------------------------------------------------------------
-  function ConsistentGas(this,surface,vapor,neutral,film,pore_ratio,is_co2) result(resistance)
+  function ConsistentGas(this,surface,vapor,neutral,film,pore_ratio,is_co2,film_state) result(resistance)
     ! Description:
-    ! Species air-side paths: turbulent part shared with vapor, film scaled by
-    ! the inherited molecular law. The bulk canopy path has no identified film,
-    ! so CO2 shares the vapor path there (no bulk 1.34 factor).
+    ! Species air-side paths: turbulent part shared with vapor. A litter film
+    ! with a mixed-convection state is rebuilt for each species (CO2 included)
+    ! from its own Sherwood number at D_x = D_v/pore_ratio; otherwise the film
+    ! is scaled by the inherited molecular law. The bulk canopy path has no
+    ! identified film, so CO2 shares the vapor path there (no bulk 1.34 factor).
     class(ScalarConsistentResistanceScheme),intent(in) :: this ! immutable closure [-]
     integer,intent(in) :: surface ! Air* category [-]
     real(r8),intent(in) :: vapor,neutral,film ! air-side vapor path, neutral local total, current film [h/m]
     real(r8),intent(in) :: pore_ratio ! D_H2O/D_species [-]
     logical,intent(in) :: is_co2 ! species is CO2 [-]
+    type(AirFilmState),optional,intent(in) :: film_state ! mixed-convection state of the litter film [-]
     real(r8) :: resistance ! species air-side path [h/m]
+    logical :: mixed_film
     character(len=*),parameter :: subname='ConsistentGas'
     call PrintInfo('beg '//subname)
+    mixed_film=.false.
+    if(present(film_state))mixed_film=surface==AirLitter.and.film_state%schmidt>0._r8
     if(surface==AirCanopy.and.this%canopy_shared)then
       resistance=vapor
+    elseif(mixed_film)then
+      resistance=(vapor-film)+film*MixedFilmRatio(film_state,pore_ratio)
     else
       resistance=this%EcoSIMAirResistanceScheme%gas(surface,vapor,neutral,film,pore_ratio,is_co2)
     endif

@@ -392,6 +392,7 @@ implicit none
         litter_height=LitterWindHeight_col(NY,NX),surface_vapor=VapLitRBuoyancy,air_vapor=VPQ_col(NY,NX))
       RawH2OLitr2CanAir_col(NY,NX)=ExchangePaths%vapor
       LitterFilmCurrent_col(NY,NX)=ExchangePaths%vapor_film
+      LitterFilmState_col(NY,NX)=ExchangePaths%film_state
       ExchangePaths=SurfaceExchangePaths(NY,NX,TKR1,ExchangePaths)
       if(AScaledCdWOverLitr_col(NY,NX)>0._r8)RAeroLitter_col(NY,NX)=ExchangePaths%vapor
       CdLitRHSens=AScaledCdHOverLitr_col(NY,NX)/ExchangePaths%heat

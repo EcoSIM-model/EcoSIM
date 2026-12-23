@@ -20,7 +20,8 @@ program GroundResistanceTest
   use EcoSIMCtrlDataType, only: ZEROS
   use ClimForcDataType, only: TairK_col
   use SnowPhysData, only: TKSnow1_snvr,SnowAirIncludesReference_col
-  use SurfPhysData, only: RawH2OLitr2CanAir_col,NeutralLitterFilm_col,LitterFilmCurrent_col,ResistGrndGas2CanAir_col, &
+  use SurfPhysData, only: RawH2OLitr2CanAir_col,NeutralLitterFilm_col,LitterFilmCurrent_col, &
+    LitterFilmState_col,ResistGrndGas2CanAir_col, &
     FracAsExposedSoil_col,FracEffAsLitR_col
   use LandSurfDataType, only: canopy_exposed_col,RawTAtm2CanopySinkZ_col,RawIsoTAtm2CanopySinkZ_col,RIB_col
   use GridDataType, only: AREA_3D,NUM_col
@@ -40,7 +41,7 @@ program GroundResistanceTest
   integer :: idg,it
 
   allocate(RawH2OSoil2CanAir_col(1,1),RawH2OLitr2CanAir_col(1,1),RawH2OSnow2CanAir_col(1,1))
-  allocate(NeutralLitterFilm_col(1,1),LitterFilmCurrent_col(1,1))
+  allocate(NeutralLitterFilm_col(1,1),LitterFilmCurrent_col(1,1),LitterFilmState_col(1,1))
   allocate(RawIsoTSoil2CanAir_col(1,1),ResistGrndGas2CanAir_col(1,1),RawTAtm2CanopySinkZ_col(1,1))
   allocate(FracAsExposedSoil_col(1,1),FracEffAsLitR_col(1,1))
   allocate(FracSurfByLitR_col(1,1),FracSurfByLitRM_col(2,1,1),FracSurfSnowCovered_col(1,1))

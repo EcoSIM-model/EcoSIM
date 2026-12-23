@@ -721,6 +721,7 @@ contains
   LitterLocalWind_col(NY,NX)   = WindSpeedGrnd
   LitterWindHeight_col(NY,NX)  = LitterThickness+0.01_r8
   LitterFilmCurrent_col(NY,NX) = NeutralLitterFilm_col(NY,NX)
+  LitterFilmState_col(NY,NX)   = AirFilmState()
   RawH2OLitr2CanAir_col(NY,NX)  = RawIsoTSoil2CanAir_col(NY,NX)+NeutralLitterFilm_col(NY,NX)
   RawIsoTLitr2CanAir_col(NY,NX) = RawH2OLitr2CanAir_col(NY,NX)
   FracLitrPoreAsAir          = AMAX1(ZERO2,FracAirFilledSoilPore_vr(0,NY,NX))
@@ -2451,7 +2452,7 @@ contains
     BareGas=GasAirResistance(AirSoil,BareResistance,RawIsoTSoil2CanAir_col(NY,NX),0._r8,PoreRatio,idg==idg_CO2)
     ! The film passed here is the already stability-scaled LOCAL film; never scale atmosphere as film.
     LitterGas=GasAirResistance(AirLitter,LitterResistance,max(RAM,RawIsoTSoil2CanAir_col(NY,NX))+NeutralLitterFilm_col(NY,NX), &
-      LitterFilmResistance,PoreRatio,idg==idg_CO2)
+      LitterFilmResistance,PoreRatio,idg==idg_CO2,LitterFilmState_col(NY,NX))
     SnowGas=GasAirResistance(AirSnow,SnowFilmResistance,RawIsoTSoil2CanAir_col(NY,NX),0._r8,PoreRatio,idg==idg_CO2)
     AtmosGas=GasAirResistance(AirAtmosphere,AtmosResistance,RawIsoTAtm2CanopySinkZ_col(NY,NX),0._r8, &
       PoreRatio,idg==idg_CO2)

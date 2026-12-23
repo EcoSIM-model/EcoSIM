@@ -83,7 +83,7 @@ contains
     call PrintInfo('end '//subname)
   end function AlternateFilm
 !------------------------------------------------------------------------------------------
-  function AlternateGas(this,surface,vapor,neutral,film,pore_ratio,is_co2) result(resistance)
+  function AlternateGas(this,surface,vapor,neutral,film,pore_ratio,is_co2,film_state) result(resistance)
     ! Description:
     ! Replace species conversion independently of heat/vapor conversion.
     class(AlternateScheme),intent(in) :: this ! closure configuration [-]
@@ -91,6 +91,7 @@ contains
     real(r8),intent(in) :: vapor,neutral,film ! vapor/local neutral/film paths [h/m]
     real(r8),intent(in) :: pore_ratio ! molecular diffusivity ratio [-]
     logical,intent(in) :: is_co2 ! species is CO2 [-]
+    type(AirFilmState),optional,intent(in) :: film_state ! not used by the synthetic law [-]
     real(r8) :: resistance ! synthetic species path [h/m]
     character(len=*),parameter :: subname='AlternateGas'
     call PrintInfo('beg '//subname)

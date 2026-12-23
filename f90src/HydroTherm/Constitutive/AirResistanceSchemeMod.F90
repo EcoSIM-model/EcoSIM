@@ -56,6 +56,15 @@ module AirResistanceSchemeMod
     real(r8) :: reference_air_temperature=273.15_r8 ! reference-height air temperature for that segment [K]
   end type AirResistanceInput
 
+  type,public :: AirFilmState
+    ! Description:
+    ! Mixed-convection state of a residue-element vapor film, from which a family
+    ! can rebuild the film of another scalar; schmidt=0 marks an absent state.
+    real(r8) :: forced_sherwood=0._r8 ! forced-convection vapor Sherwood number [-]
+    real(r8) :: grashof=0._r8 ! element Grashof number from the virtual temperature difference [-]
+    real(r8) :: schmidt=0._r8 ! vapor Schmidt number nu/D_v at the film temperature [-]
+  end type AirFilmState
+
   type,public :: AirResistances
     ! Description:
     ! Independent complete air-side scalar paths; excludes material/stomatal resistance.
@@ -63,6 +72,7 @@ module AirResistanceSchemeMod
     logical :: includes_reference=.false. ! a complete reference-air path; do not add atmosphere again
     logical :: legacy_fallback=.false. ! closure geometry requires its documented fallback
     real(r8) :: vapor_film=0._r8 ! litter film contained in vapor, set by families that rebuild it [h/m]
+    type(AirFilmState) :: film_state ! mixed-convection state of vapor_film, set with it [-]
   end type AirResistances
 
   type,abstract,public :: AirResistanceScheme
@@ -115,13 +125,14 @@ module AirResistanceSchemeMod
       type(AirResistances) :: resistances ! independent heat/vapor air-side paths [h/m]
     end function exchange_interface
     
-    function gas_interface(this,surface,vapor,neutral,film,pore_ratio,is_co2) result(resistance)
-      import AirResistanceScheme,r8
+    function gas_interface(this,surface,vapor,neutral,film,pore_ratio,is_co2,film_state) result(resistance)
+      import AirResistanceScheme,AirFilmState,r8
       class(AirResistanceScheme),intent(in) :: this ! immutable scheme/configuration [-]
       integer,intent(in) :: surface ! Air* surface category [-]
       real(r8),intent(in) :: vapor,neutral,film ! air-side vapor path, local neutral total/current scaled film [h/m]
       real(r8),intent(in) :: pore_ratio ! D_H2O/D_species at the same state [-]
       logical,intent(in) :: is_co2 ! use prescribed CO2 conversion in the legacy law [-]
+      type(AirFilmState),optional,intent(in) :: film_state ! mixed-convection state of the litter film [-]
       real(r8) :: resistance ! species air-side path only, excludes material pores [h/m]
     end function gas_interface
 
@@ -329,18 +340,19 @@ contains
     call PrintInfo('end '//subname)
   end function SchemeLitterFilm
 !------------------------------------------------------------------------------------------
-  function GasAirResistance(surface,vapor,neutral,film,pore_ratio,is_co2) result(resistance)
+  function GasAirResistance(surface,vapor,neutral,film,pore_ratio,is_co2,film_state) result(resistance)
     ! Description:
     ! Dispatch species air-side transfer; material pore conversion stays separate.
     integer,intent(in) :: surface ! Air* category [-]
     real(r8),intent(in) :: vapor,neutral,film ! full vapor path, neutral local total/current scaled film [h/m]
     real(r8),intent(in) :: pore_ratio ! molecular diffusivity ratio D_H2O/D_species [-]
     logical,intent(in) :: is_co2 ! species is CO2 [-]
+    type(AirFilmState),optional,intent(in) :: film_state ! mixed-convection state of the litter film [-]
     real(r8) :: resistance ! species air-side resistance [h/m]
     character(len=*),parameter :: subname='GasAirResistance'
     call PrintInfo('beg '//subname)
     selection_locked=.true.
-    resistance=selected%gas(surface,vapor,neutral,film,pore_ratio,is_co2)
+    resistance=selected%gas(surface,vapor,neutral,film,pore_ratio,is_co2,film_state)
     if(.not.ieee_is_finite(resistance).or.resistance<0._r8) &
       call endrun('Air resistance scheme returned an invalid species path')
     call PrintInfo('end '//subname)
@@ -464,7 +476,7 @@ contains
     call PrintInfo('end '//subname)
   end function LegacyLitterFilm
 !------------------------------------------------------------------------------------------
-  function LegacyGas(this,surface,vapor,neutral,film,pore_ratio,is_co2) result(resistance)
+  function LegacyGas(this,surface,vapor,neutral,film,pore_ratio,is_co2,film_state) result(resistance)
     ! Description:
     ! Preserve bulk canopy CO2 scaling and species-independent bare/snow air
     ! paths. The caller supplies the already stability-scaled local litter film;
@@ -474,6 +486,7 @@ contains
     real(r8),intent(in) :: vapor,neutral,film ! air-side vapor path, local neutral total/current scaled film [h/m]
     real(r8),intent(in) :: pore_ratio ! D_H2O/D_species [-]
     logical,intent(in) :: is_co2 ! species is CO2 [-]
+    type(AirFilmState),optional,intent(in) :: film_state ! not used by the legacy law [-]
     real(r8) :: resistance,scaled_film,ratio ! [h/m], [h/m], [-]
     character(len=*),parameter :: subname='LegacyGas'
     call PrintInfo('beg '//subname)

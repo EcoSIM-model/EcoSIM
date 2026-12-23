@@ -28,6 +28,7 @@ program ScalarConsistentResistanceTest
   type(AirResistances) :: paths,legacy_paths,sublayer,complete
   type(file_desc_t) :: checkpoint
   real(r8) :: film,neutral,ratio,ri,expected,tfilm,aiken,mixed,calm_stable,calm_unstable,momentum,atmosphere_ri
+  type(AirFilmState) :: film_state ! mixed-convection state of the litter film [-]
   integer :: surface,it
   character(len=32) :: mode
   character(len=128) :: filename
@@ -66,7 +67,7 @@ program ScalarConsistentResistanceTest
       error stop 'attribution variants share a signature'
   enddo
   ! Variants without the snow sublayer keep their v2 checkpoint identities.
-  if(signatures(2)/='ecosim_scalar_consistent_v2_ablation_stab_film_canopy=TFF_bulkri')error stop 'stability variant identity changed'
+  if(signatures(2)/='ecosim_scalar_consistent_v2_ablation_stab_film_canopy=TFF_bulkri_natfilm')error stop 'stability variant identity changed'
   if(signatures(4)/='ecosim_scalar_consistent_v2_ablation_stab_film_canopy=FFT')error stop 'canopy variant identity changed'
 
   call ResetAirResistanceScheme()
@@ -273,8 +274,26 @@ program ScalarConsistentResistanceTest
   mixed=MixedConvectionFilm(variant,input,ri)
   call check('exchange uses current film',paths%vapor,(.03_r8-.02_r8)/(1._r8-10._r8*ri)+mixed,1.e-15_r8)
   call check('exchange reports current film',paths%vapor_film,mixed,0._r8)
-  call check('heat keeps the film difference',paths%heat-paths%vapor, &
-    mixed*(HeatToVaporFilmRatio(285._r8,input%pressure)-1._r8),1.e-15_r8)
+  mixed=MixedConvectionFilm(variant,input,ri,film_state)
+  call check('exchange reports the film state',paths%film_state%grashof,film_state%grashof,0._r8)
+  call check('heat film from its own mixed-convection number',paths%heat-paths%vapor, &
+    mixed*(MixedFilmRatio(film_state,AirVaporDiffusivity(285._r8,input%pressure) &
+    /AirThermalDiffusivity(285._r8,input%pressure))-1._r8),1.e-15_r8)
+  if(.not.(film_state%grashof>0._r8))error stop 'mixed film state not reported'
+
+  ! Per-scalar mixed films (independent evaluation of Churchill-Chu with
+  ! Sh_f,x = Sh_f,v*(Sc_x/Sc_v)**(1/3)); limits (D_v/D_x)**(2/3) and D_v/D_x.
+  film_state=AirFilmState(forced_sherwood=.6_r8,grashof=50._r8,schmidt=.6_r8)
+  call check('mixed heat film ratio',MixedFilmRatio(film_state,2.178_r8/1.89_r8),1.1125766941509494_r8,1.e-13_r8)
+  call check('mixed CO2 film ratio',MixedFilmRatio(film_state,7.70_r8/4.68_r8),1.4532545884596026_r8,1.e-13_r8)
+  call check('forced film ratio limit',MixedFilmRatio(AirFilmState(forced_sherwood=1.e4_r8,schmidt=.6_r8), &
+    7.70_r8/4.68_r8),(7.70_r8/4.68_r8)**(2._r8/3._r8),1.e-10_r8)
+  call check('diffusive film ratio limit',MixedFilmRatio(AirFilmState(forced_sherwood=1.e-8_r8,schmidt=.6_r8), &
+    7.70_r8/4.68_r8),7.70_r8/4.68_r8,1.e-12_r8)
+  call check('litter CO2 rebuilds the mixed film',GasAirResistance(AirLitter,.04_r8,.02_r8,.005_r8, &
+    7.70_r8/4.68_r8,.true.,film_state),(.04_r8-.005_r8)+.005_r8*1.4532545884596026_r8,1.e-15_r8)
+  call check('litter gas without film state keeps inherited law',GasAirResistance(AirLitter,.04_r8,.02_r8, &
+    .005_r8,1.7_r8,.true.,AirFilmState()),(.04_r8-.005_r8)+.005_r8*1.34_r8,1.e-15_r8)
 
   if(mode=='bad_film')then
     input=AirResistanceInput(surface=AirLitter,neutral=.03_r8,interfacial=-.01_r8)
