@@ -4198,6 +4198,8 @@ module PlantBranchMod
   real(r8) :: XFRE(1:NumPlantChemElms)
   REAL(R8) :: RCO2V,RCO2e
   real(r8) :: RespPhenolSenes_brch  !respiration associated with senescence [gC h-1]
+  real(r8) :: PFTLeafAreaIndex      !PFT leaf area index, [m2 m-2]
+  real(r8) :: DenseCanopySenesFactor !phenological senescence multiplier for LAI above 4, [-]
   integer :: NBY,NBX,NBL
   integer  :: NBK,NE
   character(len=*), parameter :: subname='RemobilizeBranch'
@@ -4224,7 +4226,10 @@ module PlantBranchMod
     CO2NetFix_pft             => plt_bgcr%CO2NetFix_pft               ,& !inoput :canopy net CO2 exchange, [gC d-2 h-1]    
     ECO_ER_col                => plt_bgcr%ECO_ER_col                  ,& !inoput :ecosystem respiration, [g d-2 h-1]    
     Eco_AutoR_CumYr_col       => plt_bgcr%Eco_AutoR_CumYr_col         ,& !inoput :ecosystem autotrophic respiration, [g d-2 h-1]    
-    StalkRsrvElms_brch        => plt_biom%StalkRsrvElms_brch           & !inoput :branch reserve element mass, [g d-2]
+    StalkRsrvElms_brch        => plt_biom%StalkRsrvElms_brch          ,& !inoput :branch reserve element mass, [g d-2]
+    CanopyLeafArea_pft        => plt_morph%CanopyLeafArea_pft         ,& !input  :plant canopy leaf area, [m2 d-2]
+    AREA3                     => plt_site%AREA3                       ,& !input  :soil cross section area, [m2]
+    NU                        => plt_site%NU                           & !input  :current soil surface layer number, [-]
   )
   !     REMOBILIZATION OF STALK RESERVE C,N,P IF GROWTH RESPIRATION < 0
   call DebugPrint('beg '//subname//' NZ',NZ)
@@ -4266,9 +4271,13 @@ module PlantBranchMod
 !       KHiestGroLeafNode_brch,KLowestGroLeafNode_brch=integer of highest,lowest leaf number currently growing
 !       KSNC=number of nodes undergoing remobilization
 !
+!       DenseCanopySenesFactor=FSNCZ in grosub.f: turnover accelerates as PFT LAI exceeds 4.
+!       As in grosub.f, this phenological term applies to perennials only.
   IF(BegRemoblize.EQ.itrue .AND. LRemob_brch.EQ.itrue .AND. iPlantPhenolPattern_pft(NZ).EQ.iplt_perennial)THEN
-    RespPhenolSenes_brch=RateK4ShootSeaStoreNonstEXfer(iPlantTurnoverPattern_pft(NZ))*CanopyLeafSheathC_brch(NB,NZ) &
-      *AMIN1(1.0_r8,HoursDoingRemob_brch(NB,NZ)/Hours4FullSenes)
+    PFTLeafAreaIndex=CanopyLeafArea_pft(NZ)/AREA3(NU)
+    DenseCanopySenesFactor=1.0_r8+AZMAX1(PFTLeafAreaIndex-4.0_r8)
+    RespPhenolSenes_brch=RateK4ShootSeaStoreNonstEXfer(iPlantTurnoverPattern_pft(NZ))*DenseCanopySenesFactor &
+      *CanopyLeafSheathC_brch(NB,NZ)*AMIN1(1.0_r8,HoursDoingRemob_brch(NB,NZ)/Hours4FullSenes)
   ELSE
     RespPhenolSenes_brch=0._r8
   ENDIF
