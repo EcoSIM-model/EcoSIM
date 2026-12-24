@@ -1091,6 +1091,10 @@ contains
     call SolveSnowpackM(I,J,M,NY,NX,LatentHeatAir2Sno,Radnet2Snow,HeatSensEvapAir2Snow,HeatSensAir2Snow,&
       HeatNetFlx2Snow,CumWatFlx2SoiMacP,CumWatFlx2SoiMicP,CumWatXFlx2SoiMicP,CumSnowWatFlow2LitR,&
       CumSnoHeatFlow2LitR,cumSnoHeatFlow2Soil)
+  ELSE
+    ! No snowpack this step: the cached snow path no longer anchors the next one.
+    SnowAirIncludesReference_col(NY,NX)=.false.
+    SnowAirCacheValid_col(NY,NX)=.false.
   ENDIF
 
   !AGGREGATE fluxes from solving the snow model
@@ -2108,8 +2112,6 @@ contains
       RAeroSnow_col(NY,NX)=SurfaceResistanceMissing
       RAeroSnowHeat_col(NY,NX)=SurfaceResistanceMissing
       RSnowEvap_col(NY,NX)=SurfaceResistanceMissing
-      SnowAirIncludesReference_col(NY,NX)=.false.
-      SnowAirCacheValid_col(NY,NX)=.false.
       RSoilEvap_col(NY,NX)=SurfaceResistanceMissing
       RLitterEvap_col(NY,NX)=SurfaceResistanceMissing
       IceVaporMicPM_vr(:,NY,NX)=0._r8

@@ -9,6 +9,12 @@ program GroundResistanceTest
   use HydroThermData, only: RawH2OSoil2CanAir_col,RawH2OSnow2CanAir_col,RawIsoTSoil2CanAir_col,TKSoil1_vr
   use SurfaceAirExchangeMod, only: CanopyFreeSurface,SurfaceExchangeResistance
   use SurfaceAirExchangeMod, only: LitterSurfaceWind,NeutralLitterFilmResistance
+  use SnowPhysMod, only: SnowSurfaceExchange
+  use AirResistanceSchemeMod, only: AirResistances,ResetAirResistanceScheme
+  use AirResistanceSelectionMod, only: SelectAirResistanceScheme
+  use LandSurfDataType, only: WindMesureHeight_col,TKQ_col
+  use ClimForcDataType, only: WindSpeedAtm_col
+  use SnowDataType, only: SnowDepth_col
   use PhysPars, only: LitterFilmWindFloor
   use SurfaceRadiationMod, only: CalcBoundaryLayerProperties
   use PlantSiteAPIData, only: plt_site
@@ -19,7 +25,7 @@ program GroundResistanceTest
   use PlantTraitDataType, only: LeafStalkAreaAll_col
   use EcoSIMCtrlDataType, only: ZEROS
   use ClimForcDataType, only: TairK_col
-  use SnowPhysData, only: TKSnow1_snvr,SnowAirIncludesReference_col
+  use SnowPhysData, only: TKSnow1_snvr,SnowAirIncludesReference_col,SnowAirCacheValid_col
   use SurfPhysData, only: RawH2OLitr2CanAir_col,NeutralLitterFilm_col,LitterFilmCurrent_col, &
     LitterFilmState_col,ResistGrndGas2CanAir_col, &
     FracAsExposedSoil_col,FracEffAsLitR_col
@@ -285,9 +291,57 @@ program GroundResistanceTest
   do idg=idg_beg,idg_NH3
     call check_close('complete open-snow gas path no duplicate atmosphere',CondGasXSnowM_col(idg,1,1,1),.25_r8/.2_r8)
   enddo
+  call check_snow_substeps()
   write(iulog,*) 'PASS: species molecular components, common aerodynamics, surface patches and substep storage'
 
 contains
+!------------------------------------------------------------------------------------------
+  subroutine check_snow_substeps()
+    ! Description:
+    ! Consecutive snow substeps under scalar_consistent keep the cache valid, so
+    ! the previous-value bounds damp a step change of stability (each substep
+    ! moves at most 20% toward the unbounded path); the first substep after
+    ! initialization is unbounded.
+    type(AirResistances) :: paths ! accepted snow paths of one substep [h/m]
+    real(r8) :: unbounded ! complete open-snow vapor path without an anchor [h/m]
+    real(r8) :: previous ! path accepted at the preceding substep [h/m]
+    integer :: step
+    character(len=*), parameter :: subname='check_snow_substeps'
+    call PrintInfo('beg '//subname)
+    call ResetAirResistanceScheme()
+    call SelectAirResistanceScheme('scalar_consistent')
+    if(.not.allocated(SnowAirCacheValid_col))allocate(SnowAirCacheValid_col(1,1))
+    allocate(WindMesureHeight_col(1,1),TKQ_col(1,1),WindSpeedAtm_col(1,1),SnowDepth_col(1,1))
+    call reset_surface()
+    iFlagRaiseZ0GbyVeg=ifalse
+    canopy_exposed_col=.false.
+    WindMesureHeight_col=10._r8; WindSpeedAtm_col=3._r8*3600._r8; SnowDepth_col=.2_r8
+    TairK_col=270._r8; TKQ_col=270._r8
+    ! Local turbulent segment large enough that the stability step dominates the
+    ! (separately bounded) atmospheric segment.
+    RawIsoTSoil2CanAir_col=.02_r8
+    ! Hourly initialization: neutral local anchor, cache invalid.
+    RawH2OSnow2CanAir_col=RawIsoTSoil2CanAir_col; SnowAirCacheValid_col=.false.; SnowAirIncludesReference_col=.false.
+    paths=SnowSurfaceExchange(1,1,270._r8)
+    if(.not.(SnowAirCacheValid_col(1,1).and.paths%includes_reference))error stop 'open snow cache not established'
+    previous=paths%vapor
+    ! Unbounded path for a stable step (snow 15 K below air, Ri at its 0.075 bound).
+    SnowAirCacheValid_col=.false.
+    paths=SnowSurfaceExchange(1,1,255._r8)
+    unbounded=paths%vapor
+    if(.not.(unbounded>2._r8*previous))error stop 'stable step does not exercise the bounds'
+    ! Restart from the neutral substep and take consecutive stable substeps.
+    RawH2OSnow2CanAir_col=previous; SnowAirCacheValid_col=.true.
+    do step=1,12
+      paths=SnowSurfaceExchange(1,1,255._r8)
+      call check_close('damped snow substep',paths%vapor,min(1.2_r8*previous,unbounded))
+      call check_close('snow cache holds the accepted path',RawH2OSnow2CanAir_col(1,1),paths%vapor)
+      previous=paths%vapor
+    enddo
+    call check_close('damped snow substeps reach the unbounded path',previous,unbounded)
+    call ResetAirResistanceScheme()
+    call PrintInfo('end '//subname)
+  end subroutine check_snow_substeps
 !------------------------------------------------------------------------------------------
   subroutine check_exposure_case(label,LeafArea,StemArea,DeadArea,Height,SnowDepth,ExpectedExposed,ExpectedWithin)
     ! Description:

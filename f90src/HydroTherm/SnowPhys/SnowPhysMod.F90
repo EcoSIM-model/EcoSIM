@@ -54,6 +54,7 @@ implicit none
   public :: UpdateSnowAtM
   public :: UpdateSnowPack1M
   public :: AccumulateSnowRedisFluxM
+  public :: SnowSurfaceExchange
 contains
 !------------------------------------------------------------------------------------------
   subroutine InitSnowLayers(NY,NX,XSW)
@@ -639,8 +640,6 @@ contains
     RAeroSnow_col(NY,NX)=SnowResistanceMissing
     RAeroSnowHeat_col(NY,NX)=SnowResistanceMissing
     RSnowEvap_col(NY,NX)=SnowResistanceMissing
-    SnowAirIncludesReference_col(NY,NX)=.false.
-    SnowAirCacheValid_col(NY,NX)=.false.
     SnowSensibleDeriv=0._r8
     TopLaySnoVol=(VLDrySnoWE0M_snvr(1,NY,NX)+SnoFallWE)+(VLIceSnow0M_snvr(1,NY,NX)+IceFallVol) &
       +VLWatSnow0M_snvr(1,NY,NX)+Rainfall
@@ -653,6 +652,10 @@ contains
       call SnowPackIterationMM(dt_snoHeat,I,J,M,NY,NX,TotWatXFlx2SoiMicP,TotHeatFlow2Soi,WatFlowSno2MacP,&
         TotSnoWatFlow2Litr,TotSnoHeatFlow2Litr,CumWatFlx2SoiMacP,CumWatFlx2SoiMicP,&
         CumWatXFlx2SoiMicP,CumSnowWatFLow2LitR,CumNetHeatFlow2LitR,cumNetHeatFlow2Soil)
+    else
+      ! No snowpack this substep: the cached snow path no longer anchors the next one.
+      SnowAirIncludesReference_col(NY,NX)=.false.
+      SnowAirCacheValid_col(NY,NX)=.false.
     endif
 !
 !     ACCUMULATE SNOWPACK FLUXES TO LONGER TIME STEP FOR
@@ -858,6 +861,34 @@ contains
   call PrintInfo('end '//subname)
  end subroutine SolveSnowpackM
 !------------------------------------------------------------------------------------------
+  function SnowSurfaceExchange(NY,NX,temperature) result(paths)
+    ! Description:
+    ! Local snow air-side paths for one snow substep, anchored on the path
+    ! accepted at the preceding substep. The cache stays valid across
+    ! consecutive substeps, so the closure's previous-value bounds damp the snow
+    ! exchange. It is not used as an anchor when the endpoint changes (local
+    ! path versus complete reference-air path); callers invalidate it at hourly
+    ! initialization and whenever no snowpack is solved.
+    integer,intent(in) :: NY,NX ! grid row/column [-]
+    real(r8),intent(in) :: temperature ! snow surface temperature [K]
+    type(AirResistances) :: paths ! local snow heat/vapor paths [h/m]
+    logical :: previous_valid ! cached path belongs to this closure and endpoint [-]
+    character(len=*),parameter :: subname='SnowSurfaceExchange'
+    call PrintInfo('beg '//subname)
+    previous_valid=SnowAirCacheValid_col(NY,NX)
+    paths=LocalSurfaceExchange(NY,NX,temperature,AirSnow,RawIsoTSoil2CanAir_col(NY,NX), &
+      RawH2OSnow2CanAir_col(NY,NX),previous_valid)
+    if(previous_valid.and.(paths%includes_reference.neqv.SnowAirIncludesReference_col(NY,NX)))then
+      ! The cache holds the other endpoint's path: evaluate without that anchor.
+      paths=LocalSurfaceExchange(NY,NX,temperature,AirSnow,RawIsoTSoil2CanAir_col(NY,NX), &
+        RawH2OSnow2CanAir_col(NY,NX),.false.)
+    endif
+    RawH2OSnow2CanAir_col(NY,NX)        = paths%vapor
+    SnowAirIncludesReference_col(NY,NX) = paths%includes_reference
+    SnowAirCacheValid_col(NY,NX)        = .true.
+    call PrintInfo('end '//subname)
+  end function SnowSurfaceExchange
+!------------------------------------------------------------------------------------------
   subroutine SnowAtmosExchangeMM(I,J,M,NY,NX,SnoFallWE,Rainfall,IceFallVol,TopLaySnoVol,HeatSnofall2Snow,&
     LatentHeatAir2Sno,HeatSensEvapAir2Snow,HeatNetFlx2Snow,Radnet2Snow,HeatSensAir2Snow,SnowSensibleDeriv)
   ! Description:
@@ -925,11 +956,7 @@ contains
   !     RAGX,RA=snowpack blr, h/m
   !     RAG,RAGW=isothermal blrs at ground,snowpack surfaces
   !
-  ExchangePaths=LocalSurfaceExchange(NY,NX,TKSnow1_snvr(1,NY,NX),AirSnow, &
-    RawIsoTSoil2CanAir_col(NY,NX),RawH2OSnow2CanAir_col(NY,NX),SnowAirCacheValid_col(NY,NX))
-  SnowAirCacheValid_col(NY,NX)=.true.
-  RawH2OSnow2CanAir_col(NY,NX)=ExchangePaths%vapor
-  SnowAirIncludesReference_col(NY,NX)=ExchangePaths%includes_reference
+  ExchangePaths=SnowSurfaceExchange(NY,NX,TKSnow1_snvr(1,NY,NX))
   ExchangePaths=SurfaceExchangePaths(NY,NX,TKSnow1_snvr(1,NY,NX),ExchangePaths)
   if(AScaledCdWOverSnow_col(NY,NX)>0._r8)then
     RAeroSnow_col(NY,NX)=ExchangePaths%vapor
