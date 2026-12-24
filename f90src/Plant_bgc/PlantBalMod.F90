@@ -42,7 +42,8 @@ implicit none
 !----------------------------------------------------------------------------------------------------
   subroutine SumPlantBiome(yearIJ,NZ,header,tvegE,canopyE,RootE)
   ! Description:
-  ! Sum current biomass and all completed timestep fluxes for a PFT.
+  ! Sum current biomass and all completed timestep fluxes for a PFT, then
+  ! diagnose NPP from this timestep's assembled canopy and root respiration.
 
   implicit none
   type(yearIJ_type), intent(in) :: yearIJ
@@ -73,7 +74,9 @@ implicit none
     LitrfallElms_pft         => plt_bgcr%LitrfallElms_pft           ,& !output :plant element LitrFall, [g d-2 h-1]
     LitrfallAbvgElms_pft     => plt_bgcr%LitrfallAbvgElms_pft       ,& !output :aboveground plant element LitrFall, [g d-2 h-1]
     LitrfallBlgrElms_pft     => plt_bgcr%LitrfallBlgrElms_pft       ,& !output :belowground plant element LitrFall, [g d-2 h-1]
-    GrossResp_pft            => plt_bgcr%GrossResp_pft               & !output :total plant respiration, [gC d-2 ]
+    GrossResp_pft            => plt_bgcr%GrossResp_pft              ,& !output :signed total plant respiration, [gC d-2 h-1], PFT
+    GrossCO2Fix_pft          => plt_bgcr%GrossCO2Fix_pft            ,& !input :gross CO2 fixation, [gC d-2 h-1], PFT
+    NetPrimProduct_pft       => plt_bgcr%NetPrimProduct_pft           & !output :GPP plus signed autotrophic respiration, [gC d-2 h-1], PFT
   )
 
   call SumPlantBiomStates(yearIJ,NZ,header,tvegE=tvegE1,canopyE=canopyE1,RootE=RootE1)
@@ -102,6 +105,9 @@ implicit none
   ENDDO  
 
   GrossResp_pft(NZ)=RootAutoCO2_pft(NZ)+CanopyGrosRCO2_pft(NZ)
+  ! ExitPlantBalance calls this after growth, disturbance and reseeding, before
+  ! PlantAPIRecv exports the hourly rate and accumulates calendar-year PFT NPP.
+  NetPrimProduct_pft(NZ)=GrossCO2Fix_pft(NZ)+GrossResp_pft(NZ)
 
   end associate
   end subroutine SumPlantBiome

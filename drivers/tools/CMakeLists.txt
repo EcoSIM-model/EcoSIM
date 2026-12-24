@@ -385,6 +385,11 @@ target_include_directories(AnnualMortalityTest.x PRIVATE
   $<TARGET_PROPERTY:RootHydraulicGeometryTest.x,INCLUDE_DIRECTORIES>)
 add_test(NAME annual_mortality_transfers COMMAND AnnualMortalityTest.x)
 
+add_ecosim_executable(PlantProductivityTest.x PlantProductivityTest.F90)
+target_include_directories(PlantProductivityTest.x PRIVATE
+  $<TARGET_PROPERTY:RootHydraulicGeometryTest.x,INCLUDE_DIRECTORIES>)
+add_test(NAME plant_productivity_accounting COMMAND PlantProductivityTest.x)
+
 # Polymorphic air exchange and checkpoint identity (all files isolated by mode).
 add_ecosim_executable(AirResistanceSchemeTest.x AirResistanceSchemeTest.F90)
 target_include_directories(AirResistanceSchemeTest.x PRIVATE

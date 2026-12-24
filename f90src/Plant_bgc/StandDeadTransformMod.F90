@@ -2,7 +2,8 @@ module StandDeadTransformMod
   ! Description:
   ! Advance hourly standing-residue turnover and its coupled plant bookkeeping.
   ! Keep plant-class lodging, litter C/N/P transfers, dormant-seed activation,
-  ! litterfall totals and NPP updates together at the end of the growth step.
+  ! and litterfall totals together at the end of the growth step. Completed
+  ! respiration and NPP are diagnosed later by the plant balance finalization.
   use data_kind_mod, only: r8 => DAT_KIND_R8, yearIJ_type
   use DebugToolMod, only: PrintInfo
   use minimathmod, only: real_truncate
@@ -61,8 +62,6 @@ contains
     CO2ByFire_CumYr_pft            => plt_distb%CO2ByFire_CumYr_pft            ,& !input  :plant CO2 emission from fire, [g d-2 ]
     CumSoilThickness_vr            => plt_site%CumSoilThickness_vr             ,& !input  :depth to bottom of soil layer from surface of grid cell, [m]
     EcoHavstElmntCum_pft           => plt_distb%EcoHavstElmntCum_pft           ,& !input  :total plant element harvest, [gC d-2 ]
-    GrossCO2Fix_pft                => plt_bgcr%GrossCO2Fix_pft                 ,& !input  :total gross CO2 fixation, [gC d-2 ]
-    GrossResp_pft                  => plt_bgcr%GrossResp_pft                   ,& !input  :total plant respiration, [gC d-2 ]
     HourReq4LeafOut_brch           => plt_pheno%HourReq4LeafOut_brch           ,& !input  :hours above threshold temperature required for spring leafout/dehardening, [-]
     Hours4Leafout_brch             => plt_pheno%Hours4Leafout_brch             ,& !input  :heat requirement for spring leafout/dehardening, [h]
     IsPlantActive_pft              => plt_pheno%IsPlantActive_pft              ,& !input  :flag for living pft, [-]
@@ -98,7 +97,6 @@ contains
     StandDeadCompKElms_pft         => plt_biom%StandDeadCompKElms_pft          ,& !inoput :standing dead element fraction, [g d-2]
     SurfLitrfalStrutElms_CumYr_pft => plt_bgcr%SurfLitrfalStrutElms_CumYr_pft  ,& !inoput :total surface LitrFall element, [g d-2]
     doInitPlant_pft                => plt_pheno%doInitPlant_pft                ,& !inoput :PFT initialization flag:0=no,1=yes,[-]
-    NetPrimProduct_pft             => plt_bgcr%NetPrimProduct_pft              ,& !output :total net primary productivity, [gC d-2]
     PlantinDepz_pft                => plt_morph%PlantinDepz_pft                ,& !output :planting depth, [m]
     iDayPlanting_pft               => plt_distb%iDayPlanting_pft               ,& !output :day of planting,[-]
     iYearPlanting_pft              => plt_distb%iYearPlanting_pft               & !output :year of planting,[-]
@@ -202,9 +200,6 @@ contains
     DO NE=1,NumPlantChemElms
       LitrfalStrutElms_CumYr_pft(NE,NZ)=LitrfalStrutElms_CumYr_pft(NE,NZ)+LitrfallElms_pft(NE,NZ)
     ENDDO
-
-    !   GrossResp_pft < 0 respired into atmosphere
-    NetPrimProduct_pft(NZ) = GrossCO2Fix_pft(NZ)+GrossResp_pft(NZ)
 
   ENDDO D9975
   end associate
