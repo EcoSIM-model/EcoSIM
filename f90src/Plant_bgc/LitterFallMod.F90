@@ -314,9 +314,9 @@ implicit none
     call LiterFallDeadRoots(yearIJ%I,yearIJ%J,NZ)
     call InitPlantPhenoMorphoBio(NZ)
     call InitRootMychorMorphoBio(NZ,PreserveStepFluxes=.true.)
-    Reseed(NZ)=.false.
-    SpeciesLive(NZ)=iTrue
-    Active(NZ)=iTrue
+    Reseed(NZ)      = .false.
+    SpeciesLive(NZ) = iTrue
+    Active(NZ)      = iTrue
     ! This is an internal cohort reset, not a new scheduled planting. Recording
     ! today avoids the -1000000 self-seeding sentinel; the daily planting check
     ! has already run, so it cannot add seed a second time at this step.
