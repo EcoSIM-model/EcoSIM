@@ -33,12 +33,15 @@ forc_periods=1980,1989,2
 npxs=30 !water/heat substeps
 npys=10 !gas substeps
 sp_phenol_in = 'phenology.nc'
+micpar_file_in='../input/micpar.nc'
 /
 &ecosim_time
 delta_time=3600.
 /
 """)
         (parent / 'phenology.nc').write_bytes(b'phenology')
+        (Path(tmp.name) / 'input').mkdir()
+        (Path(tmp.name) / 'input/micpar.nc').write_bytes(b'micpar')
         original = namelist.read_bytes()
         stamp = f'1800-07-30-{seconds:06d}.nc'
         restart = parent / ('Lake.ecosim.r.' + stamp)
@@ -85,12 +88,31 @@ delta_time=3600.
         parent, out, result = self.stage('branch')
         self.assertEqual(result.returncode, 0, result.stderr)
         text = (out / 'runfile.namelist').read_text()
-        self.assertIn(f"sp_phenol_in = '{parent / 'phenology.nc'}'", text)
+        self.assertIn("sp_phenol_in = '../parent/phenology.nc'", text)
+        record = json.loads((out / 'restart_run.json').read_text())
+        self.assertEqual(record['inputs']['sp_phenol_in'], str((parent / 'phenology.nc').resolve()))
 
         _, copied_out, result = self.stage('branch', extra=('--copy-input', 'sp_phenol_in'))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((copied_out / 'phenology.nc').read_bytes(), b'phenology')
         self.assertIn("sp_phenol_in = './phenology.nc'", (copied_out / 'runfile.namelist').read_text())
+
+    def test_parent_relative_microbe_parameters_resolve_from_staged_directory(self):
+        parent, out, result = self.stage('branch')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = (out / 'runfile.namelist').read_text()
+        self.assertIn("micpar_file_in = '../input/micpar.nc'", text)
+        self.assertEqual((out / '../input/micpar.nc').read_bytes(), b'micpar')
+        record = json.loads((out / 'restart_run.json').read_text())
+        self.assertEqual(record['inputs']['micpar_file_in'],
+                         str((parent / '../input/micpar.nc').resolve()))
+
+    def test_namelist_beyond_model_buffer_is_rejected(self):
+        fields = ','.join(f'LONG_HISTORY_FIELD_{i:04d}_col' for i in range(200))
+        _, out, result = self.stage('branch', extra=('--add-fields', fields))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('the model reads at most 4096', result.stderr)
+        self.assertFalse((out / 'runfile.namelist').exists())
 
     def test_calendar_endpoints(self):
         self.assertEqual(staging.run_end_time(datetime(2000, 2, 29, 5), 1, 'nyears', 3600),

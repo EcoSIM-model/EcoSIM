@@ -50,8 +50,10 @@ python3 .agents/skills/ecosim-restart-run/scripts/stage_restart_run.py \
   preserved; calendar month/year increments retain the day where possible and
   otherwise use the target month's last day.
 - `--copy-input KEY` copies that input into the run directory so it can be
-  edited there; every other input is referenced by absolute path and is never
-  modified.
+  edited there. Every other input is referenced by a path relative to the new
+  run directory (its absolute path is recorded in `restart_run.json`) and is
+  never modified. Relative paths keep the namelist small; keep the run
+  directory where it was staged, or re-stage it after moving.
 - `--set KEY=VALUE` writes extra `&ecosim` assignments verbatim.
 - Without `--exe` the script only stages. With it, the script runs the model
   and fails unless the exit status is zero, the log contains
@@ -89,6 +91,12 @@ python3 .agents/skills/ecosim-restart-run/scripts/stage_restart_run.py \
   match until the first input that differs takes effect.
 
 ## Pitfalls
+
+- The model reads at most 4096 bytes of namelist
+  (`ecosim_namelist_buffer_size` in `fileUtil.F90`). A longer file aborts at
+  startup with only a backtrace, because the error message is lost with the
+  unflushed stdout. The stager refuses to write such a namelist; shorten
+  `hist_fincl*` or the parent's comments.
 
 - A continue-mode run without the `.rh*` file stops in `hist_restart_ncd` with
   `GETFIL: FAILED to get ./<case>.ecosim.rh0.<date>.nc`.

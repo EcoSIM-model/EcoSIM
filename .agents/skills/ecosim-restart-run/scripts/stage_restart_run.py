@@ -8,13 +8,16 @@ Modes
             history fields cannot change.  Sets continue_run=.true. and writes
             rpointer.esim.
 
-The parent case directory is never written to.  Input paths are rewritten to
-absolute paths; files named with --copy-input are copied so they can be edited.
+The parent case directory is never written to.  Input paths are rewritten
+relative to the new run directory (absolute paths are recorded in
+restart_run.json); files named with --copy-input are copied so they can be
+edited.  The staged namelist must fit the model's namelist buffer.
 """
 import argparse
 import calendar
 from datetime import datetime, timedelta
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -23,7 +26,10 @@ from pathlib import Path
 
 INPUT_KEYS = ("pft_file_in", "grid_file_in", "pft_mgmt_in", "clm_hour_file_in",
               "clm_day_file_in", "soil_mgmt_in", "atm_ghg_in", "clm_factor_in",
-              "sp_phenol_in")
+              "sp_phenol_in", "micpar_file_in")
+# fileUtil.F90 ecosim_namelist_buffer_size: a longer namelist aborts the model
+# in namelist_to_buffer, and the message is lost with the unflushed stdout.
+NAMELIST_BUFFER_SIZE = 4096
 TIME_KEYS = ("stop_n", "stop_option", "rest_opt", "rest_frq", "delta_time")
 RESTART_NAME = re.compile(r"^(?P<case>.+)\.ecosim\.r\.(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})-(?P<s>\d+)\.nc$")
 
@@ -200,9 +206,10 @@ def main():
             shutil.copy2(src, out / src.name)
             dst = f"./{src.name}"
         else:
-            dst = str(src)
+            # relative paths keep the namelist within NAMELIST_BUFFER_SIZE
+            dst = os.path.relpath(src, out)
         text = set_value(text, key, f"'{dst}'", "ecosim")
-        record["inputs"][key] = dst
+        record["inputs"][key] = str(src)
 
     if args.mode == "branch":
         case = args.case_name or f"{parent_case}.branch"
@@ -262,6 +269,10 @@ def main():
         key, _, value = item.partition("=")
         text = set_value(text, key.strip(), value.strip(), "ecosim")
 
+    size = len(text.encode())
+    if size > NAMELIST_BUFFER_SIZE:
+        sys.exit(f"staged namelist is {size} bytes; the model reads at most {NAMELIST_BUFFER_SIZE} "
+                 "(shorten hist_fincl* or remove comments in the parent namelist)")
     (out / "runfile.namelist").write_text(text)
     (out / "restart_run.json").write_text(json.dumps(record, indent=2) + "\n")
     print(json.dumps(record, indent=2))
