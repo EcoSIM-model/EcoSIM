@@ -380,6 +380,11 @@ target_include_directories(RootHydraulicGeometryTest.x PRIVATE
   ${CMAKE_BINARY_DIR}/f90src/Mesh/)
 add_test(NAME root_hydraulic_geometry COMMAND RootHydraulicGeometryTest.x)
 
+add_ecosim_executable(AnnualMortalityTest.x AnnualMortalityTest.F90)
+target_include_directories(AnnualMortalityTest.x PRIVATE
+  $<TARGET_PROPERTY:RootHydraulicGeometryTest.x,INCLUDE_DIRECTORIES>)
+add_test(NAME annual_mortality_transfers COMMAND AnnualMortalityTest.x)
+
 # Polymorphic air exchange and checkpoint identity (all files isolated by mode).
 add_ecosim_executable(AirResistanceSchemeTest.x AirResistanceSchemeTest.F90)
 target_include_directories(AirResistanceSchemeTest.x PRIVATE

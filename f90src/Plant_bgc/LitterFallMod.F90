@@ -1,6 +1,6 @@
 module LitterFallMod
   ! Description:
-  ! Transfer dead plant tissues to litter and reset cohorts with explicit seed inputs.
+  ! Transfer dead plant tissues to standing residue/litter and reset cohorts with explicit seed inputs.
 
   use data_kind_mod, only : r8 => DAT_KIND_R8,yearIJ_type
   use DebugToolMod,  only: PrintInfo
@@ -130,12 +130,19 @@ implicit none
     iHarvstType_pft(NZ).LE.iharvtyp_none .AND. jHarvstType_pft(NZ).EQ.jharvtyp_noaction .AND. &
     iPlantStateLive_pft(NZ).EQ.itrue .AND. PlantPopuLive_pft(NZ).GT.0._r8
   IF(annual_senescence)THEN
-    call RetainAnnualShoot(NZ)
-    isPlantBranchAlive_brch(1:NumOfBranches_pft(NZ),NZ)=ifalse
-    doInitPlant_pft(NZ)=itrue
-    reset_check=.true.
-    write(iulog,'(A,I3,A,I5,A,I4)')' Annual standing-dead senescence: PFT',NZ, &
-      ' year',iYearCurrent,' day',yearIJ%I
+    IF(ALL(iPlantCalendar_brch(ipltcal_InitFloral,1:NumOfBranches_pft(NZ),NZ).EQ.0))THEN
+      ! A prefloral drought failure must clear the cohort and restore seed
+      ! reserves once. The reset below already handles shoot/root cleanup.
+      call ResetFailedNaturalAnnual(yearIJ,NZ,'post-emergence leaf-off before floral initiation')
+      reset_check=.false.
+    ELSE
+      call RetainAnnualShoot(NZ)
+      isPlantBranchAlive_brch(1:NumOfBranches_pft(NZ),NZ)=ifalse
+      doInitPlant_pft(NZ)=itrue
+      reset_check=.true.
+      write(iulog,'(A,I3,A,I5,A,I4)')' Annual standing-dead senescence: PFT',NZ, &
+        ' year',iYearCurrent,' day',yearIJ%I
+    ENDIF
   ENDIF
 
   IF(reset_check)THEN
@@ -167,32 +174,37 @@ implicit none
   ! Move attached non-seed shoot C/N/P to standing dead at natural annual
   ! senescence. Preserve organ-specific chemical fractions, previous residue,
   ! and seeds for the existing grain-to-storage path in dead-branch cleanup.
-  ! Already shed tissues and failed seedlings do not enter this transfer.
+  ! Emerged establishment failures use the same aboveground residue path;
+  ! buried seedlings and already shed tissues do not enter this transfer.
   implicit none
   integer, intent(in) :: NZ ! retiring natural annual PFT index, [-]
   character(len=*), parameter :: subname='RetainAnnualShoot'
   integer :: NB,NE,M
 
   call PrintInfo('beg '//subname)
-  associate( &
-    NBranches => plt_morph%NumOfBranches_pft, & ! input: occupied branches, [PFT]
-    BranchHeight => plt_morph%CanPBranchHeight, & ! input: retained branch height, [m, branch/PFT]
-    LiveHeight => plt_morph%CanopyHeightLive_pft, & ! input: current live canopy height, [m, PFT]
-    DeadHeight => plt_morph%CanopyHeightDead_pft, & ! inout: standing-dead canopy height, [m, PFT]
-    Population => plt_site%PlantPopuLive_pft, & ! input: current cohort population, [plants cell-1, PFT]
-    DeadPopulation => plt_site%PlantPopuDead_pft, & ! inout: population supporting retained dead area, [plants cell-1, PFT]
-    Alloc => plt_soilchem%PlantElmAllocMat4Litr, & ! input: chemical fractions for each organ, [element/organ/fraction/PFT]
-    Dead => plt_biom%StandDeadCompKElms_pft, & ! inout: standing-dead C/N/P by chemical fraction, [g element cell-1, element/fraction/PFT]
-    Leaf => plt_biom%LeafStrutElms_brch, & ! inout: attached leaf C/N/P, [g element cell-1, element/branch/PFT]
-    Petiole => plt_biom%PetolShethStrutElms_brch, & ! inout: attached petiole/sheath C/N/P, [g element cell-1, element/branch/PFT]
-    Stalk => plt_biom%StalkStrutElms_brch, & ! inout: attached stalk C/N/P, [g element cell-1, element/branch/PFT]
-    Reserve => plt_biom%StalkRsrvElms_brch, & ! inout: residual stalk reserve C/N/P, [g element cell-1, element/branch/PFT]
-    Husk => plt_biom%HuskStrutElms_brch, & ! inout: attached husk C/N/P, [g element cell-1, element/branch/PFT]
-    Ear => plt_biom%EarStrutElms_brch, & ! inout: attached reproductive support C/N/P, [g element cell-1, element/branch/PFT]
-    Nonst => plt_biom%CanopyNonstElms_brch, & ! inout: residual canopy reserve C/N/P, [g element cell-1, element/branch/PFT]
-    C4Nonst => plt_biom%C4PhotoShootNonstC_brch, & ! inout: additional C4 reserve carbon, [gC cell-1, branch/PFT]
-    Nodule => plt_biom%CanopyNodulStrutElms_brch, & ! inout: attached canopy-nodule C/N/P, [g element cell-1, element/branch/PFT]
-    NoduleNonst => plt_biom%CanopyNodulNonstElms_brch & ! inout: canopy-nodule reserve C/N/P, [g element cell-1, element/branch/PFT]
+  associate(                                               &
+    NBranches       => plt_morph%NumOfBranches_pft       , & ! input: occupied branches, [PFT]
+    BranchHeight    => plt_morph%CanPBranchHeight        , & ! input: retained branch height, [m, branch/PFT]
+    LiveHeight      => plt_morph%CanopyHeightLive_pft    , & ! input: current live canopy height, [m, PFT]
+    DeadHeight      => plt_morph%CanopyHeightDead_pft    , & ! inout: standing-dead canopy height, [m, PFT]
+    Population      => plt_site%PlantPopuLive_pft        , & ! input: current cohort population, [plants cell-1, PFT]
+    DeadPopulation  => plt_site%PlantPopuDead_pft        , & ! inout: population supporting retained dead area, [plants cell-1, PFT]
+    Alloc           => plt_soilchem%PlantElmAllocMat4Litr, & ! input: chemical fractions for each organ, [element/organ/fraction/PFT]
+    Dead            => plt_biom%StandDeadCompKElms_pft   , & ! inout: standing-dead C/N/P by chemical fraction, [g element cell-1, element/fraction/PFT]
+    Leaf            => plt_biom%LeafStrutElms_brch       , & ! inout: attached leaf C/N/P, [g element cell-1, element/branch/PFT]
+    Petiole         => plt_biom%PetolShethStrutElms_brch , & ! inout: attached petiole/sheath C/N/P, [g element cell-1, element/branch/PFT]
+    Stalk           => plt_biom%StalkStrutElms_brch      , & ! inout: attached stalk C/N/P, [g element cell-1, element/branch/PFT]
+    Reserve         => plt_biom%StalkRsrvElms_brch       , & ! inout: residual stalk reserve C/N/P, [g element cell-1, element/branch/PFT]
+    Husk            => plt_biom%HuskStrutElms_brch       , & ! inout: attached husk C/N/P, [g element cell-1, element/branch/PFT]
+    Ear             => plt_biom%EarStrutElms_brch        , & ! inout: attached reproductive support C/N/P, [g element cell-1, element/branch/PFT]
+    Nonst           => plt_biom%CanopyNonstElms_brch     , & ! inout: residual canopy reserve C/N/P, [g element cell-1, element/branch/PFT]
+    C4Nonst         => plt_biom%C4PhotoShootNonstC_brch  , & ! inout: additional C4 reserve carbon, [gC cell-1, branch/PFT]
+    Nodule          => plt_biom%CanopyNodulStrutElms_brch, & ! inout: attached canopy-nodule C/N/P, [g element cell-1, element/branch/PFT]
+    NoduleNonst     => plt_biom%CanopyNodulNonstElms_brch, & ! inout: canopy-nodule reserve C/N/P, [g element cell-1, element/branch/PFT]
+    CPool3          => plt_photo%CPOOL3_node,           & ! inout: C4 product C backing the aggregate, [gC cell-1,node/branch/PFT]
+    CPool4          => plt_photo%CPOOL4_node,           & ! inout: C4 product C backing the aggregate, [gC cell-1,node/branch/PFT]
+    BundleCO2      => plt_photo%CMassCO2BundleSheath_node, & ! inout: bundle-sheath CO2 C, [gC cell-1,node/branch/PFT]
+    BundleHCO3     => plt_photo%CMassHCO3BundleSheath_node & ! inout: bundle-sheath bicarbonate C, [gC cell-1,node/branch/PFT]
   )
   DeadHeight(NZ)=MAX(DeadHeight(NZ),LiveHeight(NZ),MAXVAL(BranchHeight(1:NBranches(NZ),NZ)))
   DeadPopulation(NZ)=MAX(DeadPopulation(NZ),Population(NZ))
@@ -207,16 +219,22 @@ implicit none
       ENDDO
       Dead(ielmc,M,NZ)=Dead(ielmc,M,NZ)+Alloc(ielmc,pltpar%inonstruct,M,NZ)*C4Nonst(NB,NZ)
     ENDDO
-    Leaf(:,NB,NZ)=0._r8
-    Petiole(:,NB,NZ)=0._r8
-    Stalk(:,NB,NZ)=0._r8
-    Reserve(:,NB,NZ)=0._r8
-    Husk(:,NB,NZ)=0._r8
-    Ear(:,NB,NZ)=0._r8
-    Nonst(:,NB,NZ)=0._r8
-    C4Nonst(NB,NZ)=0._r8
-    Nodule(:,NB,NZ)=0._r8
-    NoduleNonst(:,NB,NZ)=0._r8
+    Leaf(:,NB,NZ)        = 0._r8
+    Petiole(:,NB,NZ)     = 0._r8
+    Stalk(:,NB,NZ)       = 0._r8
+    Reserve(:,NB,NZ)     = 0._r8
+    Husk(:,NB,NZ)        = 0._r8
+    Ear(:,NB,NZ)         = 0._r8
+    Nonst(:,NB,NZ)       = 0._r8
+    C4Nonst(NB,NZ)       = 0._r8
+    ! SumPlantBranchBiome reconstructs C4Nonst from these donors. Clear them
+    ! with the transferred aggregate so a later sum cannot count it twice.
+    CPool3(:,NB,NZ)      = 0._r8
+    CPool4(:,NB,NZ)      = 0._r8
+    BundleCO2(:,NB,NZ)   = 0._r8
+    BundleHCO3(:,NB,NZ)  = 0._r8
+    Nodule(:,NB,NZ)      = 0._r8
+    NoduleNonst(:,NB,NZ) = 0._r8
   ENDDO
   end associate
   call PrintInfo('end '//subname)
@@ -230,6 +248,7 @@ implicit none
   ! The standard root-death path handles primary/medium/secondary roots,
   ! nodules and root gas losses. Preserve scheduled management and discard only
   ! expired cohort dates after checking today's disturbance and species state.
+  ! Emerged shoots use aboveground standing residue; buried shoots enter seed-layer litter.
   use InitPlantMod, only: InitPlantPhenoMorphoBio,InitRootMychorMorphoBio
   use PlantBalMod, only: SumPlantBranchBiome
   implicit none
@@ -237,45 +256,57 @@ implicit none
   integer, intent(in) :: NZ ! active PFT index, [-]
   character(len=*), intent(in) :: Reason ! diagnosed failure reason for the event log
   character(len=*), parameter :: subname='ResetFailedNaturalAnnual'
-  integer :: NB,NE,M,LSeed,NBranches
+  integer :: NB,NE,M,LShoot,NBranches
   real(r8) :: DeadShoot(NumPlantChemElms) ! actual branch C/N/P transferred once, [g element cell-1]
 
   call PrintInfo('beg '//subname)
-  associate( &
-    GrowthHabit => plt_pheno%iPlantPhenolPattern_pft, & ! input: annual/perennial enum, [PFT]
-    PhenologyType => plt_pheno%iPlantPhenolType_pft, & ! input: evergreen/deciduous enum, [PFT]
-    NumBranches => plt_morph%NumOfBranches_pft, & ! input: current branch count, [PFT]
-    Population => plt_site%PlantPopuLive_pft, & ! input: surviving population, [plants cell-1, PFT]
-    Termination => plt_distb%jHarvstType_pft, & ! input: today's terminating-disturbance policy, [PFT]
-    SpeciesLive => plt_pheno%iPlantStateLive_pft, & ! inout: species availability for next-day regeneration, [PFT]
-    SeedLayer => plt_morph%NGTopRootLayer_pft, & ! input: seed layer receiving buried shoot litter, [PFT]
-    ShootElms => plt_biom%ShootElms_brch, & ! input: branch total excluding canopy nodules, [g element cell-1, element/branch/PFT]
-    NoduleStruct => plt_biom%CanopyNodulStrutElms_brch, & ! input: canopy nodule structure, [g element cell-1, element/branch/PFT]
-    NoduleNonst => plt_biom%CanopyNodulNonstElms_brch, & ! input: canopy nodule reserves, [g element cell-1, element/branch/PFT]
-    Litter => plt_bgcr%LitrfallElms_pvr, & ! inout: timestep litter additions, [g element cell-1 h-1, element/fraction/complex/layer/PFT]
-    Alloc => plt_soilchem%PlantElmAllocMat4Litr, & ! input: litter fractions summing to one, [element/organ/fraction/PFT]
-    Fine => pltpar%k_fine_comp, & ! input: fine litter complex enum, [-]
-    Foliar => pltpar%ifoliar, & ! input: young-shoot litter organ enum, [-]
-    Reseed => plt_pheno%doReSeed_pft, & ! output: suppress duplicate automatic seed initialization, [PFT]
-    CurrentYear => plt_site%iYearCurrent, & ! input: current model year, [-]
-    HarvestDay => plt_distb%iDayPlantHarvest_pft, & ! inout: cohort harvest day; future management retained, [day of year, PFT]
-    HarvestYear => plt_distb%iYearPlantHarvest_pft, & ! inout: cohort harvest year; future management retained, [year, PFT]
-    PlantingDay => plt_distb%iDayPlanting_pft, & ! output: new internal cohort start, [day of year, PFT]
-    PlantingYear => plt_distb%iYearPlanting_pft, & ! output: new internal cohort start, [year, PFT]
-    Active => plt_pheno%IsPlantActive_pft & ! output: keep the natural annual available for regeneration, [PFT]
+  associate(                                                &
+    GrowthHabit      => plt_pheno%iPlantPhenolPattern_pft , & ! input: annual/perennial enum, [PFT]
+    PhenologyType    => plt_pheno%iPlantPhenolType_pft    , & ! input: evergreen/deciduous enum, [PFT]
+    NumBranches      => plt_morph%NumOfBranches_pft       , & ! input: current branch count, [PFT]
+    MainBranch       => plt_morph%MainBranchNum_pft       , & ! input: main branch index, [PFT]
+    Calendar         => plt_pheno%iPlantCalendar_brch     , & ! input: cohort event days, [stage/branch/PFT]
+    Population       => plt_site%PlantPopuLive_pft        , & ! input: surviving population, [plants cell-1, PFT]
+    Termination      => plt_distb%jHarvstType_pft         , & ! input: today's terminating-disturbance policy, [PFT]
+    SpeciesLive      => plt_pheno%iPlantStateLive_pft     , & ! inout: species availability for next-day regeneration, [PFT]
+    SeedLayer        => plt_morph%NGTopRootLayer_pft      , & ! input: seed layer receiving buried shoot litter, [PFT]
+    ShootElms        => plt_biom%ShootElms_brch           , & ! input: branch total excluding canopy nodules, [g element cell-1, element/branch/PFT]
+    NoduleStruct     => plt_biom%CanopyNodulStrutElms_brch, & ! input: canopy nodule structure, [g element cell-1, element/branch/PFT]
+    NoduleNonst      => plt_biom%CanopyNodulNonstElms_brch, & ! input: canopy nodule reserves, [g element cell-1, element/branch/PFT]
+    Litter           => plt_bgcr%LitrfallElms_pvr         , & ! inout: timestep litter additions, [g element cell-1 h-1, element/fraction/complex/layer/PFT]
+    Alloc            => plt_soilchem%PlantElmAllocMat4Litr, & ! input: litter fractions summing to one, [element/organ/fraction/PFT]
+    Fine             => pltpar%k_fine_comp                , & ! input: fine litter complex enum, [-]
+    Foliar           => pltpar%ifoliar                    , & ! input: young-shoot litter organ enum, [-]
+    Reseed           => plt_pheno%doReSeed_pft            , & ! output: suppress duplicate automatic seed initialization, [PFT]
+    CurrentYear      => plt_site%iYearCurrent             , & ! input: current model year, [-]
+    HarvestDay       => plt_distb%iDayPlantHarvest_pft    , & ! inout: cohort harvest day; future management retained, [day of year, PFT]
+    HarvestYear      => plt_distb%iYearPlantHarvest_pft   , & ! inout: cohort harvest year; future management retained, [year, PFT]
+    PlantingDay      => plt_distb%iDayPlanting_pft        , & ! output: new internal cohort start, [day of year, PFT]
+    PlantingYear     => plt_distb%iYearPlanting_pft       , & ! output: new internal cohort start, [year, PFT]
+    Active           => plt_pheno%IsPlantActive_pft         & ! output: keep the natural annual available for regeneration, [PFT]
   )
   if(AnnualCohortRecoveryAllowed(GrowthHabit(NZ),PhenologyType(NZ),Termination(NZ), &
-    SpeciesLive(NZ),Population(NZ)) .AND. NumBranches(NZ)>0)then
+    SpeciesLive(NZ),Population(NZ)) .AND. NumBranches(NZ)>0 .AND. &
+    ALL(Calendar(ipltcal_InitFloral,1:NumBranches(NZ),NZ)==0))then
+    ! Reproductive branches, including side branches, exclude seed replenishment.
     NBranches=NumBranches(NZ)
-    LSeed=SeedLayer(NZ)
+    LShoot=SeedLayer(NZ)
     write(iulog,'(A,I3,A,I5,A,I4,2A)')' Annual establishment reset: PFT',NZ, &
       ' year',CurrentYear,' day',yearIJ%I,' reason=',Reason
+    if(Calendar(ipltcal_Emerge,MainBranch(NZ),NZ)>0)then
+      ! Rebuild the C4 product aggregate before transferring attached tissues.
+      do NB=1,NBranches
+        call SumPlantBranchBiome(NB,NZ)
+      enddo
+      call RetainAnnualShoot(NZ)
+      LShoot=0
+    endif
     do NB=1,NBranches
       call SumPlantBranchBiome(NB,NZ)
       DeadShoot=ShootElms(:,NB,NZ)+NoduleStruct(:,NB,NZ)+NoduleNonst(:,NB,NZ)
       do M=1,jsken
         do NE=1,NumPlantChemElms
-          Litter(NE,M,Fine,LSeed,NZ)=Litter(NE,M,Fine,LSeed,NZ)+DeadShoot(NE)*Alloc(NE,Foliar,M,NZ)
+          Litter(NE,M,Fine,LShoot,NZ)=Litter(NE,M,Fine,LShoot,NZ)+DeadShoot(NE)*Alloc(NE,Foliar,M,NZ)
         enddo
       enddo
     enddo

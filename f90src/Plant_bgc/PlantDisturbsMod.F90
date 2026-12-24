@@ -134,7 +134,6 @@ module PlantDisturbsMod
     GrowthHabit => plt_pheno%iPlantPhenolPattern_pft, & ! input: annual/perennial enum, [PFT]
     PhenologyType => plt_pheno%iPlantPhenolType_pft, & ! input: evergreen/deciduous enum, [PFT]
     Calendar => plt_pheno%iPlantCalendar_brch, & ! input: cohort developmental dates, [stage/branch/PFT]
-    MainBranch => plt_morph%MainBranchNum_pft, & ! input: main branch index, [PFT]
     DryHours => plt_pheno%SeedlingDryHours_pft, & ! inout: qualifying hours in the current day, [h, PFT]
     DryDays => plt_pheno%Days4FalseBreak_pft, & ! inout: consecutive complete qualifying days, [day, PFT]
     SeedLayer => plt_morph%NGTopRootLayer_pft, & ! input: soil layer containing the seed, [PFT]
@@ -160,7 +159,7 @@ module PlantDisturbsMod
     ! leafless canopy must complete senescence instead of being replenished as
     ! a failed seedling and having its standing stems dropped into litter.
     DryStalled=NumBranches(NZ)>0 .AND. AxisHeight(NZ)>0._r8 .AND. &
-      Calendar(ipltcal_InitFloral,MainBranch(NZ),NZ).EQ.0 .AND. &
+      ALL(Calendar(ipltcal_InitFloral,1:NumBranches(NZ),NZ).EQ.0) .AND. &
       isclose(CanopyHeight(NZ),0._r8) .AND. SeedT(LSeed)-TC2K>TBase(NZ) .AND. PSISeed<=SeedlingPSIBase
     if(DryStalled)DryHours(NZ)=DryHours(NZ)+1
     if(yearIJ%J==24)then

@@ -656,6 +656,33 @@ module PlantPhenolMod
   end subroutine branch_specific_phenology
 
 !------------------------------------------------------------------------------------------
+  logical function EmergedAnnualDroughtEligible(NB,NZ) result(Eligible)
+  ! Description:
+  ! Keep emerged natural annuals exposed to drought while seasonal leaf-out is
+  ! unfinished. Dormant seeds, completed senescence, crops and perennials retain
+  ! their existing gates; physical emergence is distinct from leaf-out hours.
+  implicit none
+  integer, intent(in) :: NB ! branch index [-]
+  integer, intent(in) :: NZ ! PFT index [-]
+  character(len=*), parameter :: subname='EmergedAnnualDroughtEligible'
+  call PrintInfo('beg '//subname)
+  associate( &
+    Habit => plt_pheno%iPlantPhenolPattern_pft, & ! input: annual/perennial enum [PFT]
+    Phenotype => plt_pheno%iPlantPhenolType_pft, & ! input: seasonal phenotype [PFT]
+    Profile => plt_pheno%iPlantRootProfile_pft, & ! input: vascular/nonvascular root profile [PFT]
+    Calendar => plt_pheno%iPlantCalendar_brch, & ! input: emergence and reproductive event days [stage,branch,PFT]
+    Alive => plt_pheno%isPlantBranchAlive_brch, & ! input: living branch flag [branch,PFT]
+    Armed => plt_pheno%doPlantLeaveOff_brch, & ! input: leaf-off armed flag [branch,PFT]
+    Retiring => plt_pheno%Prep4Literfall_brch & ! input: completed senescence flag [branch,PFT]
+  )
+  Eligible=IsNaturalAnnual(Habit(NZ),Phenotype(NZ)) .AND. Profile(NZ)>iplt_bryophyte &
+    .AND. Calendar(ipltcal_Emerge,NB,NZ)>0 .AND. Alive(NB,NZ)==itrue &
+    .AND. Armed(NB,NZ)==itrue .AND. Retiring(NB,NZ)==ifalse
+  end associate
+  call PrintInfo('end '//subname)
+  end function EmergedAnnualDroughtEligible
+
+!------------------------------------------------------------------------------------------
   subroutine DroughtDeciduousPhenology(NB,NZ)
   ! Description:
   ! Advance water-driven leaf-out and accumulate drought hours toward leaf-off.
@@ -663,6 +690,7 @@ module PlantPhenolMod
   integer, intent(in) :: NB ! Branch index [-]
   integer, intent(in) :: NZ ! Plant functional type index [-]
   character(len=*), parameter :: subname='DroughtDeciduousPhenology'
+  logical :: AnnualDrought ! emerged annual must not escape drought during unfinished leaf-out [-]
 
   call PrintInfo('beg '//subname)
   associate( &
@@ -701,7 +729,9 @@ module PlantPhenolMod
   IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. &
     iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)doPlantLeaveOff_brch(NB,NZ)=iTrue
 
-  IF(EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue)THEN
+  AnnualDrought=EmergedAnnualDroughtEligible(NB,NZ)
+  IF((EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .OR. AnnualDrought) &
+    .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue)THEN
     IF(PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ)))THEN
       Hours4LeafOff_brch(NB,NZ)=Hours4LeafOff_brch(NB,NZ)+1.0_r8
     ENDIF
@@ -731,14 +761,14 @@ module PlantPhenolMod
   subroutine ColdDroughtDeciduPhenology(I,J,NB,NZ)
   ! Description:
   ! Advance combined cold/drought leaf-out and leaf-off within seasonal windows.
-  ! Count leaf-off only after leaf-out completes; cold requires floral initiation,
-  ! while drought can count before floral initiation within the same window.
+  ! Preserve seasonal cold gates and perennial dormancy. Emerged natural annuals
+  ! also count drought before leaf-out completes, outside the seasonal window.
   implicit none
   integer, intent(in) :: I   !day
   integer, intent(in) :: J   !hour
   integer, intent(in) :: NB  !branch id
   integer, intent(in) :: NZ  !pft id
-  logical :: DayLenChk,LeafFlagChk
+  logical :: DayLenChk,LeafFlagChk,AnnualDrought
   character(len=*), parameter :: subname='ColdDroughtDeciduPhenology'
   associate(                                                           &
     DayLenthCurrent           => plt_site%DayLenthCurrent             ,& !input  :current daylength of the grid, [h]
@@ -798,18 +828,20 @@ module PlantPhenolMod
   !     iPlantCalendar_brch(ipltcal_InitFloral,=date of floral initiation
   !
   ! Prevent winter leaf-out from immediately counting cool hours as leaf-off.
-  ! Keep pre-floral drought and unfinished autumn leaf-off in the existing window.
+  ! Emerged annual drought exposure is independent of this seasonal cold window.
   DayLenChk   = (DayLenthCurrent.LT.DayLenthPrev .OR. DayLenthCurrent.LT.24.0_r8-DayLenthMax_col+2.0_r8)
   LeafFlagChk = EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue
-  IF(DayLenChk .AND. LeafFlagChk)THEN
+  AnnualDrought=EmergedAnnualDroughtEligible(NB,NZ)
+  IF((DayLenChk .AND. LeafFlagChk) .OR. AnnualDrought)THEN
     !
-    IF((iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0 .AND. TCGroth_pft(NZ).LE.TC4LeafOff_pft(NZ)) &
+    IF((DayLenChk .AND. LeafFlagChk .AND. iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0 &
+      .AND. TCGroth_pft(NZ).LE.TC4LeafOff_pft(NZ)) &
       .OR. PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ)))THEN
       Hours4LeafOff_brch(NB,NZ)=Hours4LeafOff_brch(NB,NZ)+1.0_r8
     ENDIF
 
     IF(Hours4LeafOff_brch(NB,NZ).GE.HourReq4LeafOff_brch(NB,NZ) &
-      .AND. EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse)THEN
+      .AND. (EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .OR. AnnualDrought))THEN
       Hours4Leafout_brch(NB,NZ)      = 0.0_r8
       EnablePlantLeafOut_brch(NB,NZ) = iTrue
     ENDIF
@@ -885,6 +917,7 @@ module PlantPhenolMod
   integer, intent(in) :: NB  !branch id
   integer, intent(in) :: NZ  !pft id
   character(len=*), parameter :: subname='ColdDeciduousBranchPhenology'
+  logical :: ColdWindow,AnnualDrought ! preserve the seasonal cold gate; expose emerged annuals to drought [-]
 
   associate(                                                         &
     DayLenthPrev             => plt_site%DayLenthPrev               ,& !input  :daylength of previous day, [h]
@@ -900,7 +933,9 @@ module PlantPhenolMod
     EnablePlantLeafOut_brch  => plt_pheno%EnablePlantLeafOut_brch   ,& !inoput :branch phenology flag, [-]
     Hours4LeafOff_brch       => plt_pheno%Hours4LeafOff_brch        ,& !inoput :cold requirement for autumn leafoff/hardening, [h]
     Hours4Leafout_brch       => plt_pheno%Hours4Leafout_brch        ,& !inoput :heat requirement for spring leafout/dehardening, [h]
-    doPlantLeaveOff_brch     => plt_pheno%doPlantLeaveOff_brch       & !output :branch phenology flag, [-]
+    doPlantLeaveOff_brch     => plt_pheno%doPlantLeaveOff_brch      ,& !output :branch phenology flag, [-]
+    PSICanopy_pft           => plt_ew%PSICanopy_pft                ,& !input  :canopy water potential, [MPa,PFT]
+    iEmbryophyteType_pft     => plt_pheno%iEmbryophyteType_pft       & !input  :plant group for pressure threshold, [PFT]
   )
 
   call PrintInfo('beg '//subname)
@@ -946,14 +981,17 @@ module PlantPhenolMod
   !     ALAT=latitude
   !     iPlantCalendar_brch(ipltcal_InitFloral,=date of floral initiation
   !
-  IF(DayLenthCurrent.LT.DayLenthPrev .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue &
-    .AND.iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0)THEN
-    IF(TCGroth_pft(NZ).LE.TC4LeafOff_pft(NZ))THEN
+  ColdWindow=DayLenthCurrent.LT.DayLenthPrev .AND. doPlantLeaveOff_brch(NB,NZ).EQ.iTrue &
+    .AND. iPlantCalendar_brch(ipltcal_InitFloral,NB,NZ).NE.0
+  AnnualDrought=EmergedAnnualDroughtEligible(NB,NZ)
+  IF(ColdWindow .OR. AnnualDrought)THEN
+    IF((ColdWindow .AND. TCGroth_pft(NZ).LE.TC4LeafOff_pft(NZ)) .OR. &
+      (AnnualDrought .AND. PSICanopy_pft(NZ).LT.PSIMin4LeafOff(iEmbryophyteType_pft(NZ))))THEN
       Hours4LeafOff_brch(NB,NZ)=Hours4LeafOff_brch(NB,NZ)+1.0_r8
     ENDIF
 
     IF(Hours4LeafOff_brch(NB,NZ).GE.HourReq4LeafOff_brch(NB,NZ).AND.&
-      EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse)THEN
+      (EnablePlantLeafOut_brch(NB,NZ).EQ.iFalse .OR. AnnualDrought))THEN
       Hours4Leafout_brch(NB,NZ)  = 0.0_r8
       EnablePlantLeafOut_brch(NB,NZ) = iTrue
     ENDIF
