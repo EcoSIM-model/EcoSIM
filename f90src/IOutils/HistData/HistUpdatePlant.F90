@@ -14,10 +14,10 @@ submodule (HistDataType) HistUpdatePlant
   use FlagDataType, only: IsPlantActive_pft
   use PlantTraitDataType, only: CanopyHeightLive_pft, CanopyLeafArea_pft, CanopySeedNum_pft, &
     CanPhenoMoistStress_pft, CanPhenoTempStress_pft, ClumpFactorNow_pft, fTCanopyGroth_pft, &
-    HoursTooLowPsiCan_pft, HypocotHeight_pft, iPlantCalendar_brch, LeafStalkAreaAct_pft, MainBranchNum_pft, &
+    HoursTooLowPsiCan_pft, HypocotHeight_pft, iPlantCalendar_brch, LeafArea_node, LeafStalkAreaAct_pft, MainBranchNum_pft, &
     NumOfBranches_pft, NumOfLeaves_brch, PARTS_brch, PlantO2Stress_pft, PlantPopuLive_pft, PSICanPDailyMin_pft, &
     FloralDevNodes_brch, MatureGroup_brch, iPlantPhenolPattern_pft, iPlantPhenolType_pft, &
-    SeedDepth_pft, ShootNodeNum_brch, StalkAveRadius_pft, StalkHeight_pft, TCGroth_pft
+    rProteinC2LeafN_pft, SeedDepth_pft, ShootNodeNum_brch, StalkAveRadius_pft, StalkHeight_pft, TCGroth_pft
   use PlantDataRateType, only: CanopyGrosRCO2_pft, CH4ByFire_CumYr_pft, CO2ByFire_CumYr_pft, &
     EcoHavstElmnt_CumYr_pft, ETCanopy_CumYr_pft, fRootGrowPSISense_pvr, GrossCO2Fix_CumYr_pft, GrossCO2Fix_pft, &
     GrossResp_pft, idg_CO2, idg_O2, ids_H2PO4, ids_H2PO4B, ids_NH4, ids_NH4B, ids_NO3, ids_NO3B, &
@@ -36,7 +36,7 @@ submodule (HistDataType) HistUpdatePlant
     FracPARads2Canopy_pft, fSnowCanopy_pft, GrainStrutElms_pft, HeatStorCanopy_pft, HeatXAir2PCan_pft, &
     HuskStrutElms_pft, Km4RubiscoCarboxy_pft, LeafAreaSunlit_pft, LeafC3ChlCperm2LA_pft, LeafC4ChlCperm2LA_pft, &
     LeafPEPCperm2LA_pft, LeafProteinCperm2LA_pft, LeafRubiscoCperm2LA_pft, LeafStrutElms_pft, O2L_pft, &
-    PARSunlit_pft, PARSunsha_pft, PetolShethStrutElms_pft, ProteinCperm2LeafArea_node, PSICanopy_pft, &
+    PARSunlit_pft, PARSunsha_pft, PetolShethStrutElms_pft, LeafProteinC_node, PSICanopy_pft, &
     PSICanopyTurg_pft, RadNet2Canopy_pft, RadPARCanopyAbsorption_pft, RawH2OCanopy2Atm_pft, RawHeatCanopy2Atm_pft, RCanMaintDef_CO2_pft, &
     RLeafAppear_pft, RNodeInitiate_pft, RubiscoActivity_brch, SeasonalNonstElms_pft, ShootElms_pft, &
     ShootNoduleElms_pft, SpecificLeafArea_pft, StalkRsrvElms_pft, StalkStrutElms_pft, StandDeadStrutElms_pft, &
@@ -309,13 +309,11 @@ contains
         this%h1D_NumPrimeRootAxes_ptc(nptc)      = NumStructuralRootAxes_pft(NZ,NY,NX)
 
         IF(NumOfBranches_pft(NZ,NY,NX)>0)then
+          !protein N per leaf area at each node, pooled over the branches that carry the node:
+          !protein C over leaf area, converted to N with the PFT protein C:N ratio that builds it
           DO K=1,MaxNodesPerBranch
-            this%h2D_ProteinNperm2LeafArea_pnd(nptc,K)=0._r8
-            DO NB=1,NumOfBranches_pft(NZ,NY,NX)
-              this%h2D_ProteinNperm2LeafArea_pnd(nptc,K)=this%h2D_ProteinNperm2LeafArea_pnd(nptc,K)+ProteinCperm2LeafArea_node(K,NB,NZ,NY,NX)
-            ENDDO
-            !assuming protein C to N mass ratio is 3.3 (median value)
-            this%h2D_ProteinNperm2LeafArea_pnd(nptc,K)=this%h2D_ProteinNperm2LeafArea_pnd(nptc,K)/(NumOfBranches_pft(NZ,NY,NX)*3.3_r8)
+            this%h2D_ProteinNperm2LeafArea_pnd(nptc,K)=safe_adb(sum(LeafProteinC_node(K,1:NumOfBranches_pft(NZ,NY,NX),NZ,NY,NX)), &
+              sum(LeafArea_node(K,1:NumOfBranches_pft(NZ,NY,NX),NZ,NY,NX))*rProteinC2LeafN_pft(NZ,NY,NX))
           ENDDO
         ENDIF
         this%h1D_Growth_Stage_ptc(nptc) = 0

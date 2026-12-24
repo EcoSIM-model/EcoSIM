@@ -616,7 +616,7 @@ module HistDataType
   real(r8),pointer   :: h2D_H2MethogenE_litr_col(:,:)
   real(r8),pointer   :: h2D_O2_rootconduct_pvr(:,:)
   real(r8),pointer   :: h2D_CO2_rootconduct_pvr(:,:)
-  real(r8),pointer   :: h2D_ProteinNperm2LeafArea_pnd(:,:) !by node
+  real(r8),pointer   :: h2D_ProteinNperm2LeafArea_pnd(:,:) !leaf protein N per leaf area by node, pooled over branches, [gN m-2 leaf]
   real(r8),pointer   :: h2D_Root_CO2_vr(:,:)
   real(r8),pointer   :: h2D_Aqua_CO2_vr(:,:)     
   real(r8),pointer   :: h2D_Aqua_CH4_vr(:,:)     

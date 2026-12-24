@@ -1,5 +1,5 @@
 submodule (HistDataType) HistRegisterSoilBGC
-  use GridConsts, only: JZ, MaxNumRootAxes
+  use GridConsts, only: JZ, MaxNodesPerBranch, MaxNumRootAxes
   use EcoSIMConfig, only: jcplx => jcplxc
   use EcoSiMParDataMod, only: micpar
   use HistFileMod, only: hist_addfld1d, hist_addfld2d
@@ -141,9 +141,9 @@ contains
   call hist_addfld2d(fname='CO2_root_conductance_pvr',units='1/h',type2d='levsoi',avgflag='A',&
     long_name='Root conductance for CO2 gaseous in soil layer',ptr_patch=data2d_ptr,default='inactive')
 
-  data2d_ptr => this%h2D_ProteinNperm2LeafArea_pnd(beg_ptc:end_ptc,1:JZ)
+  data2d_ptr => this%h2D_ProteinNperm2LeafArea_pnd(beg_ptc:end_ptc,1:MaxNodesPerBranch)
   call hist_addfld2d(fname='ProteinNperm2LeafArea_pnd',units='gN/(m2 leaf area)',type2d='node',avgflag='A',&
-    long_name='Areal leaf protein N concentration by node',ptr_patch=data2d_ptr,default='inactive')
+    long_name='Leaf protein N per leaf area by node storage slot, pooled over branches',ptr_patch=data2d_ptr,default='inactive')
 
   data2d_ptr => this%h2D_Aqua_CO2_vr(beg_col:end_col,1:JZ)          !trc_solcl_vr(idg_CO2,1:JZ,NY,NX)
   call hist_addfld2d(fname='CO2w_conc_vr',units='gC/m3 water',type2d='levsoi',avgflag='A',&
