@@ -13,7 +13,7 @@ submodule (HistDataType) HistUpdateColumn
     O2wConc60cm_col, RAeroCH4Oxi30cm_col, RAeroCH4Oxi60cm_col, RCH4ProdAcet30cm_col, RCH4ProdAcet60cm_col, &
     RCH4ProdHG30cm_col, RCH4ProdHG60cm_col, RCO2Ht30cm_col, RCO2Ht60cm_col, RFerment30cm_col, RFerment60cm_col, &
     TEMP30cm_col, TEMP60cm_col, THETW30cm_col, THETW60cm_col
-  use LandSurfDataType, only: RoughnessLength_col, TKQ_col, VPQ_col, ZeroPlaneDisplacem_col
+  use LandSurfDataType, only: RoughnessLength_col, TKQ_col, VPQ_col, ZeroPlaneDisplacem_col, canopy_exposed_col
   use EcoSIMCtrlMod, only: lmicrobeMLdiag
   use MicrobialDataType, only: tRespGrossHeter_vr, tRespGrossHeterUlm_vr
   use CanopyRadDataType, only: RadSW_Canopy_col
@@ -247,6 +247,7 @@ contains
       this%h1D_RAeroSnow_col(ncol)=spval
       if(RAeroSnow_col(NY,NX)>0._r8.and.RAeroSnow_col(NY,NX)<spval/secs1hour) &
         this%h1D_RAeroSnow_col(ncol)=RAeroSnow_col(NY,NX)*secs1hour
+      this%h1D_CanopyExposed_col(ncol)=merge(1._r8,0._r8,canopy_exposed_col(NY,NX))
       this%h1D_RAeroSnowHeat_col(ncol)=spval
       if(RAeroSnowHeat_col(NY,NX)>0._r8.and.RAeroSnowHeat_col(NY,NX)<spval/secs1hour) &
         this%h1D_RAeroSnowHeat_col(ncol)=RAeroSnowHeat_col(NY,NX)*secs1hour

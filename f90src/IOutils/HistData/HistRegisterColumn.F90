@@ -671,6 +671,12 @@ contains
       'timestep-end sample; excludes internal resistance; missing when inactive',&
     ptr_col=data1d_ptr)
 
+  data1d_ptr => this%h1D_CanopyExposed_col(beg_col:end_col)
+  call hist_addfld1d(fname='CanopyExposed_col',units='-',avgflag='A',&
+    long_name='Canopy (live, stem or standing dead) protrudes above snow: 1 exposed, 0 not; '//&
+      'flag used by the hour''s surface exchange; time mean is the exposed fraction',&
+    ptr_col=data1d_ptr,default='inactive')
+
   data1d_ptr => this%h1D_RSoilEvap_col(beg_col:end_col)
   call hist_addfld1d(fname='RSoilEvap_col',units='s/m',avgflag='A',&
     long_name='Internal soil or open-water evaporation resistance, timestep-end sample; excludes air-side resistance',&

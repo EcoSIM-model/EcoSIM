@@ -174,6 +174,7 @@ module HistDataType
   real(r8),pointer   :: h1D_RAeroSnowHeat_col(:) ! snow heat air-side resistance [s/m]
   real(r8),pointer   :: h1D_RSnowEvap_col(:) ! snow availability resistance [s/m]
   real(r8),pointer   :: h1D_RAeroSnow_col(:)   ! air-side resistance [s m-1]
+  real(r8),pointer   :: h1D_CanopyExposed_col(:) ! canopy protrudes above snow (1) or not (0); time mean = exposed fraction [-]
   real(r8),pointer   :: h1D_RSoilEvap_col(:)   ! internal resistance [s m-1]
   real(r8),pointer   :: h1D_RLitterEvap_col(:) ! internal resistance [s m-1]
   real(r8),pointer   :: h1D_QSUBLIM_col(:) ! gross snow/litter/soil sublimation [mm H2O hr-1], positive to air
