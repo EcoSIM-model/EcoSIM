@@ -831,6 +831,7 @@ module Hour1Mod
   VapXAir2Canopy_col(NY,NX)                       = 0._r8
   HeatSensVapAir2Canopy_col(NY,NX)=0._r8
   HeatPrecAir2Canopy_col(NY,NX)=0._r8
+  CanopyHeatResidual_col(NY,NX)=0._r8
   HeatFlx2Canopy_col(NY,NX)                       = 0._r8
   CanopyHeatStor_col(NY,NX)                       = 0._r8
   VmaxNH4Root_pvr(:,:,:,NY,NX)                    = 0._r8

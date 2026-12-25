@@ -720,7 +720,12 @@ contains
   data1d_ptr => this%h1D_ECO_Heat2G_col(beg_col:end_col)
   call hist_addfld1d(fname='ECO_Heat2G_col',units='W/m2',avgflag='A',&
     long_name='Heat flux to warm the ecosystem (<0 into atmosphere),' &
-    //' including canopy, snow, litter and exposed soil; excludes water-mass enthalpy',ptr_col=data1d_ptr)
+    //' including canopy, snow, litter and exposed soil; independent of the water-enthalpy reference',ptr_col=data1d_ptr)
+
+  data1d_ptr => this%h1D_CAN_HeatResid_col(beg_col:end_col)
+  call hist_addfld1d(fname='CAN_HeatResid_col',units='W/m2',avgflag='A',&
+    long_name='Canopy energy-balance residual of accepted solves (Rn+LE+H+storage-root water heat);' &
+    //' ECO_Radnet+ECO_LE+ECO_HeatS+ECO_Heat2G minus this is the root-heat mismatch',ptr_col=data1d_ptr,default='inactive')
 
   data1d_ptr => this%h1D_O2_LITR_col(beg_col:end_col)
   call hist_addfld1d(fname='O2w_conc_LITR_col',units='g/m3',avgflag='A',&

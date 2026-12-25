@@ -83,6 +83,7 @@ contains
   VapXAir2Canopy_col(NY,NX)                           = plt_ew%VapXAir2Canopy_col
   HeatSensVapAir2Canopy_col(NY,NX)                           = plt_ew%HeatSensVapAir2Canopy_col
   HeatPrecAir2Canopy_col(NY,NX)                           = plt_ew%HeatPrecAir2Canopy_col
+  CanopyHeatResidual_col(NY,NX)                           = plt_ew%CanopyHeatResidual_col
   HeatFlx2Canopy_col(NY,NX)                           = plt_ew%HeatFlx2Canopy_col
   CanopyBiomWater_col(NY,NX)                          = plt_ew%CanopyBiomWater_col
   CanopyHeatStor_col(NY,NX)                           = plt_ew%CanopyHeatStor_col
@@ -355,6 +356,7 @@ contains
   plt_ew%QVegET_col                                        = QVegET_col(NY,NX)
   plt_ew%HeatSensVapAir2Canopy_col                              = HeatSensVapAir2Canopy_col(NY,NX)
   plt_ew%HeatPrecAir2Canopy_col                              = HeatPrecAir2Canopy_col(NY,NX)
+  plt_ew%CanopyHeatResidual_col                              = CanopyHeatResidual_col(NY,NX)
   plt_ew%HeatFlx2Canopy_col                              = HeatFlx2Canopy_col(NY,NX)
   plt_ew%LWRadCanG                                       = LWRadCanG_col(NY,NX)
   plt_ew%CanopyBiomWater_col                                   = CanopyBiomWater_col(NY,NX)

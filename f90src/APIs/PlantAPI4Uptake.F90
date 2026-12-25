@@ -114,6 +114,7 @@ implicit none
   plt_ew%CanopyHeatStor_col        = CanopyHeatStor_col(NY,NX)         !canopy heat storage, reset to zero in hour1.F90
   plt_ew%HeatSensVapAir2Canopy_col        = HeatSensVapAir2Canopy_col(NY,NX)         !heat flux to canopy, reset to zero in hour1.F90
   plt_ew%HeatPrecAir2Canopy_col        = HeatPrecAir2Canopy_col(NY,NX)         !heat flux to canopy, reset to zero in hour1.F90
+  plt_ew%CanopyHeatResidual_col        = CanopyHeatResidual_col(NY,NX)         !canopy energy-balance residual, reset to zero in hour1.F90
   plt_ew%HeatFlx2Canopy_col        = HeatFlx2Canopy_col(NY,NX)         !heat flux to canopy, reset to zero in hour1.F90
   plt_ew%LWRadCanG                 = LWRadCanG_col(NY,NX)              !longwave radiation onto groud, reset to zero in hour1.F90
   DO L=1,NK_col(NY,NX)
@@ -340,6 +341,7 @@ implicit none
   CanopyHeatStor_col(NY,NX)        = plt_ew%CanopyHeatStor_col
   HeatSensVapAir2Canopy_col(NY,NX)        = plt_ew%HeatSensVapAir2Canopy_col
   HeatPrecAir2Canopy_col(NY,NX)        = plt_ew%HeatPrecAir2Canopy_col
+  CanopyHeatResidual_col(NY,NX)        = plt_ew%CanopyHeatResidual_col
   HeatFlx2Canopy_col(NY,NX)        = plt_ew%HeatFlx2Canopy_col
   LWRadCanG_col(NY,NX)             = plt_ew%LWRadCanG
   ! Export accepted root water and donor heat. Standalone modes consume these

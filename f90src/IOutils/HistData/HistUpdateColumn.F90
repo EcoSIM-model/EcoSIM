@@ -26,7 +26,7 @@ submodule (HistDataType) HistUpdateColumn
   use ClimForcDataType, only: CH4E_col, CO2E_col, Eco_RadSW_col, LWRadSky_col, NWetDep_col, PBOT_col, &
     RadPARSolarBeam_col, RadSWSolarBeam_col, RainFalPrec_col, SnoFalPrec_col, TairK_col, TRAD_col, VPK_col, &
     WindSpeedAtm_col
-  use CanopyDataType, only: QVegET_col, RadPAR2LitR_col, RadPAR2Soil_col, RadPARGrnd_col, RadSWGrnd_col, &
+  use CanopyDataType, only: CanopyHeatResidual_col, QVegET_col, RadPAR2LitR_col, RadPAR2Soil_col, RadPARGrnd_col, RadSWGrnd_col, &
     SnowOnCanopy_col, VapXAir2Canopy_col
   use SOMDataType, only: DIC_mass_col, FracLitrMix_vr, SoilOrgM_vr, tHumOM_col, tHxPO4_col, tLitrOM_col, &
     tMicBiome_col, tNH4_col, tNO3_col, tOMActC_vr, tSoilOrgM_col, TSolidOMActC_vr, TSolidOMC_vr
@@ -271,6 +271,7 @@ contains
       this%h1D_ECO_LE_col(ncol)           = Eco_Heat_Latent_col(NY,NX)*MJ2W/AREA_3D(3,NU_col(NY,NX),NY,NX)
       this%h1D_Eco_HeatSen_col(ncol)      = Eco_Heat_Sens_col(NY,NX)*MJ2W/AREA_3D(3,NU_col(NY,NX),NY,NX)
       this%h1D_ECO_Heat2G_col(ncol)       = Eco_Heat_GrndSurf_col(NY,NX)*MJ2W/AREA_3D(3,NU_col(NY,NX),NY,NX)
+      this%h1D_CAN_HeatResid_col(ncol)    = CanopyHeatResidual_col(NY,NX)*MJ2W/AREA_3D(3,NU_col(NY,NX),NY,NX)
       this%h1D_O2_LITR_col(ncol)          = trc_solcl_vr(idg_O2,0,NY,NX)
       this%h1D_CO2_SEMIS_FLX_col(ncol)    = SurfGasEmiss_all_flx_col(idg_CO2,NY,NX)/AREA_3D(3,NU_col(NY,NX),NY,NX)*GramPerHr2umolPerSec(idg_CO2)
       this%h1D_AR_SEMIS_FLX_col(ncol)     = SurfGasEmiss_all_flx_col(idg_AR,NY,NX)/AREA_3D(3,NU_col(NY,NX),NY,NX)*GramPerHr2umolPerSec(idg_AR)

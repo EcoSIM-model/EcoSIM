@@ -239,11 +239,12 @@ module RedistMod
   Eco_NetRad_col(NY,NX)        = Eco_NetRad_col(NY,NX)+HeatByRad2Surf_col(NY,NX)
   Eco_Heat_Latent_col(NY,NX)   = Eco_Heat_Latent_col(NY,NX)+HeatEvapAir2Surf_col(NY,NX)
   Eco_Heat_Sens_col(NY,NX)     = Eco_Heat_Sens_col(NY,NX)+HeatSensAir2Surf_col(NY,NX)
-  ! Exclude water-mass enthalpy (referenced to 0 K) from the reported storage
-  ! flux, as for the ground surface. Canopy storage carries the accepted vapour
-  ! and intercepted-precipitation enthalpy; the heat balance books them separately.
+  ! Canopy storage counts every water-mass enthalpy from 0 K. Subtracting the
+  ! root-water enthalpy completes its water budget, so the reported storage is
+  ! independent of that reference: RN+LE+H+Heat2G then equals the canopy solver
+  ! residual (CanopyHeatResidual_col) plus any root-heat mismatch.
   Eco_Heat_GrndSurf_col(NY,NX) = Eco_Heat_GrndSurf_col(NY,NX)-(HeatNet2Surf_col(NY,NX)-HeatSensVapAir2Surf_col(NY,NX)) &
-    -HeatSensVapAir2Canopy_col(NY,NX)-HeatPrecAir2Canopy_col(NY,NX)
+    -sum(THeatLossRoot2Soil_vr(NU_col(NY,NX):NL_col(NY,NX),NY,NX))
 
   !keep the ground part separately for same-hour canopy-air coupling in watsub
   TLEXGrnd_col(NY,NX) = 0._r8

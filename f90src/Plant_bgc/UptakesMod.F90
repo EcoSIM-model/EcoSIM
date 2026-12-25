@@ -116,6 +116,9 @@ module UptakesMod
   associate(                                                        &
     HeatSensVapAir2Canopy_col => plt_ew%HeatSensVapAir2Canopy_col  ,& ! output: canopy vapor enthalpy [MJ/cell/hour]
     HeatPrecAir2Canopy_col    => plt_ew%HeatPrecAir2Canopy_col     ,& ! output: intercepted precipitation enthalpy [MJ/cell/hour]
+    CanopyHeatResidual_col    => plt_ew%CanopyHeatResidual_col     ,& ! output: accepted canopy energy-balance residual, [MJ/cell/hour]
+    RadNet2Canopy_pft         => plt_rad%RadNet2Canopy_pft         ,& ! input  :canopy net radiation, [MJ/cell/hour], PFT
+    HeatStorCanopy_pft        => plt_ew%HeatStorCanopy_pft         ,& ! input  :canopy storage heat flux incl. water-mass enthalpy, [MJ/cell/hour], PFT
     AREA3                     => plt_site%AREA3                    ,& !input  :soil cross section area (vertical plane defined by its normal direction), [m2]
     canopy_exposed_col        => plt_ew%canopy_exposed_col         ,& !input  :hourly exposed-canopy diagnostic, [-]
     CanopyBiomWater_pft       => plt_ew%CanopyBiomWater_pft        ,& !input  :canopy water content, [m3 d-2]
@@ -164,6 +167,7 @@ module UptakesMod
 
   HeatSensVapAir2Canopy_col  = 0._r8
   HeatPrecAir2Canopy_col     = 0._r8
+  CanopyHeatResidual_col     = 0._r8
   LiveExchange_pft           = .false.
   PassiveExchange_pft        = .false.
   CanopyDryMatter_pft        = 0._r8
@@ -322,6 +326,9 @@ module UptakesMod
               TKCX,VHeatCapCanopyPrev_pft,PrecpHeatbyCanopy,cumPRootH2OUptake,CumPlantHeatLoss2Soil,HeatEvapSens,SoiLayerHasRoot_rvr,DeadHeatCapacity)
             HeatSensVapAir2Canopy_col=HeatSensVapAir2Canopy_col+HeatEvapSens
             HeatPrecAir2Canopy_col=HeatPrecAir2Canopy_col+PrecpHeatbyCanopy
+            ! Residual of the accepted solve, including the root-water enthalpy it used.
+            CanopyHeatResidual_col=CanopyHeatResidual_col+RadNet2Canopy_pft(NZ)+CanopyEvapTransLHeat_pft(NZ) &
+              +HeatXAir2PCan_pft(NZ)+HeatStorCanopy_pft(NZ)-CumPlantHeatLoss2Soil
           endif
           !
           !     DEFAULT VALUES IF PLANT SPECIES DOES NOT EXIST
@@ -623,6 +630,7 @@ module UptakesMod
     associate(                                                 &
       HeatSensVapAir2Canopy_col => plt_ew%HeatSensVapAir2Canopy_col, &
       HeatPrecAir2Canopy_col => plt_ew%HeatPrecAir2Canopy_col, &
+      CanopyHeatResidual_col => plt_ew%CanopyHeatResidual_col, & ! inout: accepted canopy energy-balance residual, [MJ/cell/hour]
       Dead               => plt_biom%StandDeadStrutElms_pft,   &
       DeadArea           => plt_morph%StandDeadSurfArea_pft, &
       StemVolume         => plt_morph%StemSpecVolume_pft, &
@@ -711,6 +719,7 @@ module UptakesMod
       H(NZ)              = AcceptedH
       LE(NZ)             = AcceptedLE
       Storage(NZ)        = OldCapacity*Told-Capacity(NZ)*Tc(NZ)+AcceptedAdv+Qprec
+      CanopyHeatResidual_col=CanopyHeatResidual_col+Rn(NZ)+LE(NZ)+H(NZ)+Storage(NZ)
       LiquidFlux(NZ)     = AcceptedLiquidFlux
       SnowFlux(NZ)       = AcceptedSnowFlux
       Evap(NZ)           = LiquidFlux(NZ)+SnowFlux(NZ)

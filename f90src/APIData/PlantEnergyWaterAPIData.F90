@@ -21,6 +21,7 @@ module PlantEnergyWaterAPIData
   real(r8) :: VapXAir2Canopy_col            !grid canopy evaporation, [m3 d-2]
   real(r8) :: HeatSensVapAir2Canopy_col=0._r8 ! accepted atmospheric transfer [MJ/cell/hour]
   real(r8) :: HeatPrecAir2Canopy_col=0._r8 ! accepted atmospheric transfer [MJ/cell/hour]
+  real(r8) :: CanopyHeatResidual_col=0._r8 ! accepted canopy energy-balance residual [MJ/cell/hour]
   real(r8) :: HeatFlx2Canopy_col            !total canopy heat flux, [MJ  d-2]
   real(r8) :: H2OLoss_CumYr_col             !total subsurface water flux, [m3 d-2]
   real(r8) :: VPA                           !vapor concentration, [m3 m-3]

@@ -185,6 +185,7 @@ module HistDataType
   real(r8),pointer   :: h1D_ECO_LE_col(:)       
   real(r8),pointer   :: h1D_Eco_HeatSen_col(:)  
   real(r8),pointer   :: h1D_ECO_Heat2G_col(:)   
+  real(r8),pointer   :: h1D_CAN_HeatResid_col(:) !accepted canopy energy-balance residual, [W/m2]
   real(r8),pointer   :: h1D_O2_LITR_col(:)      
   real(r8),pointer   :: h1D_MIN_LWP_ptc(:)      
   real(r8),pointer   :: h1D_AR_SEMIS_FLX_col(:)   
