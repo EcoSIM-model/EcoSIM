@@ -239,7 +239,11 @@ module RedistMod
   Eco_NetRad_col(NY,NX)        = Eco_NetRad_col(NY,NX)+HeatByRad2Surf_col(NY,NX)
   Eco_Heat_Latent_col(NY,NX)   = Eco_Heat_Latent_col(NY,NX)+HeatEvapAir2Surf_col(NY,NX)
   Eco_Heat_Sens_col(NY,NX)     = Eco_Heat_Sens_col(NY,NX)+HeatSensAir2Surf_col(NY,NX)
-  Eco_Heat_GrndSurf_col(NY,NX) = Eco_Heat_GrndSurf_col(NY,NX)-(HeatNet2Surf_col(NY,NX)-HeatSensVapAir2Surf_col(NY,NX))
+  ! Exclude water-mass enthalpy (referenced to 0 K) from the reported storage
+  ! flux, as for the ground surface. Canopy storage carries the accepted vapour
+  ! and intercepted-precipitation enthalpy; the heat balance books them separately.
+  Eco_Heat_GrndSurf_col(NY,NX) = Eco_Heat_GrndSurf_col(NY,NX)-(HeatNet2Surf_col(NY,NX)-HeatSensVapAir2Surf_col(NY,NX)) &
+    -HeatSensVapAir2Canopy_col(NY,NX)-HeatPrecAir2Canopy_col(NY,NX)
 
   !keep the ground part separately for same-hour canopy-air coupling in watsub
   TLEXGrnd_col(NY,NX) = 0._r8
